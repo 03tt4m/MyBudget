@@ -79,3 +79,12 @@ sicurezza nelle Firestore Security Rules.
 - Distribuzione via **APK** e installer Windows, fuori dagli store.
 - Nessun collegamento bancario automatico: inserimento manuale per scelta.
 - Multi-utente non attivo, ma previsto dal modello dati fin dall'inizio.
+
+## Licenza
+
+Distribuito sotto **GNU Affero General Public License v3.0** — vedi [`LICENSE`](LICENSE).
+
+E' la scelta coerente con il motivo per cui questo progetto esiste: chiunque
+prenda questo codice e lo offra come servizio deve rendere disponibili le
+proprie modifiche. Un'app che custodisce i conti di qualcuno dovrebbe essere
+ispezionabile da chi la usa.
