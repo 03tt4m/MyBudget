@@ -23,7 +23,16 @@ kotlin {
         minSdk = libs.versions.androidMinSdk.get().toInt()
     }
 
+    // Android e JVM sono entrambi JVM: il lettore XLSX usa java.util.zip e
+    // il parser XML della piattaforma, e non ha senso scriverlo due volte.
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
+        val commonMain by getting
+        val jvmCommonMain by creating { dependsOn(commonMain) }
+        val jvmMain by getting { dependsOn(jvmCommonMain) }
+        val androidMain by getting { dependsOn(jvmCommonMain) }
+
         commonMain {
             kotlin.srcDir(generateAppConfig)
         }

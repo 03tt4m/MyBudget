@@ -22,8 +22,8 @@ dati finanziari a terzi non necessari.
 | Modulo | Stato |
 |---|---|
 | 00 · Fondamenta | **fatto** — login Google incluso |
-| 01 · Import dello storico | prossimo |
-| 02 · Nucleo transazioni | da fare |
+| 01 · Import dello storico | **fatto** — motore e schermata Windows |
+| 02 · Nucleo transazioni | prossimo |
 | 03 · Sincronizzazione | da fare |
 | 04 · Consultazione | da fare |
 | 05 · Crediti verso persone | da fare |
@@ -65,6 +65,8 @@ Due cose non vanno scritte a mano, perche' esiste gia' una fonte:
   `python tools/genera_sq.py`.
 - Le categorie predefinite si ricavano dall'albero calcolato sullo storico
   con `python tools/genera_default.py`.
+- Le regole di mappatura dell'import si ricavano dalle stesse regole Python
+  con `python tools/genera_mappatura.py`.
 
 Se una di queste due va cambiata, si corregge la fonte e si rigenera.
 

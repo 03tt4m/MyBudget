@@ -30,7 +30,8 @@ desktop.ini
 # Dati personali: lo storico non va versionato
 data/
 *.xlsx
-!docs/samples/*.xlsx
+# il campione di test e' inventato riga per riga: quello si versiona
+!core/src/jvmTest/resources/storico-campione.xlsx
 
 # Python di servizio
 __pycache__/

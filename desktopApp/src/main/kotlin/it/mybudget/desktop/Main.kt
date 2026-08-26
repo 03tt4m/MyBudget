@@ -68,6 +68,7 @@ private fun Root(container: AppContainer) {
     val scope = rememberCoroutineScope()
     var accessoInCorso by remember { mutableStateOf(false) }
     var saltato by remember { mutableStateOf(false) }
+    var schermataImport by remember { mutableStateOf(false) }
 
     fun accedi() {
         accessoInCorso = true
@@ -89,11 +90,14 @@ private fun Root(container: AppContainer) {
     when {
         stato is AuthState.Loading -> Unit
 
+        schermataImport -> ImportScreen(container) { schermataImport = false }
+
         stato is AuthState.SignedIn || saltato -> Home(
             container = container,
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
             onEsci = { container.auth.signOut(); saltato = false },
             onAccedi = { accedi() },
+            onImporta = { schermataImport = true },
         )
 
         else -> SchermataAccesso(
@@ -186,6 +190,7 @@ private fun Home(
     emailAccount: String?,
     onEsci: () -> Unit,
     onAccedi: () -> Unit,
+    onImporta: () -> Unit,
 ) {
     val db = container.db
     val ledgerId = remember { container.ledgerId }
@@ -198,6 +203,10 @@ private fun Home(
     val tipiConto = remember(ledgerId) { db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList() }
     val tag = remember(ledgerId) { db.categoryQueries.selectAllTags(ledgerId).executeAsList() }
     val registro = remember(ledgerId) { db.ledgerQueries.selectLedgers().executeAsList().first() }
+    val movimenti = remember(ledgerId) {
+        db.txnQueries.selectTxnsBetween(ledgerId, Long.MIN_VALUE, Long.MAX_VALUE).executeAsList().size
+    }
+    val conti = remember(ledgerId) { db.accountQueries.selectAllAccounts(ledgerId).executeAsList().size }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -218,12 +227,16 @@ private fun Home(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
-                else Button(onClick = onAccedi) { Text("Accedi con Google") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = onImporta) { Text("Importa storico") }
+                    if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
+                    else TextButton(onClick = onAccedi) { Text("Accedi con Google") }
+                }
             }
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Riquadro("Tipi di conto", tipiConto.size.toString())
+                Riquadro("Movimenti", movimenti.toString())
+                Riquadro("Conti", conti.toString())
                 Riquadro("Categorie di spesa", famiglie.size.toString())
                 Riquadro("Categorie di entrata", entrate.size.toString())
                 Riquadro("Tag", tag.size.toString())

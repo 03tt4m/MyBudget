@@ -175,6 +175,17 @@ UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
 softDeleteLinesOfTxn:
 UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;
 
+insertTxnTag:
+INSERT OR REPLACE INTO txn_tag VALUES ?;
+
+tagsOfTxn:
+SELECT t.* FROM tag t
+JOIN txn_tag tt ON tt.tag_id = t.id
+WHERE tt.txn_id = :txnId AND tt.deleted_at IS NULL AND t.deleted_at IS NULL;
+
+countTxnsOfBatch:
+SELECT COUNT(*) FROM txn WHERE import_batch_id = :batchId AND deleted_at IS NULL;
+
 spendingByCategoryBetween:
 SELECT l.category_id AS categoryId, COUNT(*) AS movements, SUM(l.amount_base) AS total
 FROM txn_line l
@@ -289,6 +300,11 @@ ORDER BY imported_at DESC;
 
 markBatchReverted:
 UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;
+
+setBatchCounts:
+UPDATE import_batch
+SET row_count = :rowCount, skipped_count = :skippedCount, updated_at = :updatedAt
+WHERE id = :id;
 """,
     "Notification": """
 selectSettings:

@@ -33,3 +33,8 @@ ORDER BY imported_at DESC;
 
 markBatchReverted:
 UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;
+
+setBatchCounts:
+UPDATE import_batch
+SET row_count = :rowCount, skipped_count = :skippedCount, updated_at = :updatedAt
+WHERE id = :id;
