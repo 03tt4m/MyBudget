@@ -1,0 +1,386 @@
+<title>Albero delle categorie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+  :root {
+    --ground: #F6F8F4;
+    --surface: #FFFFFF;
+    --band: #ECF1E7;
+    --ink: #151A16;
+    --muted: #5D6860;
+    --rule: #DCE3D6;
+    --rule-strong: #C3CDBA;
+    --accent: #1E6B49;
+    --accent-soft: #E2EFE7;
+    --debit: #A3382A;
+    --debit-soft: #F7E7E3;
+    --warn: #8A5A12;
+    --warn-soft: #F6EDDB;
+
+    --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0F1210; --surface: #171B18; --band: #1C211D;
+      --ink: #E7EDE6; --muted: #939E96; --rule: #2A312B; --rule-strong: #3C453D;
+      --accent: #5CBF8E; --accent-soft: #172A20;
+      --debit: #E07A67; --debit-soft: #2C1D19;
+      --warn: #D6A44E; --warn-soft: #2A2317;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0F1210; --surface: #171B18; --band: #1C211D;
+    --ink: #E7EDE6; --muted: #939E96; --rule: #2A312B; --rule-strong: #3C453D;
+    --accent: #5CBF8E; --accent-soft: #172A20;
+    --debit: #E07A67; --debit-soft: #2C1D19;
+    --warn: #D6A44E; --warn-soft: #2A2317;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 16px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 28px 110px; }
+
+  .masthead { padding: 52px 0 34px; border-bottom: 2px solid var(--ink); }
+  .eyebrow {
+    font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .14em; color: var(--accent); margin: 0 0 16px;
+  }
+  h1 {
+    font-family: var(--f-display); font-weight: 600;
+    font-size: clamp(2.2rem, 5.4vw, 3.3rem); line-height: 1.05;
+    letter-spacing: -.024em; margin: 0 0 18px; text-wrap: balance;
+  }
+  .standfirst { font-size: 1.06rem; color: var(--muted); margin: 0; max-width: 60ch; }
+
+  h2 {
+    font-family: var(--f-display); font-weight: 600; font-size: 1.55rem;
+    letter-spacing: -.018em; margin: 62px 0 8px; text-wrap: balance;
+  }
+  h3 { font-size: 1rem; font-weight: 600; margin: 30px 0 8px; }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  ul, ol { max-width: 68ch; padding-left: 20px; margin: 0 0 14px; }
+  li { margin-bottom: 5px; }
+  li::marker { color: var(--rule-strong); }
+  .lede { color: var(--muted); margin-bottom: 22px; max-width: 66ch; }
+  code {
+    font-family: var(--f-mono); font-size: .855em;
+    background: var(--band); padding: .1em .36em; border-radius: 3px;
+  }
+  a { color: var(--accent); }
+
+  .tw { overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); margin: 0 0 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+  thead th {
+    text-align: left; font-family: var(--f-mono); font-weight: 500; font-size: .68rem;
+    text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    padding: 10px 14px; border-bottom: 1px solid var(--rule-strong);
+    white-space: nowrap; background: var(--surface);
+  }
+  tbody td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tbody tr:nth-child(odd) td { background: var(--band); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .caption { font-size: .78rem; color: var(--muted); margin: 0 0 24px; max-width: 68ch; }
+
+  .note {
+    padding: 15px 18px; background: var(--surface); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent); font-size: .92rem; margin: 0 0 20px; max-width: 68ch;
+  }
+  .note.warn  { border-left-color: var(--warn);  background: var(--warn-soft); }
+  .note.debit { border-left-color: var(--debit); background: var(--debit-soft); }
+  .note p:last-child { margin-bottom: 0; }
+  .note .label {
+    display: block; font-family: var(--f-mono); font-size: .66rem;
+    text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 7px;
+  }
+
+  /* ---- albero ---- */
+  .tree { border-top: 1px solid var(--rule-strong); margin-bottom: 10px; }
+  .node {
+    display: grid; grid-template-columns: 1fr 62px 74px; gap: 10px;
+    align-items: baseline; padding: 9px 2px; border-bottom: 1px solid var(--rule);
+  }
+  .node.lvl1 { background: var(--surface); }
+  .node.lvl1 .nm { font-weight: 600; font-size: .97rem; }
+  .node.lvl2 .nm {
+    font-size: .875rem; padding-left: 22px; color: var(--muted);
+    position: relative;
+  }
+  .node.lvl2 .nm::before {
+    content: ""; position: absolute; left: 8px; top: .72em;
+    width: 8px; height: 1px; background: var(--rule-strong);
+  }
+  .node .ct, .node .amt {
+    font-family: var(--f-mono); font-size: .76rem; text-align: right;
+    font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap;
+  }
+  .node.lvl1 .ct, .node.lvl1 .amt { color: var(--ink); }
+  .node .src { display: block; font-family: var(--f-mono); font-size: .68rem; color: var(--rule-strong); }
+  .tree-head {
+    display: grid; grid-template-columns: 1fr 62px 74px; gap: 10px;
+    font-family: var(--f-mono); font-size: .66rem; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--muted); padding-bottom: 7px;
+  }
+  .tree-head span:not(:first-child) { text-align: right; }
+
+  /* ---- opzioni ---- */
+  .opts { display: grid; gap: 12px; margin-bottom: 18px; }
+  .opt { border: 1px solid var(--rule); background: var(--surface); padding: 16px 18px; }
+  .opt.pick { border-color: var(--accent); border-width: 2px; }
+  .opt h4 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .opt .badge {
+    font-family: var(--f-mono); font-size: .62rem; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--accent); border: 1px solid var(--accent);
+    padding: 1px 6px; border-radius: 2px;
+  }
+  .opt p { margin: 0 0 8px; font-size: .9rem; }
+  .opt p:last-child { margin-bottom: 0; }
+  .opt .pro, .opt .con { font-size: .85rem; color: var(--muted); display: flex; gap: 8px; }
+  .opt .pro::before { content: "+"; color: var(--accent); font-family: var(--f-mono); }
+  .opt .con::before { content: "−"; color: var(--debit); font-family: var(--f-mono); }
+
+  .decide { counter-reset: dd; margin-top: 10px; }
+  .decide .item {
+    display: grid; grid-template-columns: 26px 1fr; gap: 10px;
+    padding: 13px 0; border-bottom: 1px solid var(--rule);
+  }
+  .decide .item::before {
+    counter-increment: dd; content: counter(dd, decimal-leading-zero);
+    font-family: var(--f-mono); font-size: .72rem; color: var(--debit); padding-top: .3em;
+  }
+  .decide h4 { margin: 0 0 3px; font-size: .95rem; font-weight: 600; }
+  .decide p { margin: 0; font-size: .88rem; color: var(--muted); }
+
+  footer {
+    margin-top: 76px; padding-top: 20px; border-top: 2px solid var(--ink);
+    font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .09em; color: var(--muted);
+    display: flex; flex-wrap: wrap; gap: 8px 22px;
+  }
+
+  @media (max-width: 620px) {
+    .node, .tree-head { grid-template-columns: 1fr 50px 62px; }
+    .wrap { padding: 0 18px 70px; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Proposta · da approvare o correggere</p>
+    <h1>Le categorie riscritte a partire dai tuoi commenti</h1>
+    <p class="standfirst">Trentuno categorie piatte diventano diciassette famiglie con quarantasei sottocategorie. Ogni scelta qui sotto viene da cosa hai scritto davvero nelle note di 1.503 spese, non da un modello generico.</p>
+  </header>
+
+  <h2>Prima, la domanda grossa</h2>
+  <p class="lede">Amazon, Temu, AliExpress ed eBay valgono insieme <strong>221 movimenti</strong> e 4.938 €, il 15% di tutto lo storico. Ma nessuno dei quattro è una categoria di spesa.</p>
+
+  <p>Un router comprato su Amazon è tecnologia. Una ginocchiera è salute. Una borraccia è sport. Nel sistema attuale finiscono tutti in <code>Amazon</code>, e il risultato è che alla domanda «quanto spendo in tecnologia» l'app non sa rispondere: sa solo dirti quanto hai dato a Bezos.</p>
+
+  <p>Il negozio è <em>dove</em> hai comprato. La categoria è <em>cosa</em> hai comprato. Sono due informazioni diverse e nell'app nuova possono convivere: la categoria resta categoria, il negozio diventa un tag.</p>
+
+  <div class="opts">
+    <div class="opt pick">
+      <h4>Opzione A — il negozio diventa un tag <span class="badge">consigliata</span></h4>
+      <p>I 221 movimenti restano in una categoria <code>Acquisti online</code> con le sottocategorie per negozio, esattamente come sono oggi. In più ognuno riceve il tag <code>amazon</code>, <code>temu</code>, <code>aliexpress</code>, <code>ebay</code>. Da qui in avanti, quando inserisci una spesa scegli la categoria vera e il tag del negozio.</p>
+      <p class="pro">Lo storico non si tocca e non si perde niente</p>
+      <p class="pro">I nuovi acquisti sono categorizzati bene senza rinunciare a sapere quanto passa da Amazon</p>
+      <p class="pro">Quando vuoi, ricategorizzi il passato un pezzo alla volta, con la modifica in blocco</p>
+      <p class="con">Per un periodo lo storico e il nuovo convivono con due logiche diverse</p>
+    </div>
+    <div class="opt">
+      <h4>Opzione B — si lascia tutto com'è</h4>
+      <p><code>Amazon</code>, <code>Temu</code>, <code>AliExpress</code> ed <code>eBay</code> restano categorie di primo livello.</p>
+      <p class="pro">Continuità totale con cinque anni di abitudini</p>
+      <p class="con">La domanda «quanto spendo in tecnologia» resta senza risposta, per sempre</p>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="label">Sul caso Amazon (family)</span>
+    <p>Le 42 spese di <code>Amazon (family)</code> sono acquisti fatti per altri: «Regalo Natale x papà (da mamma)», «Acquisto adattatore per CCTV David/Caterina». In entrambe le opzioni diventano tag <code>famiglia</code> — è esattamente il caso che i tag risolvono meglio di una categoria separata. Molte di queste sono anche <strong>anticipi da farsi rimborsare</strong>, quindi finiranno nei crediti.</p>
+  </div>
+
+  <h2>L'albero proposto</h2>
+  <p class="lede">Diciassette famiglie di primo livello. Le sottocategorie in grigio; accanto, i movimenti storici che ci finiscono e la spesa totale sui cinque anni.</p>
+
+  <div class="tree-head"><span>Categoria</span><span>Mov.</span><span>Totale</span></div>
+  <div class="tree">
+
+    <div class="node lvl1"><span class="nm">Cibo e bevande</span><span class="ct">664</span><span class="amt">11.265 €</span></div>
+    <div class="node lvl2"><span class="nm">Colazione e caffè <span class="src">da Bar e ristoranti</span></span><span class="ct">~101</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Pranzo</span><span class="ct">~27</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Cena</span><span class="ct">~54</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Fast food</span><span class="ct">~40</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Aperitivi e drink</span><span class="ct">~33</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Merenda e snack</span><span class="ct">~15</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Spesa supermercato <span class="src">da Alimentari</span></span><span class="ct">~233</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Altro cibo</span><span class="ct">~33</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Acquisti online</span><span class="ct">221</span><span class="amt">4.938 €</span></div>
+    <div class="node lvl2"><span class="nm">Amazon</span><span class="ct">190</span><span class="amt">4.419 €</span></div>
+    <div class="node lvl2"><span class="nm">Temu</span><span class="ct">21</span><span class="amt">319 €</span></div>
+    <div class="node lvl2"><span class="nm">AliExpress</span><span class="ct">9</span><span class="amt">165 €</span></div>
+    <div class="node lvl2"><span class="nm">eBay</span><span class="ct">1</span><span class="amt">35 €</span></div>
+
+    <div class="node lvl1"><span class="nm">Trasporti</span><span class="ct">115</span><span class="amt">4.129 €</span></div>
+    <div class="node lvl2"><span class="nm">Treno</span><span class="ct">~28</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Aereo</span><span class="ct">~8</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Bus, tram e metro</span><span class="ct">~20</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Carburante <span class="src">da Mezzi di trasporto</span></span><span class="ct">~33</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Parcheggi e pedaggi</span><span class="ct">~12</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Manutenzione e lavaggio</span><span class="ct">~4</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Taxi e monopattini</span><span class="ct">~10</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Telefonia e Internet</span><span class="ct">78</span><span class="amt">1.067 €</span></div>
+    <div class="node lvl2"><span class="nm">SIM e ricariche</span><span class="ct">~76</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Internet casa</span><span class="ct">~2</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Salute</span><span class="ct">64</span><span class="amt">2.428 €</span></div>
+    <div class="node lvl2"><span class="nm">Farmacia</span><span class="ct">~15</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Visite ed esami</span><span class="ct">~12</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Ottica <span class="src">24 rate GrandVision</span></span><span class="ct">~29</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Fisioterapia</span><span class="ct">~4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Cura della persona</span><span class="ct">49</span><span class="amt">1.264 €</span></div>
+    <div class="node lvl2"><span class="nm">Parrucchiere e barbiere</span><span class="ct">39</span><span class="amt">754 €</span></div>
+    <div class="node lvl2"><span class="nm">Cosmetici e profumi <span class="src">quasi tutti Notino</span></span><span class="ct">10</span><span class="amt">510 €</span></div>
+
+    <div class="node lvl1"><span class="nm">Abbigliamento</span><span class="ct">44</span><span class="amt">1.745 €</span></div>
+    <div class="node lvl2"><span class="nm">Vestiti</span><span class="ct">~25</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Scarpe</span><span class="ct">~7</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Intimo</span><span class="ct">~6</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Accessori</span><span class="ct">~6</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Regali e altre persone</span><span class="ct">62</span><span class="amt">1.546 €</span></div>
+    <div class="node lvl2"><span class="nm">Regali</span><span class="ct">29</span><span class="amt">439 €</span></div>
+    <div class="node lvl2"><span class="nm">Anticipi per altri <span class="src">diventano crediti</span></span><span class="ct">25</span><span class="amt">315 €</span></div>
+    <div class="node lvl2"><span class="nm">Famiglia</span><span class="ct">8</span><span class="amt">793 €</span></div>
+
+    <div class="node lvl1"><span class="nm">Volontariato CRI</span><span class="ct">36</span><span class="amt">418 €</span></div>
+    <div class="node lvl2"><span class="nm">Pasti in servizio</span><span class="ct">~28</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Quota associativa</span><span class="ct">~4</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Altre spese CRI</span><span class="ct">~4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Abbonamenti digitali</span><span class="ct">30</span><span class="amt">536 €</span></div>
+    <div class="node lvl2"><span class="nm">Streaming <span class="src">Netflix, Prime</span></span><span class="ct">~18</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">AI e software <span class="src">Claude, ChatGPT</span></span><span class="ct">~8</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Altri abbonamenti</span><span class="ct">~4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Svago</span><span class="ct">25</span><span class="amt">717 €</span></div>
+    <div class="node lvl2"><span class="nm">Cinema</span><span class="ct">~8</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Musei e attrazioni</span><span class="ct">~9</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Giochi e altro</span><span class="ct">~8</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Sport</span><span class="ct">22</span><span class="amt">1.516 €</span></div>
+    <div class="node lvl2"><span class="nm">Abbonamenti palestra</span><span class="ct">~12</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Integratori e sport drink</span><span class="ct">~6</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Ingressi singoli</span><span class="ct">~4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Casa</span><span class="ct">17</span><span class="amt">2.460 €</span></div>
+    <div class="node lvl2"><span class="nm">Affitto</span><span class="ct">7</span><span class="amt">2.314 €</span></div>
+    <div class="node lvl2"><span class="nm">Casalinghi e arredamento</span><span class="ct">6</span><span class="amt">92 €</span></div>
+    <div class="node lvl2"><span class="nm">Prodotti per la pulizia</span><span class="ct">4</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Bollette e utenze <span class="src">nuova, nessuno storico</span></span><span class="ct">0</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Burocrazia e finanza</span><span class="ct">17</span><span class="amt">280 €</span></div>
+    <div class="node lvl2"><span class="nm">Commissioni e operazioni</span><span class="ct">13</span><span class="amt">206 €</span></div>
+    <div class="node lvl2"><span class="nm">Pubblica Amministrazione</span><span class="ct">4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Istruzione</span><span class="ct">9</span><span class="amt">1.214 €</span></div>
+    <div class="node lvl2"><span class="nm">Tasse universitarie</span><span class="ct">~5</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Libri e materiale</span><span class="ct">~4</span><span class="amt">—</span></div>
+
+    <div class="node lvl1"><span class="nm">Tecnologia</span><span class="ct">7</span><span class="amt">1.412 €</span></div>
+
+    <div class="node lvl1"><span class="nm">Viaggi</span><span class="ct">3</span><span class="amt">376 €</span></div>
+
+    <div class="node lvl1"><span class="nm">Altro</span><span class="ct">40</span><span class="amt">530 €</span></div>
+    <div class="node lvl2"><span class="nm">Rettifiche di cassa <span class="src">categoria di sistema</span></span><span class="ct">7</span><span class="amt">—</span></div>
+    <div class="node lvl2"><span class="nm">Non categorizzato</span><span class="ct">33</span><span class="amt">—</span></div>
+
+  </div>
+  <p class="caption">I conteggi con la tilde sono stime dai commenti: l'import assegna la sottocategoria quando il testo è inequivocabile e lascia la categoria padre quando non lo è. Nessuna spesa viene mai persa o indovinata a caso — nel dubbio resta al primo livello, dove sta oggi. Totale verificato: 1.503 movimenti su 1.503.</p>
+
+  <h2>Le tre correzioni che valgono più di tutte</h2>
+
+  <h3>Trasporti e Mezzi di trasporto erano la stessa cosa divisa male</h3>
+  <p>Due categorie con nomi quasi identici e criteri diversi: <code>Trasporti</code> raccoglie treni, aerei e biglietti, <code>Mezzi di trasporto</code> raccoglie benzina, parcheggi e autostrade. Nessuno riesce a ricordarsi quale sia quale al momento dell'inserimento. Diventano una famiglia sola, <strong>Trasporti</strong>, con la distinzione spostata dove è naturale: nelle sottocategorie.</p>
+
+  <h3>Parrucchiere non è una categoria, è una sottocategoria</h3>
+  <p><code>Parrucchiere</code> con 39 movimenti e <code>Prodotti per cura della persona</code> con 10 sono due rami dello stesso albero. Uniti sotto <strong>Cura della persona</strong> diventano una voce leggibile da 1.264 € in cinque anni, invece di due voci che non si guardano mai.</p>
+
+  <h3>«Perdita non registrata» esisteva già, senza uno strumento</h3>
+  <div class="note debit">
+    <p>Sette volte, dentro <code>Altro</code>, hai scritto <strong>«Perdita non registrata»</strong>. È esattamente la rettifica di cassa di cui parlavamo: contavi i contanti, non tornavano, e non avendo altro modo l'hai buttata in Altro. Nell'app nuova diventa un tipo di transazione a sé con la sua categoria di sistema, e quelle sette righe ci vengono migrate sopra dall'import. Da lì in poi le differenze di cassa smettono di essere un rumore di fondo e diventano un dato che puoi guardare nel tempo.</p>
+  </div>
+
+  <h2>Le entrate</h2>
+  <p class="lede">Ventidue categorie che si riducono a sette, perché quattordici di esse dicevano tutte la stessa cosa: «qualcuno mi ha restituito dei soldi».</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Categoria proposta</th><th class="num">Mov.</th><th>Da dove viene</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Rimborsi</strong> → diventano <em>saldature di crediti</em></td><td class="num">316</td><td>Rimborso, Rimborso spese mensili, Rimborso CRI, Rimborso acquisto famiglia da Amazon, Rimborso Temu</td></tr>
+        <tr><td><strong>Resi e storni</strong></td><td class="num">28</td><td>Reso Amazon, Storno, Reso merce, Bonus Temu</td></tr>
+        <tr><td><strong>Contributi famiglia</strong></td><td class="num">96</td><td>Fondi mensili, Fondi extra, Budget</td></tr>
+        <tr><td><strong>Regali ricevuti</strong></td><td class="num">46</td><td>Regalo</td></tr>
+        <tr><td><strong>Redditi</strong></td><td class="num">30</td><td>Stipendio, INPS, Borsa di studio, Pubblica Amministrazione</td></tr>
+        <tr><td><strong>Premi e vincite</strong></td><td class="num">32</td><td>Premi sondaggi, Vincita, Indennizzo assicurativo</td></tr>
+        <tr><td><strong>Interessi</strong></td><td class="num">2</td><td>Interessi</td></tr>
+        <tr><td><strong>Altro</strong></td><td class="num">46</td><td>Altro</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caption">Le ventidue categorie di entrata si ripartiscono per intero nelle otto proposte: 596 movimenti su 596, nessuno lasciato indietro. I 316 rimborsi restano transazioni di entrata a tutti gli effetti — cambia che ognuna si aggancia ai crediti che sta chiudendo, così «la CRI mi deve 50 €» diventa un numero che l'app calcola invece che qualcosa da ricordare a mente.</p>
+
+  <h2>Cosa decidi tu</h2>
+  <p class="lede">Rispondi anche solo alla prima: le altre hanno un valore predefinito ragionevole e si cambiano in qualsiasi momento dalle impostazioni.</p>
+
+  <div class="decide">
+    <div class="item">
+      <div>
+        <h4>Opzione A o opzione B sui negozi online</h4>
+        <p>Categoria vera più tag del negozio, oppure Amazon e Temu restano categorie. Sono 221 movimenti, il 15% dello storico.</p>
+      </div>
+    </div>
+    <div class="item">
+      <div>
+        <h4>Bar e ristoranti spezzata per pasto</h4>
+        <p>Sono 398 movimenti, la categoria più affollata di tutte, e nei commenti scrivi già «caffè», «cena», «pranzo». Se preferisci lasciarla intera si lascia intera.</p>
+      </div>
+    </div>
+    <div class="item">
+      <div>
+        <h4>Sport separato o dentro Svago</h4>
+        <p>Ventidue movimenti ma 1.516 €: per importo merita una voce propria, per numero starebbe dentro Svago.</p>
+      </div>
+    </div>
+    <div class="item">
+      <div>
+        <h4>Categorie da aggiungere</h4>
+        <p>Nell'albero non c'è niente che tu non abbia già usato. Se ci sono spese che oggi finiscono in <code>Altro</code> solo perché mancava la voce giusta, è il momento di dirlo.</p>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>MyBudget — proposta categorie</span>
+    <span>1.503 spese · 596 entrate analizzate</span>
+    <span>26 agosto 2026</span>
+  </footer>
+
+</div>

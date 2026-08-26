@@ -10,6 +10,7 @@ dati finanziari a terzi non necessari.
 | Documento | Contenuto |
 |---|---|
 | [`docs/spec.html`](docs/spec.html) | Specifica funzionale e tecnica completa |
+| [`docs/categorie.html`](docs/categorie.html) | Proposta dell'albero delle categorie, dai dati storici |
 | [`docs/schema.sql`](docs/schema.sql) | Schema del database locale, verificato |
 
 ## Stato

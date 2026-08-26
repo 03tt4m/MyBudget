@@ -85,8 +85,17 @@ CREATE TABLE account_type (
 -- -----------------------------------------------------------------------------
 -- Conti.
 --   opening_balance / opening_date  = il punto di partenza dichiarato.
---   archived_reason                 = distingue "conto chiuso" da
---                                     "buono regalo esaurito" nelle due
+--   needs_opening_balance           = "saldo iniziale non ancora deciso".
+--                                     Finche' e' 1 il conto parte da zero e
+--                                     puo' tranquillamente andare in negativo:
+--                                     nessun vincolo lo impedisce, ne' qui ne'
+--                                     nell'applicazione. Serve solo a ricordare
+--                                     quali conti restano da sistemare.
+--   archived / closed               = due spunte INDIPENDENTI nelle impostazioni
+--                                     del conto, entrambe manuali e reversibili.
+--                                     archived = fuori dalle liste di
+--                                     inserimento; closed = conto chiuso
+--                                     definitivamente. Alimentano le due
 --                                     sezioni separate dell'interfaccia.
 --   cached_balance                  = saldo ricalcolato, solo per velocita':
 --                                     la verita' resta la somma delle righe.
@@ -99,11 +108,13 @@ CREATE TABLE account (
     currency          TEXT    NOT NULL REFERENCES currency(code),
     opening_balance   INTEGER NOT NULL DEFAULT 0,
     opening_date      INTEGER NOT NULL,
+    needs_opening_balance INTEGER NOT NULL DEFAULT 1,
     counts_liquidity  INTEGER NOT NULL DEFAULT 1,
     counts_net_worth  INTEGER NOT NULL DEFAULT 1,
     archived          INTEGER NOT NULL DEFAULT 0,
     archived_at       INTEGER,
-    archived_reason   TEXT,                          -- closed | gift_exhausted | other
+    closed            INTEGER NOT NULL DEFAULT 0,
+    closed_at         INTEGER,
     low_balance_alert INTEGER,                       -- soglia di notifica, NULL = spenta
     color             TEXT,
     icon              TEXT,
@@ -116,7 +127,7 @@ CREATE TABLE account (
     modified_by       TEXT
 );
 
-CREATE INDEX idx_account_ledger ON account(ledger_id, archived, sort_order);
+CREATE INDEX idx_account_ledger ON account(ledger_id, archived, closed, sort_order);
 
 -- -----------------------------------------------------------------------------
 -- Categorie su due livelli. parent_id NULL = categoria di primo livello.
@@ -389,6 +400,46 @@ CREATE TABLE savings_goal (
     updated_at    INTEGER NOT NULL,
     deleted_at    INTEGER,
     modified_by   TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Notifiche: tutte implementate, tutte spegnibili e regolabili una per una
+-- dalle impostazioni. La riga esiste anche quando la notifica e' spenta, cosi'
+-- le preferenze si sincronizzano fra telefono e PC invece di ripartire da capo.
+--
+--   kind            daily_reminder      promemoria giornaliero di inserimento
+--                   recurrence_due      ricorrente in scadenza
+--                   inactivity          nessun movimento da N giorni
+--                   stale_claim         credito non incassato da N giorni
+--                   period_summary      riepilogo di fine settimana o mese
+--                   low_balance         conto sotto la soglia impostata
+--                   outlier_amount      importo fuori scala per la categoria
+--                   dormant_gift_card   buono regalo con saldo fermo
+--                   valuation_due       aggiornare i valori degli investimenti
+--                   cash_count          promemoria riconteggio contanti
+--
+--   frequency       daily | weekly | monthly | quarterly | yearly | event
+--   time_of_day     minuti dalla mezzanotte, ora locale
+--   day_of_week     1=lunedi .. 7=domenica    (frequenze settimanali)
+--   day_of_month    1..31, -1 = ultimo giorno (frequenze mensili)
+--   threshold       giorni, importo o percentuale secondo il tipo
+-- -----------------------------------------------------------------------------
+CREATE TABLE notification_setting (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    kind         TEXT    NOT NULL,
+    enabled      INTEGER NOT NULL DEFAULT 0,
+    frequency    TEXT    NOT NULL DEFAULT 'daily',
+    time_of_day  INTEGER,
+    day_of_week  INTEGER,
+    day_of_month INTEGER,
+    threshold    INTEGER,
+    scope_id     TEXT,                              -- conto o categoria, se il tipo lo prevede
+    last_fired_at INTEGER,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT,
+    UNIQUE (ledger_id, kind, scope_id)
 );
 
 -- =============================================================================
