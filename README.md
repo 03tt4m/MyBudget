@@ -9,6 +9,7 @@ dati finanziari a terzi non necessari.
 
 | Documento | Contenuto |
 |---|---|
+| [`instructions.md`](instructions.md) | **Cosa resta da fare**, per Android e per Windows |
 | [`docs/spec.html`](docs/spec.html) | Specifica funzionale e tecnica completa |
 | [`docs/categorie.html`](docs/categorie.html) | Albero definitivo delle categorie, dai dati storici |
 | [`docs/firebase.html`](docs/firebase.html) | Procedura di configurazione del progetto Firebase |
