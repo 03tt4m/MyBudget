@@ -1,0 +1,1044 @@
+<title>MyBudget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+  :root {
+    --ground: #F6F8F4;
+    --surface: #FFFFFF;
+    --band: #ECF1E7;
+    --ink: #151A16;
+    --muted: #5D6860;
+    --rule: #DCE3D6;
+    --rule-strong: #C3CDBA;
+    --accent: #1E6B49;
+    --accent-soft: #E2EFE7;
+    --debit: #A3382A;
+    --debit-soft: #F7E7E3;
+    --warn: #8A5A12;
+    --warn-soft: #F6EDDB;
+    --shadow: 0 1px 2px rgba(21,26,22,.06), 0 8px 24px -16px rgba(21,26,22,.22);
+
+    --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0F1210;
+      --surface: #171B18;
+      --band: #1C211D;
+      --ink: #E7EDE6;
+      --muted: #939E96;
+      --rule: #2A312B;
+      --rule-strong: #3C453D;
+      --accent: #5CBF8E;
+      --accent-soft: #172A20;
+      --debit: #E07A67;
+      --debit-soft: #2C1D19;
+      --warn: #D6A44E;
+      --warn-soft: #2A2317;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground: #0F1210;
+    --surface: #171B18;
+    --band: #1C211D;
+    --ink: #E7EDE6;
+    --muted: #939E96;
+    --rule: #2A312B;
+    --rule-strong: #3C453D;
+    --accent: #5CBF8E;
+    --accent-soft: #172A20;
+    --debit: #E07A67;
+    --debit-soft: #2C1D19;
+    --warn: #D6A44E;
+    --warn-soft: #2A2317;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 16px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 56px;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 32px 120px;
+  }
+
+  /* ---------- nav rail ---------- */
+  .rail {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 40px 0 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .rail-brand {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 1.05rem;
+    letter-spacing: -.01em;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .rail-brand .mark {
+    width: 22px; height: 22px; flex: none;
+    border-radius: 3px;
+    background: var(--accent);
+    position: relative;
+  }
+  .rail-brand .mark::before,
+  .rail-brand .mark::after {
+    content: "";
+    position: absolute;
+    left: 5px; right: 5px;
+    height: 2px;
+    background: var(--surface);
+    opacity: .85;
+  }
+  .rail-brand .mark::before { top: 7px; }
+  .rail-brand .mark::after  { top: 12px; right: 9px; }
+
+  .rail nav { display: flex; flex-direction: column; gap: 1px; }
+  .rail nav a {
+    display: grid;
+    grid-template-columns: 22px 1fr;
+    gap: 8px;
+    padding: 5px 8px 5px 0;
+    text-decoration: none;
+    color: var(--muted);
+    font-size: .845rem;
+    line-height: 1.35;
+    border-radius: 4px;
+    transition: color .12s ease;
+  }
+  .rail nav a .n {
+    font-family: var(--f-mono);
+    font-size: .72rem;
+    padding-top: .15em;
+    color: var(--rule-strong);
+  }
+  .rail nav a:hover { color: var(--accent); }
+  .rail nav a:hover .n { color: var(--accent); }
+  .rail nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .rail-foot {
+    margin-top: auto;
+    font-family: var(--f-mono);
+    font-size: .68rem;
+    line-height: 1.7;
+    color: var(--rule-strong);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+
+  /* ---------- masthead ---------- */
+  main { padding-top: 40px; min-width: 0; }
+
+  .masthead { padding: 44px 0 40px; border-bottom: 2px solid var(--ink); }
+  .eyebrow {
+    font-family: var(--f-mono);
+    font-size: .7rem;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: var(--accent);
+    margin: 0 0 18px;
+  }
+  .masthead h1 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: clamp(2.6rem, 6vw, 4.1rem);
+    line-height: 1.02;
+    letter-spacing: -.025em;
+    margin: 0 0 20px;
+    text-wrap: balance;
+  }
+  .standfirst {
+    font-size: 1.1rem;
+    color: var(--muted);
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 2px;
+    margin: 32px 0 0;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+  }
+  .fact { background: var(--ground); padding: 14px 16px; }
+  .fact dt {
+    font-family: var(--f-mono);
+    font-size: .66rem;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    margin: 0 0 5px;
+  }
+  .fact dd {
+    margin: 0;
+    font-family: var(--f-mono);
+    font-size: 1.22rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+
+  /* ---------- sections ---------- */
+  section { padding-top: 64px; scroll-margin-top: 24px; }
+  section > h2 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 1.72rem;
+    letter-spacing: -.018em;
+    line-height: 1.18;
+    margin: 0 0 6px;
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    align-items: baseline;
+    text-wrap: balance;
+  }
+  section > h2 .n {
+    font-family: var(--f-mono);
+    font-size: .8rem;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  .lede {
+    color: var(--muted);
+    margin: 0 0 26px 44px;
+    max-width: 66ch;
+  }
+  section h3 {
+    font-family: var(--f-body);
+    font-weight: 600;
+    font-size: 1.02rem;
+    letter-spacing: -.005em;
+    margin: 34px 0 10px 44px;
+  }
+  section > p, section > ul, section > ol { max-width: 68ch; margin-left: 44px; }
+  section > p { margin-top: 0; margin-bottom: 15px; }
+  section ul, section ol { padding-left: 20px; margin-bottom: 15px; }
+  section li { margin-bottom: 6px; }
+  section li::marker { color: var(--rule-strong); }
+
+  .body-block { margin-left: 44px; max-width: 68ch; }
+  .wide { margin-left: 44px; }
+
+  a { color: var(--accent); }
+  code {
+    font-family: var(--f-mono);
+    font-size: .855em;
+    background: var(--band);
+    padding: .1em .36em;
+    border-radius: 3px;
+  }
+  strong { font-weight: 600; }
+
+  /* ---------- tables (greenbar) ---------- */
+  .tw { overflow-x: auto; margin: 0 0 8px 44px; border: 1px solid var(--rule); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+  thead th {
+    text-align: left;
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule-strong);
+    white-space: nowrap;
+    background: var(--surface);
+  }
+  tbody td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tbody tr:nth-child(odd) td { background: var(--band); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  td.key { font-family: var(--f-mono); font-size: .82rem; white-space: nowrap; }
+
+  .caption {
+    font-size: .78rem;
+    color: var(--muted);
+    margin: 0 0 26px 44px;
+    max-width: 68ch;
+  }
+
+  /* ---------- callouts ---------- */
+  .note {
+    margin: 0 0 20px 44px;
+    max-width: 68ch;
+    padding: 15px 18px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    font-size: .92rem;
+  }
+  .note.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .note.debit { border-left-color: var(--debit); background: var(--debit-soft); }
+  .note p { margin: 0 0 9px; }
+  .note p:last-child { margin-bottom: 0; }
+  .note .label {
+    display: block;
+    font-family: var(--f-mono);
+    font-size: .66rem;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--muted);
+    margin-bottom: 7px;
+  }
+
+  /* ---------- architecture stack ---------- */
+  .stack { margin: 0 0 12px 44px; display: flex; flex-direction: column; gap: 10px; }
+  .tier {
+    border: 1px solid var(--rule-strong);
+    background: var(--surface);
+    padding: 14px 16px;
+  }
+  .tier > .t-label {
+    font-family: var(--f-mono);
+    font-size: .66rem;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--accent);
+    margin-bottom: 9px;
+  }
+  .tier p { margin: 0; font-size: .9rem; color: var(--muted); }
+  .tier.core { border-width: 2px; border-color: var(--accent); }
+  .split2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tier h4 { margin: 0 0 4px; font-size: .95rem; font-weight: 600; }
+  .down { text-align: center; color: var(--rule-strong); font-family: var(--f-mono); font-size: .8rem; line-height: 1; }
+
+  /* ---------- entity cards ---------- */
+  .entities { margin: 0 0 12px 44px; display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
+  .ent { border: 1px solid var(--rule); background: var(--surface); padding: 13px 15px 14px; }
+  .ent h4 {
+    font-family: var(--f-mono);
+    font-size: .82rem;
+    font-weight: 600;
+    margin: 0 0 3px;
+    color: var(--accent);
+  }
+  .ent .role { font-size: .78rem; color: var(--muted); margin: 0 0 9px; line-height: 1.45; }
+  .ent ul { margin: 0; padding: 0; list-style: none; font-family: var(--f-mono); font-size: .715rem; line-height: 1.75; color: var(--ink); }
+  .ent li { margin: 0; }
+  .ent li span { color: var(--muted); }
+
+  /* ---------- roadmap ---------- */
+  .road { margin: 0 0 12px 44px; border-top: 1px solid var(--rule-strong); }
+  .mod {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 14px;
+    padding: 15px 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .mod .m-n {
+    font-family: var(--f-mono);
+    font-size: 1.3rem;
+    font-weight: 500;
+    color: var(--rule-strong);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .mod.now { background: var(--accent-soft); }
+  .mod.now .m-n { color: var(--accent); }
+  .mod h4 { margin: 0 0 3px; font-size: 1rem; font-weight: 600; }
+  .mod p { margin: 0; font-size: .875rem; color: var(--muted); }
+  .mod .tagrow { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    font-family: var(--f-mono);
+    font-size: .66rem;
+    padding: 2px 7px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ---------- open questions ---------- */
+  .q { counter-reset: qq; margin-left: 44px; max-width: 68ch; }
+  .q .item {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 10px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .q .item::before {
+    counter-increment: qq;
+    content: counter(qq, decimal-leading-zero);
+    font-family: var(--f-mono);
+    font-size: .72rem;
+    color: var(--debit);
+    padding-top: .3em;
+  }
+  .q .item h4 { margin: 0 0 3px; font-size: .95rem; font-weight: 600; }
+  .q .item p { margin: 0; font-size: .88rem; color: var(--muted); }
+
+  footer {
+    margin: 88px 0 0 44px;
+    padding-top: 22px;
+    border-top: 2px solid var(--ink);
+    font-family: var(--f-mono);
+    font-size: .7rem;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; gap: 0; padding: 0 20px 80px; }
+    .rail { position: static; height: auto; padding: 28px 0 4px; border-bottom: 1px solid var(--rule); }
+    .rail nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 12px; }
+    .rail-foot { display: none; }
+    main { padding-top: 0; }
+    section > h2 { grid-template-columns: 34px 1fr; }
+    .lede, section h3, section > p, section > ul, section > ol,
+    .body-block, .wide, .tw, .caption, .note, .stack, .entities, .road, .q, footer { margin-left: 0; }
+    .split2 { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="shell">
+
+  <aside class="rail">
+    <div class="rail-brand"><span class="mark" aria-hidden="true"></span> MyBudget</div>
+    <nav aria-label="Sezioni">
+      <a href="#decisioni"><span class="n">01</span><span>Decisioni prese</span></a>
+      <a href="#architettura"><span class="n">02</span><span>Architettura</span></a>
+      <a href="#modello"><span class="n">03</span><span>Modello dati</span></a>
+      <a href="#regole"><span class="n">04</span><span>Regole di dominio</span></a>
+      <a href="#import"><span class="n">05</span><span>Import storico</span></a>
+      <a href="#export"><span class="n">06</span><span>Export ed estratti</span></a>
+      <a href="#android"><span class="n">07</span><span>Android</span></a>
+      <a href="#windows"><span class="n">08</span><span>Windows</span></a>
+      <a href="#notifiche"><span class="n">09</span><span>Notifiche</span></a>
+      <a href="#sync"><span class="n">10</span><span>Sync e costi</span></a>
+      <a href="#roadmap"><span class="n">11</span><span>Roadmap</span></a>
+      <a href="#aperte"><span class="n">12</span><span>Da chiarire</span></a>
+    </nav>
+    <div class="rail-foot">Specifica v1<br>26 ago 2026</div>
+  </aside>
+
+  <main>
+
+    <header class="masthead">
+      <p class="eyebrow">Specifica funzionale e tecnica</p>
+      <h1>Un registro delle spese che vive su due schermi</h1>
+      <p class="standfirst">App di gestione spese personali per Android e Windows 11, con login Google, sincronizzazione fra dispositivi e cinque anni di storico importati da Excel. Costruita per costare zero e per non affidare i propri conti a nessuno.</p>
+      <dl class="facts">
+        <div class="fact"><dt>Movimenti storici</dt><dd>2.421</dd></div>
+        <div class="fact"><dt>Anni coperti</dt><dd>5</dd></div>
+        <div class="fact"><dt>Conti</dt><dd>20</dd></div>
+        <div class="fact"><dt>Categorie</dt><dd>53</dd></div>
+        <div class="fact"><dt>Costo mensile</dt><dd>0 €</dd></div>
+      </dl>
+    </header>
+
+    <!-- 01 -->
+    <section id="decisioni">
+      <h2><span class="n">01</span><span>Decisioni prese</span></h2>
+      <p class="lede">Le scelte già chiuse. Sono il perimetro entro cui si sviluppa tutto il resto: rimetterle in discussione più avanti costa molto più che deciderle adesso.</p>
+
+      <div class="tw">
+        <table>
+          <thead>
+            <tr><th>Ambito</th><th>Decisione</th><th>Motivo</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="key">Piattaforme</td><td>Android e Windows 11, pari dignità. Niente iOS.</td><td>Entrambe usate quotidianamente</td></tr>
+            <tr><td class="key">Distribuzione</td><td>APK firmata e installer Windows, fuori dagli store</td><td>Uso personale, nessuna verifica né costo</td></tr>
+            <tr><td class="key">Backend</td><td>Firebase piano Spark, senza codice server</td><td>Vincolo di costo zero</td></tr>
+            <tr><td class="key">Allegati</td><td>Google Drive, non Firebase Storage</td><td>Storage richiede piano a consumo; i file restano dell'utente</td></tr>
+            <tr><td class="key">Cifratura</td><td>Nessuna end-to-end, ma punto di innesto predisposto</td><td>Confligge con la condivisione; rischio di perdita chiave</td></tr>
+            <tr><td class="key">Banche</td><td>Nessun collegamento automatico</td><td>Scelta esplicita: inserimento manuale</td></tr>
+            <tr><td class="key">Multi-utente</td><td>Non attivo subito, ma nel modello dati dal primo giorno</td><td>Aggiungerlo dopo significherebbe migrare tutto</td></tr>
+            <tr><td class="key">Valuta base</td><td>Euro, con multi-valuta e tassi giornalieri</td><td>21 movimenti storici in USD, altri ne arriveranno</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Ogni riga di questa tabella è una porta che si chiude: se una di queste decisioni cambia, cambia anche parte dell'architettura.</p>
+    </section>
+
+    <!-- 02 -->
+    <section id="architettura">
+      <h2><span class="n">02</span><span>Architettura</span></h2>
+      <p class="lede">Interfacce separate perché mobile e desktop hanno esigenze opposte. Logica condivisa perché un motore di sincronizzazione scritto due volte diverge sempre.</p>
+
+      <div class="stack">
+        <div class="tier core">
+          <div class="t-label">Core condiviso — Kotlin Multiplatform</div>
+          <p>Modello di dominio, repository, motore di sincronizzazione, parser Excel, generazione PDF e Excel, conversione valutaria, calcolo saldi e crediti. Scritto una volta, compilato per entrambe.</p>
+        </div>
+        <div class="down">↓</div>
+        <div class="split2">
+          <div class="tier">
+            <h4>Android</h4>
+            <p>Jetpack Compose. Interfaccia mobile: inserimento in pochi tocchi, widget, notifiche, Material You.</p>
+          </div>
+          <div class="tier">
+            <h4>Windows 11</h4>
+            <p>Compose Desktop. Interfaccia da scrivania: doppia modalità normale e griglia, scorciatoie, finestre ampie.</p>
+          </div>
+        </div>
+        <div class="down">↓</div>
+        <div class="tier">
+          <div class="t-label">Persistenza locale</div>
+          <p>SQLite via SQLDelight su entrambe le piattaforme, ed è la <strong>fonte di verità</strong>. L'app funziona interamente offline; il cloud è una copia sincronizzata, non un requisito di funzionamento.</p>
+        </div>
+        <div class="down">↓</div>
+        <div class="tier">
+          <div class="t-label">Cloud</div>
+          <p>Firebase Authentication con Google Sign-In, Cloud Firestore per i dati, Google Drive per gli allegati. Nessuna Cloud Function: la logica sta sul client, la sicurezza nelle Security Rules.</p>
+        </div>
+      </div>
+
+      <div class="note warn">
+        <span class="label">Punto di attenzione tecnico</span>
+        <p>L'SDK Firebase ufficiale non esiste per JVM desktop. Il lato Windows parlerà con Firestore tramite <strong>API REST</strong> e con un flusso <strong>OAuth desktop su loopback</strong>. Non è un ostacolo — visto che il motore di sync è comunque nostro — ma è la parte con più lavoro non banale dell'intero progetto, e va isolata dietro un'interfaccia fin dall'inizio.</p>
+      </div>
+    </section>
+
+    <!-- 03 -->
+    <section id="modello">
+      <h2><span class="n">03</span><span>Modello dati</span></h2>
+      <p class="lede">Costruito attorno a una scelta centrale: una transazione non ha un conto e una categoria, ha delle <em>righe</em>. È quello che rende naturali gli split, i giroconti e le conversioni valutarie, invece di trattarli come casi speciali.</p>
+
+      <div class="note">
+        <span class="label">La riga come unità</span>
+        <p>Una spesa normale ha una riga. Un acquisto pagato metà con credito Amazon e metà con Revolut ne ha due. Un giroconto ne ha due, una in uscita e una in entrata, ciascuna con la propria valuta e il proprio tasso. Lo stesso identico modello copre tutti e tre i casi, e sparisce l'esigenza di scrivere a mano <code>(1/2)</code> e <code>(2/2)</code> nelle note.</p>
+      </div>
+
+      <div class="entities">
+        <div class="ent">
+          <h4>Ledger</h4>
+          <p class="role">Il registro. Contenitore di tutto, e futura unità di condivisione.</p>
+          <ul>
+            <li>id · nome</li>
+            <li>valutaBase <span>= EUR</span></li>
+            <li>proprietario</li>
+            <li>membri[] <span>ruolo</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Account</h4>
+          <p class="role">Un conto, una carta, un salvadanaio, un credito su un sito.</p>
+          <ul>
+            <li>nome · tipo · valuta</li>
+            <li>saldoIniziale + data</li>
+            <li>contaPatrimonio <span>bool</span></li>
+            <li>contaLiquidità <span>bool</span></li>
+            <li>archiviato + motivo</li>
+            <li>colore · icona · ordine</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>AccountType</h4>
+          <p class="role">Tabella dati, non enum: se ne aggiungono di nuovi senza toccare il codice.</p>
+          <ul>
+            <li>nome · icona · colore</li>
+            <li>defaultLiquidità</li>
+            <li>defaultPatrimonio</li>
+            <li>diSistema <span>bool</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Category</h4>
+          <p class="role">Due livelli: categoria e sottocategoria.</p>
+          <ul>
+            <li>nome · genitore</li>
+            <li>tipo <span>uscita/entrata</span></li>
+            <li>icona · colore · ordine</li>
+            <li>archiviata</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Tag</h4>
+          <p class="role">Trasversale alle categorie. Risolve casi come «famiglia» o «viaggio USA».</p>
+          <ul>
+            <li>nome · colore</li>
+            <li>archiviato</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Person</h4>
+          <p class="role">Chi ti deve soldi o a chi ne devi. CRI, famiglia, amici.</p>
+          <ul>
+            <li>nome · note</li>
+            <li>saldo <span>calcolato</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Transaction</h4>
+          <p class="role">L'evento. Data, contesto, note — ma nessun importo: quelli stanno nelle righe.</p>
+          <ul>
+            <li>tipo <span>uscita/entrata/</span></li>
+            <li><span>giroconto/rettifica</span></li>
+            <li>data · ora <span>opzionale</span></li>
+            <li>nota · persona</li>
+            <li>tag[] · allegati[]</li>
+            <li>importBatch <span>se importata</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>TransactionLine</h4>
+          <p class="role">Dove stanno i soldi. Una o più per transazione.</p>
+          <ul>
+            <li>conto · categoria</li>
+            <li>importo <span>valuta conto</span></li>
+            <li>importoBase <span>EUR</span></li>
+            <li>tassoApplicato</li>
+            <li>tassoDiRiferimento</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Claim</h4>
+          <p class="role">Un credito: «questa spesa me la rimborsano». Nasce da una riga.</p>
+          <ul>
+            <li>riga · persona</li>
+            <li>importoAtteso</li>
+            <li>stato <span>aperto/parziale/</span></li>
+            <li><span>saldato/rinunciato</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>ClaimSettlement</h4>
+          <p class="role">La saldatura. Un'entrata può chiudere più crediti, anche in parte.</p>
+          <ul>
+            <li>claim · transazione</li>
+            <li>importo · data</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Valuation</h4>
+          <p class="role">Aggiornamento manuale del valore di un investimento.</p>
+          <ul>
+            <li>conto · data</li>
+            <li>valore · nota</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>Recurrence</h4>
+          <p class="role">Modello di transazione che si ripete, con la sua regola.</p>
+          <ul>
+            <li>template</li>
+            <li>regola · prossima</li>
+            <li>automatica <span>bool</span></li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>ImportBatch</h4>
+          <p class="role">Ogni import è un lotto tracciato, e quindi annullabile in blocco.</p>
+          <ul>
+            <li>file · data · righe</li>
+            <li>mappaturaUsata</li>
+            <li>esito</li>
+          </ul>
+        </div>
+        <div class="ent">
+          <h4>ExchangeRate</h4>
+          <p class="role">Cache locale dei tassi BCE. Serve anche offline.</p>
+          <ul>
+            <li>data · da · a</li>
+            <li>tasso · fonte</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="note">
+        <span class="label">Campi di sincronizzazione</span>
+        <p>Ogni entità porta con sé <code>updatedAt</code>, <code>deletedAt</code> e <code>modificatoDa</code>. Le cancellazioni sono logiche, mai fisiche: è l'unico modo perché la cancellazione fatta sul telefono si propaghi al PC invece di essere «riparata» dalla sincronizzazione successiva.</p>
+      </div>
+
+      <h3>Come sono rappresentati gli importi</h3>
+      <p>Interi in unità minime — 12,10 € diventa <code>1210</code>. I decimali in virgola mobile accumulano errori di arrotondamento e su cinque anni di dati si vedono. La valuta porta con sé il numero di decimali.</p>
+    </section>
+
+    <!-- 04 -->
+    <section id="regole">
+      <h2><span class="n">04</span><span>Regole di dominio</span></h2>
+      <p class="lede">I comportamenti concordati che distinguono questa app da un elenco di movimenti. Sono la parte da testare per prima e da non improvvisare.</p>
+
+      <h3>Saldi e rettifiche</h3>
+      <p>Il saldo iniziale di un conto si può fissare in tre modi, tutti reversibili:</p>
+      <ul>
+        <li><strong>Alla creazione</strong>, indicando l'importo presente in quel momento.</li>
+        <li><strong>Correggendo a posteriori</strong> il saldo iniziale e la sua data, quando ci si ricorda il valore esatto.</li>
+        <li><strong>Dichiarando il saldo di oggi</strong>: l'app percorre lo storico all'indietro e ricava da sé il saldo iniziale.</li>
+      </ul>
+      <p>Separata da questi c'è la <strong>rettifica</strong>: una transazione vera e propria, positiva o negativa, che allinea il saldo a quanto contato davvero. È il caso del riconteggio dei contanti a fine mese. Resta visibile nello storico con la sua categoria di sistema, così le differenze di cassa diventano un dato osservabile nel tempo invece di sparire in una correzione silenziosa.</p>
+
+      <div class="note debit">
+        <span class="label">Da recuperare prima dell'import</span>
+        <p>Ricostruendo i saldi dallo storico partendo da zero, Intesa Sanpaolo chiude a <strong>−2.970 €</strong>, Yap a −57 €, Hype a −7,60 €. I saldi iniziali al 15 agosto 2021 non sono deducibili dal file: vanno inseriti a mano, oppure dichiarati i saldi di oggi e lasciato fare all'app.</p>
+      </div>
+
+      <h3>Crediti verso persone</h3>
+      <p>Metà delle entrate storiche sono rimborsi. Il meccanismo previsto mantiene la granularità richiesta:</p>
+      <ol>
+        <li>Una spesa — o una sua singola riga — si marca <em>da rimborsare</em>, con la persona e l'importo atteso.</li>
+        <li>Ogni marcatura apre un <strong>credito</strong>, che resta elencato voce per voce.</li>
+        <li>Quando arriva il rimborso, l'entrata si collega a uno o più crediti aperti, anche saldandoli parzialmente.</li>
+        <li>La schermata Crediti mostra il totale per persona e, sotto, le singole voci che lo compongono.</li>
+      </ol>
+      <p>Così «la CRI mi deve 50 €» resta un numero unico da leggere a colpo d'occhio, ma sotto restano selezionabili le spese che lo formano.</p>
+
+      <h3>Archiviazione</h3>
+      <p>Sempre manuale e sempre reversibile. Un conto archiviato esce dalle liste di inserimento ma resta intatto nello storico e nei report. Due sezioni distinte, come richiesto:</p>
+      <ul>
+        <li><strong>Conti chiusi</strong> — conti correnti e carte non più attivi.</li>
+        <li><strong>Buoni e crediti esauriti</strong> — gift card consumate e saldi negozio a zero, con il valore storico che hanno rappresentato.</li>
+      </ul>
+
+      <h3>Valuta</h3>
+      <p>Inserendo un importo in valuta diversa da quella del conto, l'app propone la conversione al tasso BCE del giorno e la lascia modificare. Se il valore viene corretto, viene memorizzato il <strong>tasso realmente applicato</strong> accanto a quello di riferimento: la differenza fra i due è quanto è costato il cambio, ed è un dato che vale la pena vedere.</p>
+
+      <h3>Tipi di conto</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Tipo</th><th>Liquidità</th><th>Patrimonio</th><th>Esempi dal tuo storico</th></tr></thead>
+          <tbody>
+            <tr><td class="key">Contante</td><td>Sì</td><td>Sì</td><td>Contanti, Deposito casa</td></tr>
+            <tr><td class="key">Conto bancario</td><td>Sì</td><td>Sì</td><td>Intesa Sanpaolo</td></tr>
+            <tr><td class="key">Prepagata / e-wallet</td><td>Sì</td><td>Sì</td><td>Revolut, Hype, Yap, PayPal, TIM Pay, Satispay</td></tr>
+            <tr><td class="key">Risparmio</td><td>No</td><td>Sì</td><td>Revolut&nbsp;–&nbsp;Risparmi</td></tr>
+            <tr><td class="key">Valuta estera</td><td>Sì</td><td>Sì</td><td>Revolut&nbsp;–&nbsp;USD, Dollari</td></tr>
+            <tr><td class="key">Credito negoziante</td><td>No</td><td>Sì</td><td>Saldo Amazon, Saldo Temu, Zalando, Decathlon, Prozis</td></tr>
+            <tr><td class="key">Investimento</td><td>No</td><td>Sì</td><td>Libretto Postale / Buoni Fruttiferi</td></tr>
+            <tr><td class="key">Carta di credito</td><td>No</td><td>Sì <span style="color:var(--muted)">(negativo)</span></td><td>—</td></tr>
+            <tr><td class="key">Credito verso persone</td><td>No</td><td>Sì</td><td>generato dai crediti aperti</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">I due flag sono impostabili conto per conto: questi sono solo i valori proposti dal tipo. Nuovi tipi si aggiungono dall'app senza intervento sul codice.</p>
+    </section>
+
+    <!-- 05 -->
+    <section id="import">
+      <h2><span class="n">05</span><span>Import storico</span></h2>
+      <p class="lede">Il secondo modulo in ordine di sviluppo, e non è un caso: appena i cinque anni di dati sono dentro, ogni schermata successiva si giudica su numeri veri invece che su dati inventati.</p>
+
+      <h3>Cosa contiene il file</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Foglio</th><th class="num">Righe</th><th>Periodo</th><th>Colonne</th></tr></thead>
+          <tbody>
+            <tr><td class="key">Spese</td><td class="num">1.503</td><td>ago 2021 → lug 2026</td><td>data, categoria, conto, importo base, valuta base, importo conto, valuta conto, importo transazione, valuta transazione, tag, commento</td></tr>
+            <tr><td class="key">Entrate</td><td class="num">596</td><td>ago 2021 → ago 2026</td><td>stesse undici colonne</td></tr>
+            <tr><td class="key">Bonifici</td><td class="num">322</td><td>set 2021 → lug 2026</td><td>data, conto uscita, conto entrata, importo e valuta in uscita, importo e valuta in entrata, commento</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Riga 1 è un titolo in celle unite, riga 2 le intestazioni, dalla riga 3 i dati.</p>
+
+      <h3>Le insidie da gestire</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Cosa succede</th><th>Come viene risolto</th></tr></thead>
+          <tbody>
+            <tr><td>I saldi ricostruiti da zero risultano negativi</td><td>Passaggio dedicato per i saldi iniziali, o inserimento dei saldi odierni con calcolo a ritroso</td></tr>
+            <tr><td><code>"PayPal&nbsp;"</code> con spazio finale, doppioni di nome</td><td>Normalizzazione e fusione proposta in anteprima, sempre confermabile</td></tr>
+            <tr><td><code>Amazon</code> e <code>Amazon (family)</code> distinte</td><td>Fuse in una categoria, con tag <code>famiglia</code> sulle 42 righe interessate</td></tr>
+            <tr><td><code>Rimborsi</code> in uscita e <code>Rimborso</code> in entrata</td><td>Tenute separate: sono due cose diverse, il nome trae in inganno</td></tr>
+            <tr><td>Conto <code>Dollari</code> presente in 6 spese e in nessun altro foglio</td><td>Segnalato come orfano: fondere con Revolut&nbsp;–&nbsp;USD o archiviare</td></tr>
+            <tr><td>21 spese in USD con importo diverso da quello in euro</td><td>Importate con entrambi gli importi e il tasso implicito ricalcolato</td></tr>
+            <tr><td>5 giroconti con conversione, 317 senza importo di destinazione</td><td>Se manca l'importo in entrata si assume pari a quello in uscita</td></tr>
+            <tr><td>Split fatti a mano, riconoscibili dal suffisso <code>(1/2)</code></td><td>Rilevati e proposti come transazione unica a due righe, con conferma</td></tr>
+            <tr><td>Colonna Tag vuota su tutte le righe</td><td>Ignorata in import; i tag partono dalle regole di normalizzazione</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Come funziona</h3>
+      <ol>
+        <li>Si seleziona il file. Il formato dei tre fogli viene riconosciuto da solo; per file diversi resta la mappatura manuale delle colonne.</li>
+        <li>Anteprima completa: conti trovati, categorie trovate, anomalie rilevate, righe scartate e perché.</li>
+        <li>Si assegna a ogni conto il suo tipo e a ogni categoria la sua destinazione, con l'app che propone già la scelta più probabile.</li>
+        <li>Controllo duplicati contro quanto già presente.</li>
+        <li>Import in un <strong>lotto tracciato</strong>, annullabile per intero anche a giorni di distanza.</li>
+      </ol>
+    </section>
+
+    <!-- 06 -->
+    <section id="export">
+      <h2><span class="n">06</span><span>Export ed estratti</span></h2>
+      <p class="lede">Uscire dall'app deve essere facile quanto entrarci. È anche l'assicurazione contro il problema che ha fatto nascere questo progetto.</p>
+
+      <h3>Excel, in due formati</h3>
+      <ul>
+        <li><strong>Compatibile</strong> — i tre fogli Spese, Entrate e Bonifici con le colonne identiche a oggi. Permette in qualsiasi momento di tornare indietro o di aprire i dati con gli strumenti di sempre.</li>
+        <li><strong>Completo</strong> — tutti i campi nuovi: sottocategorie, tag, split riga per riga, crediti e saldature, tassi applicati, allegati, rettifiche.</li>
+      </ul>
+
+      <h3>Estratto conto PDF</h3>
+      <p>Impaginato con la cura di un estratto conto Revolut: intestazione con conto, periodo e valuta, saldo iniziale, elenco dei movimenti con saldo progressivo, saldo finale, totali di entrata e uscita. Generabile per singolo conto o per tutti, su qualunque intervallo di date.</p>
+
+      <h3>Report analitico PDF</h3>
+      <p>Documento più ricco per chiudere un mese o un anno: andamento di entrate e uscite, ripartizione per categoria con confronto sul periodo precedente, categorie in crescita e in calo, patrimonio netto nel tempo, crediti ancora aperti, spese ricorrenti individuate, dettaglio per conto.</p>
+    </section>
+
+    <!-- 07 -->
+    <section id="android">
+      <h2><span class="n">07</span><span>Android</span></h2>
+      <p class="lede">Ottimizzata per due gesti: capire in tre secondi come sta andando il periodo, e registrare una spesa prima di rimettere il telefono in tasca.</p>
+
+      <h3>Schermata principale</h3>
+      <ul>
+        <li><strong>Selettore di periodo</strong> in alto: giorno, settimana, mese, trimestre, quadrimestre, semestre, anno, sempre. Il valore predefinito si imposta una volta e resta.</li>
+        <li><strong>Entrate e uscite nettamente separate</strong>, non un unico saldo che le confonde.</li>
+        <li><strong>Ripartizione per categoria</strong> del periodo scelto, ordinata per importo.</li>
+        <li><strong>Filtro per conto</strong>, per isolare cosa è stato speso con un singolo metodo di pagamento.</li>
+        <li><strong>Pulsante +</strong> sempre raggiungibile col pollice.</li>
+      </ul>
+      <p>Toccando una categoria si aprono le sue transazioni in ordine cronologico, dalla più recente alla più vecchia. Toccandone una si entra nel dettaglio.</p>
+
+      <h3>Inserimento rapido</h3>
+      <p>Tastierino numerico con calcolatrice integrata, categoria e conto memorizzati dall'ultimo uso, nota con suggerimenti dai valori già inseriti — con cinque anni di storico l'app sa già cosa sta per essere scritto. Salvataggio in tre tocchi nel caso normale, con i campi avanzati raggiungibili ma mai in mezzo.</p>
+
+      <h3>Altro</h3>
+      <ul>
+        <li>Widget in schermata home con il totale del periodo e l'accesso diretto all'inserimento.</li>
+        <li>Tema automatico, chiaro o scuro; colore principale scelto a mano oppure preso dal sistema (Material You).</li>
+        <li>Blocco con impronta digitale.</li>
+      </ul>
+    </section>
+
+    <!-- 08 -->
+    <section id="windows">
+      <h2><span class="n">08</span><span>Windows</span></h2>
+      <p class="lede">Due modalità, perché a una scrivania si fanno due cose diverse: si analizza, oppure si smaltisce l'arretrato.</p>
+
+      <h3>Modalità normale</h3>
+      <p>Le stesse funzioni dell'app mobile con lo spazio di un monitor: elenco e dettaglio affiancati, grafici grandi, filtri sempre visibili, ricerca su tutto lo storico.</p>
+
+      <h3>Modalità griglia</h3>
+      <p>Una tabella che si comporta come un foglio di calcolo: modifica diretta nelle celle, spostamento con Tab ed Enter, colonne configurabili e ordinabili, filtro per colonna, selezione multipla per modifiche in blocco, incolla di più righe da Excel. È la modalità per inserire venti movimenti di fila senza toccare il mouse.</p>
+
+      <h3>Dettagli desktop</h3>
+      <ul>
+        <li>Trascinamento di un file Excel sulla finestra per avviare l'import.</li>
+        <li>Scorciatoie da tastiera per le azioni frequenti.</li>
+        <li>Colore principale dal tema di Windows o scelto manualmente.</li>
+        <li>Sblocco con Windows Hello.</li>
+      </ul>
+    </section>
+
+    <!-- 09 -->
+    <section id="notifiche">
+      <h2><span class="n">09</span><span>Notifiche</span></h2>
+      <p class="lede">Solo sull'app, tutte disattivabili singolarmente. Le prime due sono richieste, le altre sono proposte da valutare.</p>
+
+      <div class="tw">
+        <table>
+          <thead><tr><th>Notifica</th><th>Quando</th><th>Stato</th></tr></thead>
+          <tbody>
+            <tr><td>Promemoria di inserimento</td><td>Ogni giorno all'ora scelta</td><td>Confermata</td></tr>
+            <tr><td>Ricorrente in scadenza</td><td>N giorni prima della data prevista</td><td>Confermata</td></tr>
+            <tr><td>Silenzio prolungato</td><td>Nessun movimento inserito da N giorni — più utile di un promemoria fisso, perché tace quando l'app è già aggiornata</td><td>Proposta</td></tr>
+            <tr><td>Credito fermo</td><td>Un rimborso atteso non arriva da N giorni: «la CRI ti deve 50 € da 45 giorni»</td><td>Proposta</td></tr>
+            <tr><td>Riepilogo di periodo</td><td>Fine settimana o fine mese, con il confronto sul periodo precedente</td><td>Proposta</td></tr>
+            <tr><td>Conto sotto soglia</td><td>Un conto scende sotto un valore impostato</td><td>Proposta</td></tr>
+            <tr><td>Spesa fuori scala</td><td>Un importo molto sopra la media della sua categoria — utile per intercettare errori di digitazione</td><td>Proposta</td></tr>
+            <tr><td>Buono dimenticato</td><td>Una gift card ha ancora saldo e non viene toccata da mesi</td><td>Proposta</td></tr>
+            <tr><td>Valutazione investimenti</td><td>Promemoria periodico ad aggiornare i valori inseriti a mano</td><td>Proposta</td></tr>
+            <tr><td>Riconteggio contanti</td><td>Promemoria mensile a contare il portafoglio e registrare la rettifica</td><td>Proposta</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section id="sync">
+      <h2><span class="n">10</span><span>Sincronizzazione e costi</span></h2>
+      <p class="lede">Il vincolo di costo zero non è un compromesso da subire: con questi volumi il piano gratuito è largo, e le sue restrizioni spingono verso un'architettura che è comunque quella giusta.</p>
+
+      <h3>Come funziona la sincronizzazione</h3>
+      <p>Ogni dispositivo scrive sul proprio SQLite e mette la modifica in una coda di uscita. Quando c'è rete, la coda viene inviata e vengono scaricate le modifiche altrui più recenti dell'ultima sincronizzazione. Sul conflitto — stesso record toccato su due dispositivi — vince la scrittura più recente, ma la versione scartata viene conservata e mostrata, così una modifica non svanisce mai in silenzio. Cancellazioni logiche, così anche l'eliminazione si propaga.</p>
+
+      <h3>Consumo contro il piano gratuito</h3>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Risorsa</th><th class="num">Limite gratuito</th><th class="num">Uso previsto</th></tr></thead>
+          <tbody>
+            <tr><td>Spazio Firestore</td><td class="num">1 GiB</td><td class="num">~2 MB</td></tr>
+            <tr><td>Letture al giorno</td><td class="num">50.000</td><td class="num">poche centinaia</td></tr>
+            <tr><td>Scritture al giorno</td><td class="num">20.000</td><td class="num">~60 al mese</td></tr>
+            <tr><td>Import iniziale</td><td class="num">20.000/giorno</td><td class="num">2.421 una tantum</td></tr>
+            <tr><td>Autenticazione</td><td class="num">gratuita</td><td class="num">1–2 utenti</td></tr>
+            <tr><td>Allegati su Drive</td><td class="num">15 GB account</td><td class="num">a discrezione</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Anche moltiplicando per dieci l'uso previsto, e proiettando dieci anni di crescita, i margini restano ampi. I numeri esatti verranno riverificati alla creazione del progetto Firebase.</p>
+
+      <div class="note">
+        <span class="label">La porta lasciata aperta</span>
+        <p>La cifratura end-to-end è stata scartata per ora, ma tutto ciò che va in cloud passa da <strong>un solo punto di serializzazione</strong>. Aggiungerla in seguito significa intervenire lì, non riscrivere l'app. Il compromesso intermedio — cifrare il solo campo nota, che è dove stanno le informazioni davvero personali, lasciando in chiaro importi e date — resta disponibile in qualsiasi momento a costo contenuto.</p>
+      </div>
+    </section>
+
+    <!-- 11 -->
+    <section id="roadmap">
+      <h2><span class="n">11</span><span>Roadmap</span></h2>
+      <p class="lede">Nove moduli in sequenza. L'ordine non è arbitrario: ogni modulo rende verificabile il successivo, e alla fine del terzo l'app è già usabile per davvero al posto di quella attuale.</p>
+
+      <div class="road">
+        <div class="mod now">
+          <div class="m-n">00</div>
+          <div>
+            <h4>Fondamenta</h4>
+            <p>Struttura del progetto, modello dati e database locale, progetto Firebase, login Google su entrambe le piattaforme, repository Git.</p>
+            <div class="tagrow"><span class="chip">in corso</span><span class="chip">kotlin multiplatform</span><span class="chip">sqldelight</span><span class="chip">firebase auth</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">01</div>
+          <div>
+            <h4>Import dello storico</h4>
+            <p>Parser dei tre fogli, normalizzazione, mappatura di conti e categorie, saldi iniziali, anteprima con anomalie, lotto annullabile.</p>
+            <div class="tagrow"><span class="chip">2.421 movimenti</span><span class="chip">rollback</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">02</div>
+          <div>
+            <h4>Nucleo transazioni</h4>
+            <p>Spese, entrate, giroconti e rettifiche. Conti tipizzati con archiviazione, categorie e sottocategorie, tag, multi-valuta con tassi giornalieri.</p>
+            <div class="tagrow"><span class="chip">split nativi</span><span class="chip">tassi bce</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">03</div>
+          <div>
+            <h4>Sincronizzazione</h4>
+            <p>Motore offline-first, coda di uscita, risoluzione dei conflitti, stato visibile, backup e ripristino.</p>
+            <div class="tagrow"><span class="chip">firestore rest</span><span class="chip">il pezzo difficile</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">04</div>
+          <div>
+            <h4>Consultazione</h4>
+            <p>Home per periodo, drill-down per categoria, filtri e ricerca, grafici, modalità griglia su Windows.</p>
+            <div class="tagrow"><span class="chip">android</span><span class="chip">windows</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">05</div>
+          <div>
+            <h4>Crediti verso persone</h4>
+            <p>Spese da rimborsare, crediti aperti per persona, saldature anche parziali, riepilogo di chi deve cosa.</p>
+            <div class="tagrow"><span class="chip">279 movimenti storici</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">06</div>
+          <div>
+            <h4>Export</h4>
+            <p>Excel compatibile e completo, estratto conto PDF, report analitico con grafici.</p>
+            <div class="tagrow"><span class="chip">pdf</span><span class="chip">excel</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">07</div>
+          <div>
+            <h4>Comfort</h4>
+            <p>Ricorrenti, template, widget Android, scorciatoie Windows, notifiche, temi e colore principale, allegati su Drive.</p>
+            <div class="tagrow"><span class="chip">google drive</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">08</div>
+          <div>
+            <h4>Estensioni</h4>
+            <p>Budget e obiettivi, investimenti con valutazioni manuali e patrimonio netto nel tempo.</p>
+            <div class="tagrow"><span class="chip">budget secondari</span></div>
+          </div>
+        </div>
+        <div class="mod">
+          <div class="m-n">09</div>
+          <div>
+            <h4>Condivisione</h4>
+            <p>Registri condivisi, inviti, ruoli e permessi, conti in comune con la partner.</p>
+            <div class="tagrow"><span class="chip">previsto dal modello dati</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Consegna a ogni modulo: APK di debug firmata e installer Windows, testati sull'emulatore prima della consegna. Versione stabile solo alla fine.</p>
+    </section>
+
+    <!-- 12 -->
+    <section id="aperte">
+      <h2><span class="n">12</span><span>Da chiarire</span></h2>
+      <p class="lede">Niente di bloccante per il modulo 00. Le prime tre servono prima di far girare l'import.</p>
+
+      <div class="q">
+        <div class="item">
+          <div>
+            <h4>Saldi dei conti</h4>
+            <p>I saldi di oggi di ogni conto attivo, oppure quelli al 15 agosto 2021. Bastano i conti che usi davvero: Revolut, Intesa Sanpaolo, Contanti, Revolut&nbsp;–&nbsp;Risparmi, Deposito casa, Libretto Postale.</p>
+          </div>
+        </div>
+        <div class="item">
+          <div>
+            <h4>Conti da archiviare all'import</h4>
+            <p>Quali dei venti sono chiusi, quali sono buoni regalo esauriti, e cosa fare del conto orfano <code>Dollari</code>: fonderlo con Revolut&nbsp;–&nbsp;USD o archiviarlo.</p>
+          </div>
+        </div>
+        <div class="item">
+          <div>
+            <h4>Sottocategorie</h4>
+            <p>Le trentuno categorie di spesa attuali restano tutte di primo livello, o alcune diventano sottocategorie di altre? Posso proporre io un albero sulla base di come sono distribuite le 1.503 spese.</p>
+          </div>
+        </div>
+        <div class="item">
+          <div>
+            <h4>Nome dell'app</h4>
+            <p>«MyBudget» è il nome della cartella. Se ne vuoi un altro, meglio deciderlo prima che finisca nel package name.</p>
+          </div>
+        </div>
+        <div class="item">
+          <div>
+            <h4>Notifiche proposte</h4>
+            <p>Quali delle otto proposte tenere e quali scartare.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>MyBudget — specifica v1</span>
+      <span>26 agosto 2026</span>
+      <span>Android · Windows 11 · Firebase Spark</span>
+    </footer>
+
+  </main>
+</div>

@@ -1,0 +1,482 @@
+-- =============================================================================
+--  MyBudget — schema del database locale (SQLite / SQLDelight)
+--  v1 — 2026-08-26
+--
+--  Principi:
+--   * Importi come INTEGER in unita' minime (12,10 EUR -> 1210).
+--   * Ogni entita' sincronizzabile porta updated_at / deleted_at / modified_by.
+--   * Cancellazioni SEMPRE logiche: la sync deve poterle propagare.
+--   * Chiavi primarie TEXT (UUID) generate dal client, mai autoincrement:
+--     due dispositivi offline devono poter creare record senza collidere.
+--   * Le date sono INTEGER: giorni epoch per le date pure, millisecondi
+--     epoch UTC per gli istanti. Niente stringhe, niente ambiguita' di fuso.
+-- =============================================================================
+
+PRAGMA foreign_keys = ON;
+
+-- -----------------------------------------------------------------------------
+-- Registro: contenitore di tutto e futura unita' di condivisione.
+-- -----------------------------------------------------------------------------
+CREATE TABLE ledger (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    name          TEXT    NOT NULL,
+    base_currency TEXT    NOT NULL DEFAULT 'EUR',
+    owner_uid     TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER,
+    modified_by   TEXT
+);
+
+CREATE TABLE ledger_member (
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    uid         TEXT    NOT NULL,
+    email       TEXT,
+    display_name TEXT,
+    role        TEXT    NOT NULL DEFAULT 'owner',  -- owner | editor | viewer
+    joined_at   INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT,
+    PRIMARY KEY (ledger_id, uid)
+);
+
+-- -----------------------------------------------------------------------------
+-- Valute e tassi. I tassi sono cache locale dei valori BCE: servono offline.
+-- -----------------------------------------------------------------------------
+CREATE TABLE currency (
+    code      TEXT NOT NULL PRIMARY KEY,   -- ISO 4217
+    name      TEXT NOT NULL,
+    symbol    TEXT,
+    decimals  INTEGER NOT NULL DEFAULT 2,
+    is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE exchange_rate (
+    rate_date     INTEGER NOT NULL,        -- giorni epoch
+    from_currency TEXT    NOT NULL,
+    to_currency   TEXT    NOT NULL,
+    rate          REAL    NOT NULL,
+    source        TEXT    NOT NULL DEFAULT 'ECB',
+    fetched_at    INTEGER NOT NULL,
+    PRIMARY KEY (rate_date, from_currency, to_currency)
+);
+
+-- -----------------------------------------------------------------------------
+-- Tipi di conto: tabella dati e non enum, cosi' se ne aggiungono senza
+-- toccare il codice. is_system protegge quelli su cui l'app fa affidamento.
+-- -----------------------------------------------------------------------------
+CREATE TABLE account_type (
+    id                TEXT    NOT NULL PRIMARY KEY,
+    ledger_id         TEXT    NOT NULL REFERENCES ledger(id),
+    name              TEXT    NOT NULL,
+    icon              TEXT,
+    color             TEXT,
+    default_liquid    INTEGER NOT NULL DEFAULT 1,   -- conta nella liquidita' disponibile
+    default_net_worth INTEGER NOT NULL DEFAULT 1,   -- conta nel patrimonio netto
+    allows_negative   INTEGER NOT NULL DEFAULT 0,   -- carte di credito, debiti
+    is_system         INTEGER NOT NULL DEFAULT 0,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    updated_at        INTEGER NOT NULL,
+    deleted_at        INTEGER,
+    modified_by       TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Conti.
+--   opening_balance / opening_date  = il punto di partenza dichiarato.
+--   archived_reason                 = distingue "conto chiuso" da
+--                                     "buono regalo esaurito" nelle due
+--                                     sezioni separate dell'interfaccia.
+--   cached_balance                  = saldo ricalcolato, solo per velocita':
+--                                     la verita' resta la somma delle righe.
+-- -----------------------------------------------------------------------------
+CREATE TABLE account (
+    id                TEXT    NOT NULL PRIMARY KEY,
+    ledger_id         TEXT    NOT NULL REFERENCES ledger(id),
+    name              TEXT    NOT NULL,
+    type_id           TEXT    NOT NULL REFERENCES account_type(id),
+    currency          TEXT    NOT NULL REFERENCES currency(code),
+    opening_balance   INTEGER NOT NULL DEFAULT 0,
+    opening_date      INTEGER NOT NULL,
+    counts_liquidity  INTEGER NOT NULL DEFAULT 1,
+    counts_net_worth  INTEGER NOT NULL DEFAULT 1,
+    archived          INTEGER NOT NULL DEFAULT 0,
+    archived_at       INTEGER,
+    archived_reason   TEXT,                          -- closed | gift_exhausted | other
+    low_balance_alert INTEGER,                       -- soglia di notifica, NULL = spenta
+    color             TEXT,
+    icon              TEXT,
+    notes             TEXT,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    cached_balance    INTEGER NOT NULL DEFAULT 0,
+    cached_at         INTEGER,
+    updated_at        INTEGER NOT NULL,
+    deleted_at        INTEGER,
+    modified_by       TEXT
+);
+
+CREATE INDEX idx_account_ledger ON account(ledger_id, archived, sort_order);
+
+-- -----------------------------------------------------------------------------
+-- Categorie su due livelli. parent_id NULL = categoria di primo livello.
+-- kind separa il piano delle uscite da quello delle entrate: "Rimborsi"
+-- (uscita) e "Rimborso" (entrata) sono e restano due cose diverse.
+-- -----------------------------------------------------------------------------
+CREATE TABLE category (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    parent_id   TEXT    REFERENCES category(id),
+    name        TEXT    NOT NULL,
+    kind        TEXT    NOT NULL,                  -- expense | income
+    icon        TEXT,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+CREATE INDEX idx_category_parent ON category(ledger_id, kind, parent_id, sort_order);
+
+-- -----------------------------------------------------------------------------
+-- Tag: trasversali alle categorie. Risolvono i casi che una tassonomia ad
+-- albero non regge, tipo "famiglia" o "viaggio USA 2022".
+-- -----------------------------------------------------------------------------
+CREATE TABLE tag (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Persone ed enti: chi ti deve dei soldi. CRI, famiglia, amici.
+-- -----------------------------------------------------------------------------
+CREATE TABLE person (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    name        TEXT    NOT NULL,
+    notes       TEXT,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Lotti di import: ogni importazione e' tracciata e annullabile in blocco.
+-- -----------------------------------------------------------------------------
+CREATE TABLE import_batch (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    source       TEXT    NOT NULL,                 -- xlsx_legacy | xlsx_generic | csv
+    file_name    TEXT    NOT NULL,
+    file_hash    TEXT,
+    imported_at  INTEGER NOT NULL,
+    row_count    INTEGER NOT NULL DEFAULT 0,
+    skipped_count INTEGER NOT NULL DEFAULT 0,
+    mapping_json TEXT,
+    report_json  TEXT,
+    reverted_at  INTEGER,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Transazione: l'evento. Data, contesto, note. Nessun importo qui dentro:
+-- gli importi stanno nelle righe, ed e' quello che rende gli split, i
+-- giroconti e i cambi valuta lo stesso identico meccanismo.
+-- -----------------------------------------------------------------------------
+CREATE TABLE txn (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    ledger_id       TEXT    NOT NULL REFERENCES ledger(id),
+    kind            TEXT    NOT NULL,              -- expense | income | transfer | adjustment
+    txn_date        INTEGER NOT NULL,              -- giorni epoch
+    txn_time        INTEGER,                       -- minuti dalla mezzanotte, NULL = ora non registrata
+    note            TEXT,
+    person_id       TEXT    REFERENCES person(id),
+    recurrence_id   TEXT,
+    import_batch_id TEXT    REFERENCES import_batch(id),
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,
+    deleted_at      INTEGER,
+    modified_by     TEXT
+);
+
+CREATE INDEX idx_txn_date   ON txn(ledger_id, txn_date DESC, txn_time DESC);
+CREATE INDEX idx_txn_person ON txn(ledger_id, person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX idx_txn_batch  ON txn(import_batch_id) WHERE import_batch_id IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- Riga di transazione: dove stanno davvero i soldi.
+--   spesa semplice  -> 1 riga, amount negativo
+--   split           -> N righe, conti e/o categorie diversi
+--   giroconto       -> 2 righe, una negativa e una positiva
+--   rettifica       -> 1 riga, categoria di sistema
+--
+--   amount          = importo nella valuta DEL CONTO
+--   amount_base     = stesso importo convertito nella valuta base del registro
+--   applied_rate    = tasso realmente subito
+--   reference_rate  = tasso BCE del giorno; la differenza fra i due e'
+--                     quanto e' costato il cambio
+-- -----------------------------------------------------------------------------
+CREATE TABLE txn_line (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    txn_id         TEXT    NOT NULL REFERENCES txn(id),
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    account_id     TEXT    NOT NULL REFERENCES account(id),
+    category_id    TEXT    REFERENCES category(id),
+    amount         INTEGER NOT NULL,
+    currency       TEXT    NOT NULL REFERENCES currency(code),
+    amount_base    INTEGER NOT NULL,
+    base_currency  TEXT    NOT NULL,
+    applied_rate   REAL,
+    reference_rate REAL,
+    direction      TEXT    NOT NULL,               -- out | in
+    line_note      TEXT,
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+CREATE INDEX idx_line_txn      ON txn_line(txn_id, sort_order);
+CREATE INDEX idx_line_account  ON txn_line(account_id, deleted_at);
+CREATE INDEX idx_line_category ON txn_line(ledger_id, category_id);
+
+CREATE TABLE txn_tag (
+    txn_id      TEXT    NOT NULL REFERENCES txn(id),
+    tag_id      TEXT    NOT NULL REFERENCES tag(id),
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT,
+    PRIMARY KEY (txn_id, tag_id)
+);
+
+-- -----------------------------------------------------------------------------
+-- Allegati su Google Drive: qui resta solo il riferimento, mai il file.
+-- -----------------------------------------------------------------------------
+CREATE TABLE attachment (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    txn_id         TEXT    NOT NULL REFERENCES txn(id),
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    drive_file_id  TEXT,
+    file_name      TEXT    NOT NULL,
+    mime_type      TEXT,
+    size_bytes     INTEGER,
+    local_path     TEXT,                            -- cache locale in attesa di upload
+    uploaded_at    INTEGER,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Crediti verso persone. Nascono da una RIGA, non dalla transazione: cosi'
+-- di una spesa mista si puo' marcare come rimborsabile solo la parte giusta.
+-- -----------------------------------------------------------------------------
+CREATE TABLE claim (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    ledger_id       TEXT    NOT NULL REFERENCES ledger(id),
+    txn_line_id     TEXT    NOT NULL REFERENCES txn_line(id),
+    person_id       TEXT    NOT NULL REFERENCES person(id),
+    expected_amount INTEGER NOT NULL,
+    currency        TEXT    NOT NULL REFERENCES currency(code),
+    status          TEXT    NOT NULL DEFAULT 'open',  -- open | partial | settled | waived
+    opened_date     INTEGER NOT NULL,
+    closed_date     INTEGER,
+    notes           TEXT,
+    updated_at      INTEGER NOT NULL,
+    deleted_at      INTEGER,
+    modified_by     TEXT
+);
+
+CREATE INDEX idx_claim_person ON claim(ledger_id, person_id, status);
+
+-- Una singola entrata puo' chiudere piu' crediti, anche solo in parte.
+CREATE TABLE claim_settlement (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    ledger_id     TEXT    NOT NULL REFERENCES ledger(id),
+    claim_id      TEXT    NOT NULL REFERENCES claim(id),
+    txn_id        TEXT    REFERENCES txn(id),        -- NULL se saldato senza movimento
+    amount        INTEGER NOT NULL,
+    settled_date  INTEGER NOT NULL,
+    notes         TEXT,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER,
+    modified_by   TEXT
+);
+
+CREATE INDEX idx_settlement_claim ON claim_settlement(claim_id);
+
+-- -----------------------------------------------------------------------------
+-- Valutazioni manuali degli investimenti: il valore di un conto a una data,
+-- dichiarato a mano. Gli interessi incassati restano entrate normali.
+-- -----------------------------------------------------------------------------
+CREATE TABLE valuation (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    account_id     TEXT    NOT NULL REFERENCES account(id),
+    valuation_date INTEGER NOT NULL,
+    value          INTEGER NOT NULL,
+    currency       TEXT    NOT NULL REFERENCES currency(code),
+    notes          TEXT,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+CREATE INDEX idx_valuation_account ON valuation(account_id, valuation_date DESC);
+
+-- -----------------------------------------------------------------------------
+-- Ricorrenti: un modello di transazione piu' la sua regola di ripetizione.
+-- template_json contiene la transazione con le sue righe, gia' pronta.
+-- -----------------------------------------------------------------------------
+CREATE TABLE recurrence (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    name           TEXT    NOT NULL,
+    template_json  TEXT    NOT NULL,
+    rule           TEXT    NOT NULL,               -- RFC 5545 RRULE
+    next_date      INTEGER,
+    last_run_date  INTEGER,
+    end_date       INTEGER,
+    auto_create    INTEGER NOT NULL DEFAULT 0,     -- 0 = solo promemoria
+    remind_days    INTEGER NOT NULL DEFAULT 1,
+    active         INTEGER NOT NULL DEFAULT 1,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Budget: secondari rispetto al tracciamento, ma previsti dal modello.
+-- -----------------------------------------------------------------------------
+CREATE TABLE budget (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    name         TEXT    NOT NULL,
+    category_id  TEXT    REFERENCES category(id),  -- NULL = budget complessivo
+    amount       INTEGER NOT NULL,
+    currency     TEXT    NOT NULL REFERENCES currency(code),
+    period       TEXT    NOT NULL,                 -- week | month | quarter | year | custom
+    start_date   INTEGER NOT NULL,
+    end_date     INTEGER,
+    rollover     INTEGER NOT NULL DEFAULT 0,
+    active       INTEGER NOT NULL DEFAULT 1,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);
+
+CREATE TABLE savings_goal (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    ledger_id     TEXT    NOT NULL REFERENCES ledger(id),
+    name          TEXT    NOT NULL,
+    target_amount INTEGER NOT NULL,
+    currency      TEXT    NOT NULL REFERENCES currency(code),
+    account_id    TEXT    REFERENCES account(id),
+    target_date   INTEGER,
+    achieved_at   INTEGER,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER,
+    modified_by   TEXT
+);
+
+-- =============================================================================
+--  Sincronizzazione
+-- =============================================================================
+
+-- Coda di uscita: ogni modifica locale finisce qui e ci resta finche' il
+-- server non l'ha accettata. E' cio' che rende l'app davvero offline-first.
+CREATE TABLE sync_outbox (
+    id          INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    ledger_id   TEXT    NOT NULL,
+    entity      TEXT    NOT NULL,
+    entity_id   TEXT    NOT NULL,
+    operation   TEXT    NOT NULL,                  -- upsert | delete
+    payload     TEXT,
+    queued_at   INTEGER NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT
+);
+
+CREATE INDEX idx_outbox_queue ON sync_outbox(ledger_id, queued_at);
+
+CREATE TABLE sync_state (
+    ledger_id      TEXT NOT NULL,
+    entity         TEXT NOT NULL,
+    last_pulled_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (ledger_id, entity)
+);
+
+-- Versione scartata in un conflitto: conservata e mostrata, mai persa in
+-- silenzio. E' la differenza fra una sync affidabile e una che fa paura.
+CREATE TABLE sync_conflict (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL,
+    entity       TEXT    NOT NULL,
+    entity_id    TEXT    NOT NULL,
+    losing_json  TEXT    NOT NULL,
+    winning_json TEXT    NOT NULL,
+    detected_at  INTEGER NOT NULL,
+    reviewed_at  INTEGER
+);
+
+CREATE TABLE device (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL,                 -- android | windows
+    label        TEXT,
+    last_seen_at INTEGER NOT NULL
+);
+
+-- =============================================================================
+--  Viste di supporto
+-- =============================================================================
+
+-- Saldo reale di ogni conto: saldo iniziale piu' la somma delle righe vive.
+CREATE VIEW v_account_balance AS
+SELECT
+    a.id                AS account_id,
+    a.ledger_id         AS ledger_id,
+    a.currency          AS currency,
+    a.opening_balance + COALESCE(SUM(l.amount), 0) AS balance
+FROM account a
+LEFT JOIN txn_line l
+       ON l.account_id = a.id
+      AND l.deleted_at IS NULL
+LEFT JOIN txn t
+       ON t.id = l.txn_id
+      AND t.deleted_at IS NULL
+WHERE a.deleted_at IS NULL
+GROUP BY a.id, a.ledger_id, a.currency, a.opening_balance;
+
+-- Quanto ogni persona deve ancora, voce per voce gia' sommata.
+CREATE VIEW v_person_balance AS
+SELECT
+    p.id        AS person_id,
+    p.ledger_id AS ledger_id,
+    p.name      AS person_name,
+    COALESCE(SUM(c.expected_amount), 0) - COALESCE((
+        SELECT SUM(s.amount)
+        FROM claim_settlement s
+        JOIN claim c2 ON c2.id = s.claim_id
+        WHERE c2.person_id = p.id
+          AND s.deleted_at IS NULL
+          AND c2.deleted_at IS NULL
+    ), 0) AS outstanding
+FROM person p
+LEFT JOIN claim c
+       ON c.person_id = p.id
+      AND c.deleted_at IS NULL
+      AND c.status IN ('open', 'partial')
+WHERE p.deleted_at IS NULL
+GROUP BY p.id, p.ledger_id, p.name;
