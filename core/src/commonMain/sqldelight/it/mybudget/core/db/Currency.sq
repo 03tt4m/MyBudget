@@ -1,0 +1,39 @@
+-- MyBudget - Currency
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Valute e tassi. I tassi sono cache locale dei valori BCE: servono offline.
+-- -----------------------------------------------------------------------------
+CREATE TABLE currency (
+    code      TEXT NOT NULL PRIMARY KEY,   -- ISO 4217
+    name      TEXT NOT NULL,
+    symbol    TEXT,
+    decimals  INTEGER NOT NULL DEFAULT 2,
+    is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE exchange_rate (
+    rate_date     INTEGER NOT NULL,        -- giorni epoch
+    from_currency TEXT    NOT NULL,
+    to_currency   TEXT    NOT NULL,
+    rate          REAL    NOT NULL,
+    source        TEXT    NOT NULL DEFAULT 'ECB',
+    fetched_at    INTEGER NOT NULL,
+    PRIMARY KEY (rate_date, from_currency, to_currency)
+);
+
+-- ---------------------------------------------------------------- query
+selectActiveCurrencies:
+SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
+
+upsertCurrency:
+INSERT OR REPLACE INTO currency VALUES ?;
+
+rateOn:
+SELECT * FROM exchange_rate
+WHERE rate_date <= :onDate AND from_currency = :from AND to_currency = :to
+ORDER BY rate_date DESC LIMIT 1;
+
+upsertRate:
+INSERT OR REPLACE INTO exchange_rate VALUES ?;

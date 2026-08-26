@@ -1,0 +1,52 @@
+-- MyBudget - Ledger
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- =============================================================================
+--  MyBudget — schema del database locale (SQLite / SQLDelight)
+--  v1 — 2026-08-26
+--
+--  Principi:
+--   * Importi come INTEGER in unita' minime (12,10 EUR -> 1210).
+--   * Ogni entita' sincronizzabile porta updated_at / deleted_at / modified_by.
+--   * Cancellazioni SEMPRE logiche: la sync deve poterle propagare.
+--   * Chiavi primarie TEXT (UUID) generate dal client, mai autoincrement:
+--     due dispositivi offline devono poter creare record senza collidere.
+--   * Le date sono INTEGER: giorni epoch per le date pure, millisecondi
+--     epoch UTC per gli istanti. Niente stringhe, niente ambiguita' di fuso.
+-- =============================================================================
+
+
+-- -----------------------------------------------------------------------------
+-- Registro: contenitore di tutto e futura unita' di condivisione.
+-- -----------------------------------------------------------------------------
+CREATE TABLE ledger (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    name          TEXT    NOT NULL,
+    base_currency TEXT    NOT NULL DEFAULT 'EUR',
+    owner_uid     TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER,
+    modified_by   TEXT
+);
+
+CREATE TABLE ledger_member (
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    uid         TEXT    NOT NULL,
+    email       TEXT,
+    display_name TEXT,
+    role        TEXT    NOT NULL DEFAULT 'owner',  -- owner | editor | viewer
+    joined_at   INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT,
+    PRIMARY KEY (ledger_id, uid)
+);
+
+-- ---------------------------------------------------------------- query
+selectLedgers:
+SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY created_at;
+
+insertLedger:
+INSERT INTO ledger VALUES ?;

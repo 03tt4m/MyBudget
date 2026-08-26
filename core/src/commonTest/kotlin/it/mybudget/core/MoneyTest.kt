@@ -1,0 +1,58 @@
+package it.mybudget.core
+
+import it.mybudget.core.model.Money
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class MoneyTest {
+
+    @Test
+    fun `legge il formato italiano e quello inglese`() {
+        assertEquals(123_456, Money.parse("1.234,56", "EUR").minor)
+        assertEquals(123_456, Money.parse("1234.56", "EUR").minor)
+        assertEquals(1_210, Money.parse("12,10", "EUR").minor)
+        assertEquals(1_210, Money.parse("12.1", "EUR").minor)
+        assertEquals(-5_505, Money.parse("-55,05", "EUR").minor)
+        assertEquals(5, Money.parse("0.05", "EUR").minor)
+        assertEquals(0, Money.parse("0", "EUR").minor)
+    }
+
+    @Test
+    fun `legge gli importi come li scrive l'export`() {
+        // Nel foglio Excel gli importi arrivano come "54.45", "4.8", "224.07".
+        assertEquals(5_445, Money.parse("54.45", "EUR").minor)
+        assertEquals(480, Money.parse("4.8", "EUR").minor)
+        assertEquals(22_407, Money.parse("224.07", "EUR").minor)
+    }
+
+    @Test
+    fun `scrive gli importi alla italiana`() {
+        assertEquals("1.234,56", Money(123_456, "EUR").format())
+        assertEquals("12,10", Money(1_210, "EUR").format())
+        assertEquals("-55,05", Money(-5_505, "EUR").format())
+        assertEquals("0,00", Money(0, "EUR").format())
+        assertEquals("37.842,00", Money(3_784_200, "EUR").format())
+    }
+
+    @Test
+    fun `somma senza perdere centesimi`() {
+        // Le 1503 spese storiche sommate una a una devono dare l'importo esatto.
+        val cents = listOf(5_445L, 449L, 2_000L, 2_994L, 5_505L, 480L, 1_200L, 13_500L)
+        val total = cents.fold(Money.zero("EUR")) { acc, c -> acc + Money(c, "EUR") }
+        assertEquals(31_573, total.minor)
+        assertEquals("315,73", total.format())
+    }
+
+    @Test
+    fun `rifiuta di sommare valute diverse`() {
+        assertFailsWith<IllegalArgumentException> {
+            Money(1_000, "EUR") + Money(1_000, "USD")
+        }
+    }
+
+    @Test
+    fun `rifiuta importi che non sono numeri`() {
+        assertFailsWith<IllegalArgumentException> { Money.parse("dodici euro", "EUR") }
+    }
+}

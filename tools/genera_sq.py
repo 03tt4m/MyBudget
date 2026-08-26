@@ -1,0 +1,311 @@
+# -*- coding: utf-8 -*-
+"""Genera i file .sq di SQLDelight a partire da docs/schema.sql.
+
+Lo schema resta la fonte unica: qui si taglia soltanto cio' che SQLDelight
+non accetta (le PRAGMA) e si raggruppano gli oggetti per dominio.
+"""
+import io, os, re, sys
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+
+ROOT = r"C:\Users\matte\Desktop\MyBudget"
+OUT = os.path.join(ROOT, "core", "src", "commonMain", "sqldelight", "it", "mybudget", "core", "db")
+schema = io.open(os.path.join(ROOT, "docs", "schema.sql"), encoding='utf-8').read()
+
+# statement completi, con il blocco di commento che li precede
+blocks = []
+buf = []
+for line in schema.split('\n'):
+    if line.startswith('PRAGMA'):
+        continue
+    buf.append(line)
+    if line.rstrip().endswith(';'):
+        blocks.append('\n'.join(buf).strip())
+        buf = []
+if [l for l in buf if l.strip()]:
+    blocks.append('\n'.join(buf).strip())
+
+
+def obj_name(sql):
+    m = re.search(r'CREATE\s+(TABLE|VIEW|INDEX)\s+(\w+)', sql, re.I)
+    return (m.group(1).upper(), m.group(2)) if m else (None, None)
+
+
+def table_of_index(sql):
+    m = re.search(r'CREATE\s+INDEX\s+\w+\s+ON\s+(\w+)', sql, re.I)
+    return m.group(1) if m else None
+
+
+GROUPS = [
+    ("Ledger",       ["ledger", "ledger_member"]),
+    ("Currency",     ["currency", "exchange_rate"]),
+    ("Account",      ["account_type", "account"]),
+    ("Category",     ["category", "tag"]),
+    ("Person",       ["person"]),
+    ("ImportBatch",  ["import_batch"]),
+    ("Txn",          ["txn", "txn_line", "txn_tag", "attachment"]),
+    ("Claim",        ["claim", "claim_settlement"]),
+    ("Valuation",    ["valuation"]),
+    ("Recurrence",   ["recurrence"]),
+    ("Budget",       ["budget", "savings_goal"]),
+    ("Notification", ["notification_setting"]),
+    ("Sync",         ["sync_outbox", "sync_state", "sync_conflict", "device"]),
+    ("Views",        ["v_account_balance", "v_person_balance"]),
+]
+where = {}
+for fname, tables in GROUPS:
+    for t in tables:
+        where[t] = fname
+
+files = {f: [] for f, _ in GROUPS}
+orphans = []
+for b in blocks:
+    kind, name = obj_name(b)
+    if kind is None:
+        continue
+    target = None
+    if kind in ('TABLE', 'VIEW'):
+        target = where.get(name)
+    elif kind == 'INDEX':
+        target = where.get(table_of_index(b))
+    if target:
+        files[target].append(b)
+    else:
+        orphans.append((kind, name))
+
+# --- query di base, cosi' il modulo nasce con un'API utilizzabile ---
+QUERIES = {
+    "Account": """
+selectAllAccounts:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+selectActiveAccounts:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0 AND closed = 0
+ORDER BY sort_order, name;
+
+selectAccountsNeedingOpeningBalance:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND needs_opening_balance = 1
+ORDER BY sort_order, name;
+
+selectAccountById:
+SELECT * FROM account WHERE id = :id;
+
+insertAccount:
+INSERT INTO account VALUES ?;
+
+setAccountArchived:
+UPDATE account SET archived = :archived, archived_at = :archivedAt, updated_at = :updatedAt
+WHERE id = :id;
+
+setAccountClosed:
+UPDATE account SET closed = :closed, closed_at = :closedAt, updated_at = :updatedAt
+WHERE id = :id;
+
+setOpeningBalance:
+UPDATE account
+SET opening_balance = :openingBalance, opening_date = :openingDate,
+    needs_opening_balance = 0, updated_at = :updatedAt
+WHERE id = :id;
+
+selectAllAccountTypes:
+SELECT * FROM account_type
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+insertAccountType:
+INSERT INTO account_type VALUES ?;
+""",
+    "Category": """
+selectAllCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+selectRootCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id IS NULL AND kind = :kind
+ORDER BY sort_order, name;
+
+selectChildCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id = :parentId
+ORDER BY sort_order, name;
+
+insertCategory:
+INSERT INTO category VALUES ?;
+
+selectAllTags:
+SELECT * FROM tag
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
+ORDER BY name;
+
+insertTag:
+INSERT INTO tag VALUES ?;
+""",
+    "Txn": """
+insertTxn:
+INSERT INTO txn VALUES ?;
+
+insertTxnLine:
+INSERT INTO txn_line VALUES ?;
+
+selectTxnById:
+SELECT * FROM txn WHERE id = :id;
+
+selectLinesOfTxn:
+SELECT * FROM txn_line
+WHERE txn_id = :txnId AND deleted_at IS NULL
+ORDER BY sort_order;
+
+selectTxnsBetween:
+SELECT * FROM txn
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+  AND txn_date >= :fromDate AND txn_date <= :toDate
+ORDER BY txn_date DESC, txn_time DESC, created_at DESC;
+
+selectTxnsOfBatch:
+SELECT * FROM txn WHERE import_batch_id = :batchId;
+
+softDeleteTxn:
+UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteLinesOfTxn:
+UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;
+
+spendingByCategoryBetween:
+SELECT l.category_id AS categoryId, COUNT(*) AS movements, SUM(l.amount_base) AS total
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
+  AND t.kind = :kind
+GROUP BY l.category_id;
+""",
+    "Views": """
+accountBalance:
+SELECT * FROM v_account_balance WHERE ledger_id = :ledgerId;
+
+personBalance:
+SELECT * FROM v_person_balance WHERE ledger_id = :ledgerId;
+""",
+    "Sync": """
+enqueue:
+INSERT INTO sync_outbox (ledger_id, entity, entity_id, operation, payload, queued_at)
+VALUES (:ledgerId, :entity, :entityId, :operation, :payload, :queuedAt);
+
+selectPending:
+SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId ORDER BY queued_at LIMIT :limit;
+
+deleteFromOutbox:
+DELETE FROM sync_outbox WHERE id = :id;
+
+markAttempt:
+UPDATE sync_outbox SET attempts = attempts + 1, last_error = :error WHERE id = :id;
+
+lastPulled:
+SELECT last_pulled_at FROM sync_state WHERE ledger_id = :ledgerId AND entity = :entity;
+
+setLastPulled:
+INSERT OR REPLACE INTO sync_state (ledger_id, entity, last_pulled_at)
+VALUES (:ledgerId, :entity, :lastPulledAt);
+""",
+    "Ledger": """
+selectLedgers:
+SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY created_at;
+
+insertLedger:
+INSERT INTO ledger VALUES ?;
+""",
+    "Currency": """
+selectActiveCurrencies:
+SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
+
+upsertCurrency:
+INSERT OR REPLACE INTO currency VALUES ?;
+
+rateOn:
+SELECT * FROM exchange_rate
+WHERE rate_date <= :onDate AND from_currency = :from AND to_currency = :to
+ORDER BY rate_date DESC LIMIT 1;
+
+upsertRate:
+INSERT OR REPLACE INTO exchange_rate VALUES ?;
+""",
+    "Claim": """
+insertClaim:
+INSERT INTO claim VALUES ?;
+
+insertSettlement:
+INSERT INTO claim_settlement VALUES ?;
+
+openClaimsOfPerson:
+SELECT * FROM claim
+WHERE ledger_id = :ledgerId AND person_id = :personId
+  AND deleted_at IS NULL AND status IN ('open', 'partial')
+ORDER BY opened_date;
+
+settlementsOfClaim:
+SELECT * FROM claim_settlement
+WHERE claim_id = :claimId AND deleted_at IS NULL
+ORDER BY settled_date;
+""",
+    "Person": """
+selectPeople:
+SELECT * FROM person
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
+ORDER BY name;
+
+insertPerson:
+INSERT INTO person VALUES ?;
+""",
+    "ImportBatch": """
+insertBatch:
+INSERT INTO import_batch VALUES ?;
+
+selectBatches:
+SELECT * FROM import_batch
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY imported_at DESC;
+
+markBatchReverted:
+UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;
+""",
+    "Notification": """
+selectSettings:
+SELECT * FROM notification_setting
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL;
+
+upsertSetting:
+INSERT OR REPLACE INTO notification_setting VALUES ?;
+""",
+}
+
+HEADER = (u"-- MyBudget - %s\n"
+          u"-- Generato da tools/genera_sq.py a partire da docs/schema.sql.\n"
+          u"-- Non modificare a mano: correggere lo schema e rigenerare.\n\n")
+
+os.makedirs(OUT, exist_ok=True)
+for old in os.listdir(OUT):
+    if old.endswith('.sq'):
+        os.remove(os.path.join(OUT, old))
+
+total_obj = 0
+for fname, _ in GROUPS:
+    parts = files[fname]
+    if not parts:
+        continue
+    body = HEADER % fname + '\n\n'.join(parts) + '\n'
+    q = QUERIES.get(fname)
+    if q:
+        body += '\n-- ---------------------------------------------------------------- query\n' + q.strip() + '\n'
+    io.open(os.path.join(OUT, fname + '.sq'), 'w', encoding='utf-8', newline='\n').write(body)
+    total_obj += len(parts)
+    print("  %-14s %2d oggetti%s" % (fname + '.sq', len(parts), '  + query' if q else ''))
+
+print("\ntotale oggetti collocati: %d su %d" % (total_obj, len([b for b in blocks if obj_name(b)[0]])))
+if orphans:
+    print("NON COLLOCATI:", orphans)

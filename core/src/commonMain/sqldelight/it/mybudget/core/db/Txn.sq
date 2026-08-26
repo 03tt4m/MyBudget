@@ -1,0 +1,136 @@
+-- MyBudget - Txn
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Transazione: l'evento. Data, contesto, note. Nessun importo qui dentro:
+-- gli importi stanno nelle righe, ed e' quello che rende gli split, i
+-- giroconti e i cambi valuta lo stesso identico meccanismo.
+-- -----------------------------------------------------------------------------
+CREATE TABLE txn (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    ledger_id       TEXT    NOT NULL REFERENCES ledger(id),
+    kind            TEXT    NOT NULL,              -- expense | income | transfer | adjustment
+    txn_date        INTEGER NOT NULL,              -- giorni epoch
+    txn_time        INTEGER,                       -- minuti dalla mezzanotte, NULL = ora non registrata
+    note            TEXT,
+    person_id       TEXT    REFERENCES person(id),
+    recurrence_id   TEXT,
+    import_batch_id TEXT    REFERENCES import_batch(id),
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,
+    deleted_at      INTEGER,
+    modified_by     TEXT
+);
+
+CREATE INDEX idx_txn_date   ON txn(ledger_id, txn_date DESC, txn_time DESC);
+
+CREATE INDEX idx_txn_person ON txn(ledger_id, person_id) WHERE person_id IS NOT NULL;
+
+CREATE INDEX idx_txn_batch  ON txn(import_batch_id) WHERE import_batch_id IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- Riga di transazione: dove stanno davvero i soldi.
+--   spesa semplice  -> 1 riga, amount negativo
+--   split           -> N righe, conti e/o categorie diversi
+--   giroconto       -> 2 righe, una negativa e una positiva
+--   rettifica       -> 1 riga, categoria di sistema
+--
+--   amount          = importo nella valuta DEL CONTO
+--   amount_base     = stesso importo convertito nella valuta base del registro
+--   applied_rate    = tasso realmente subito
+--   reference_rate  = tasso BCE del giorno; la differenza fra i due e'
+--                     quanto e' costato il cambio
+-- -----------------------------------------------------------------------------
+CREATE TABLE txn_line (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    txn_id         TEXT    NOT NULL REFERENCES txn(id),
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    account_id     TEXT    NOT NULL REFERENCES account(id),
+    category_id    TEXT    REFERENCES category(id),
+    amount         INTEGER NOT NULL,
+    currency       TEXT    NOT NULL REFERENCES currency(code),
+    amount_base    INTEGER NOT NULL,
+    base_currency  TEXT    NOT NULL,
+    applied_rate   REAL,
+    reference_rate REAL,
+    direction      TEXT    NOT NULL,               -- out | in
+    line_note      TEXT,
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+CREATE INDEX idx_line_txn      ON txn_line(txn_id, sort_order);
+
+CREATE INDEX idx_line_account  ON txn_line(account_id, deleted_at);
+
+CREATE INDEX idx_line_category ON txn_line(ledger_id, category_id);
+
+CREATE TABLE txn_tag (
+    txn_id      TEXT    NOT NULL REFERENCES txn(id),
+    tag_id      TEXT    NOT NULL REFERENCES tag(id),
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT,
+    PRIMARY KEY (txn_id, tag_id)
+);
+
+-- -----------------------------------------------------------------------------
+-- Allegati su Google Drive: qui resta solo il riferimento, mai il file.
+-- -----------------------------------------------------------------------------
+CREATE TABLE attachment (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    txn_id         TEXT    NOT NULL REFERENCES txn(id),
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    drive_file_id  TEXT,
+    file_name      TEXT    NOT NULL,
+    mime_type      TEXT,
+    size_bytes     INTEGER,
+    local_path     TEXT,                            -- cache locale in attesa di upload
+    uploaded_at    INTEGER,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER,
+    modified_by    TEXT
+);
+
+-- ---------------------------------------------------------------- query
+insertTxn:
+INSERT INTO txn VALUES ?;
+
+insertTxnLine:
+INSERT INTO txn_line VALUES ?;
+
+selectTxnById:
+SELECT * FROM txn WHERE id = :id;
+
+selectLinesOfTxn:
+SELECT * FROM txn_line
+WHERE txn_id = :txnId AND deleted_at IS NULL
+ORDER BY sort_order;
+
+selectTxnsBetween:
+SELECT * FROM txn
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+  AND txn_date >= :fromDate AND txn_date <= :toDate
+ORDER BY txn_date DESC, txn_time DESC, created_at DESC;
+
+selectTxnsOfBatch:
+SELECT * FROM txn WHERE import_batch_id = :batchId;
+
+softDeleteTxn:
+UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteLinesOfTxn:
+UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;
+
+spendingByCategoryBetween:
+SELECT l.category_id AS categoryId, COUNT(*) AS movements, SUM(l.amount_base) AS total
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
+  AND t.kind = :kind
+GROUP BY l.category_id;

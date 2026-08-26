@@ -1,0 +1,27 @@
+-- MyBudget - Person
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Persone ed enti: chi ti deve dei soldi. CRI, famiglia, amici.
+-- -----------------------------------------------------------------------------
+CREATE TABLE person (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    name        TEXT    NOT NULL,
+    notes       TEXT,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+-- ---------------------------------------------------------------- query
+selectPeople:
+SELECT * FROM person
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
+ORDER BY name;
+
+insertPerson:
+INSERT INTO person VALUES ?;

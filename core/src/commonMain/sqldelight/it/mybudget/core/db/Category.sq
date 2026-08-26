@@ -1,0 +1,67 @@
+-- MyBudget - Category
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Categorie su due livelli. parent_id NULL = categoria di primo livello.
+-- kind separa il piano delle uscite da quello delle entrate: "Rimborsi"
+-- (uscita) e "Rimborso" (entrata) sono e restano due cose diverse.
+-- -----------------------------------------------------------------------------
+CREATE TABLE category (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    parent_id   TEXT    REFERENCES category(id),
+    name        TEXT    NOT NULL,
+    kind        TEXT    NOT NULL,                  -- expense | income
+    icon        TEXT,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+CREATE INDEX idx_category_parent ON category(ledger_id, kind, parent_id, sort_order);
+
+-- -----------------------------------------------------------------------------
+-- Tag: trasversali alle categorie. Risolvono i casi che una tassonomia ad
+-- albero non regge, tipo "famiglia" o "viaggio USA 2022".
+-- -----------------------------------------------------------------------------
+CREATE TABLE tag (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    ledger_id   TEXT    NOT NULL REFERENCES ledger(id),
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER,
+    modified_by TEXT
+);
+
+-- ---------------------------------------------------------------- query
+selectAllCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+selectRootCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id IS NULL AND kind = :kind
+ORDER BY sort_order, name;
+
+selectChildCategories:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id = :parentId
+ORDER BY sort_order, name;
+
+insertCategory:
+INSERT INTO category VALUES ?;
+
+selectAllTags:
+SELECT * FROM tag
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
+ORDER BY name;
+
+insertTag:
+INSERT INTO tag VALUES ?;

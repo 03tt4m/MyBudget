@@ -1,0 +1,59 @@
+-- MyBudget - Claim
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Crediti verso persone. Nascono da una RIGA, non dalla transazione: cosi'
+-- di una spesa mista si puo' marcare come rimborsabile solo la parte giusta.
+-- -----------------------------------------------------------------------------
+CREATE TABLE claim (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    ledger_id       TEXT    NOT NULL REFERENCES ledger(id),
+    txn_line_id     TEXT    NOT NULL REFERENCES txn_line(id),
+    person_id       TEXT    NOT NULL REFERENCES person(id),
+    expected_amount INTEGER NOT NULL,
+    currency        TEXT    NOT NULL REFERENCES currency(code),
+    status          TEXT    NOT NULL DEFAULT 'open',  -- open | partial | settled | waived
+    opened_date     INTEGER NOT NULL,
+    closed_date     INTEGER,
+    notes           TEXT,
+    updated_at      INTEGER NOT NULL,
+    deleted_at      INTEGER,
+    modified_by     TEXT
+);
+
+CREATE INDEX idx_claim_person ON claim(ledger_id, person_id, status);
+
+-- Una singola entrata puo' chiudere piu' crediti, anche solo in parte.
+CREATE TABLE claim_settlement (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    ledger_id     TEXT    NOT NULL REFERENCES ledger(id),
+    claim_id      TEXT    NOT NULL REFERENCES claim(id),
+    txn_id        TEXT    REFERENCES txn(id),        -- NULL se saldato senza movimento
+    amount        INTEGER NOT NULL,
+    settled_date  INTEGER NOT NULL,
+    notes         TEXT,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER,
+    modified_by   TEXT
+);
+
+CREATE INDEX idx_settlement_claim ON claim_settlement(claim_id);
+
+-- ---------------------------------------------------------------- query
+insertClaim:
+INSERT INTO claim VALUES ?;
+
+insertSettlement:
+INSERT INTO claim_settlement VALUES ?;
+
+openClaimsOfPerson:
+SELECT * FROM claim
+WHERE ledger_id = :ledgerId AND person_id = :personId
+  AND deleted_at IS NULL AND status IN ('open', 'partial')
+ORDER BY opened_date;
+
+settlementsOfClaim:
+SELECT * FROM claim_settlement
+WHERE claim_id = :claimId AND deleted_at IS NULL
+ORDER BY settled_date;

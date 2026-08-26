@@ -1,0 +1,51 @@
+-- MyBudget - Notification
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Notifiche: tutte implementate, tutte spegnibili e regolabili una per una
+-- dalle impostazioni. La riga esiste anche quando la notifica e' spenta, cosi'
+-- le preferenze si sincronizzano fra telefono e PC invece di ripartire da capo.
+--
+--   kind            daily_reminder      promemoria giornaliero di inserimento
+--                   recurrence_due      ricorrente in scadenza
+--                   inactivity          nessun movimento da N giorni
+--                   stale_claim         credito non incassato da N giorni
+--                   period_summary      riepilogo di fine settimana o mese
+--                   low_balance         conto sotto la soglia impostata
+--                   outlier_amount      importo fuori scala per la categoria
+--                   dormant_gift_card   buono regalo con saldo fermo
+--                   valuation_due       aggiornare i valori degli investimenti
+--                   cash_count          promemoria riconteggio contanti
+--
+--   frequency       daily | weekly | monthly | quarterly | yearly | event
+--   time_of_day     minuti dalla mezzanotte, ora locale
+--   day_of_week     1=lunedi .. 7=domenica    (frequenze settimanali)
+--   day_of_month    1..31, -1 = ultimo giorno (frequenze mensili)
+--   threshold       giorni, importo o percentuale secondo il tipo
+-- -----------------------------------------------------------------------------
+CREATE TABLE notification_setting (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    kind         TEXT    NOT NULL,
+    enabled      INTEGER NOT NULL DEFAULT 0,
+    frequency    TEXT    NOT NULL DEFAULT 'daily',
+    time_of_day  INTEGER,
+    day_of_week  INTEGER,
+    day_of_month INTEGER,
+    threshold    INTEGER,
+    scope_id     TEXT,                              -- conto o categoria, se il tipo lo prevede
+    last_fired_at INTEGER,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT,
+    UNIQUE (ledger_id, kind, scope_id)
+);
+
+-- ---------------------------------------------------------------- query
+selectSettings:
+SELECT * FROM notification_setting
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL;
+
+upsertSetting:
+INSERT OR REPLACE INTO notification_setting VALUES ?;

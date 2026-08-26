@@ -1,0 +1,114 @@
+-- MyBudget - Account
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Tipi di conto: tabella dati e non enum, cosi' se ne aggiungono senza
+-- toccare il codice. is_system protegge quelli su cui l'app fa affidamento.
+-- -----------------------------------------------------------------------------
+CREATE TABLE account_type (
+    id                TEXT    NOT NULL PRIMARY KEY,
+    ledger_id         TEXT    NOT NULL REFERENCES ledger(id),
+    name              TEXT    NOT NULL,
+    icon              TEXT,
+    color             TEXT,
+    default_liquid    INTEGER NOT NULL DEFAULT 1,   -- conta nella liquidita' disponibile
+    default_net_worth INTEGER NOT NULL DEFAULT 1,   -- conta nel patrimonio netto
+    allows_negative   INTEGER NOT NULL DEFAULT 0,   -- carte di credito, debiti
+    is_system         INTEGER NOT NULL DEFAULT 0,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    updated_at        INTEGER NOT NULL,
+    deleted_at        INTEGER,
+    modified_by       TEXT
+);
+
+-- -----------------------------------------------------------------------------
+-- Conti.
+--   opening_balance / opening_date  = il punto di partenza dichiarato.
+--   needs_opening_balance           = "saldo iniziale non ancora deciso".
+--                                     Finche' e' 1 il conto parte da zero e
+--                                     puo' tranquillamente andare in negativo:
+--                                     nessun vincolo lo impedisce, ne' qui ne'
+--                                     nell'applicazione. Serve solo a ricordare
+--                                     quali conti restano da sistemare.
+--   archived / closed               = due spunte INDIPENDENTI nelle impostazioni
+--                                     del conto, entrambe manuali e reversibili.
+--                                     archived = fuori dalle liste di
+--                                     inserimento; closed = conto chiuso
+--                                     definitivamente. Alimentano le due
+--                                     sezioni separate dell'interfaccia.
+--   cached_balance                  = saldo ricalcolato, solo per velocita':
+--                                     la verita' resta la somma delle righe.
+-- -----------------------------------------------------------------------------
+CREATE TABLE account (
+    id                TEXT    NOT NULL PRIMARY KEY,
+    ledger_id         TEXT    NOT NULL REFERENCES ledger(id),
+    name              TEXT    NOT NULL,
+    type_id           TEXT    NOT NULL REFERENCES account_type(id),
+    currency          TEXT    NOT NULL REFERENCES currency(code),
+    opening_balance   INTEGER NOT NULL DEFAULT 0,
+    opening_date      INTEGER NOT NULL,
+    needs_opening_balance INTEGER NOT NULL DEFAULT 1,
+    counts_liquidity  INTEGER NOT NULL DEFAULT 1,
+    counts_net_worth  INTEGER NOT NULL DEFAULT 1,
+    archived          INTEGER NOT NULL DEFAULT 0,
+    archived_at       INTEGER,
+    closed            INTEGER NOT NULL DEFAULT 0,
+    closed_at         INTEGER,
+    low_balance_alert INTEGER,                       -- soglia di notifica, NULL = spenta
+    color             TEXT,
+    icon              TEXT,
+    notes             TEXT,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    cached_balance    INTEGER NOT NULL DEFAULT 0,
+    cached_at         INTEGER,
+    updated_at        INTEGER NOT NULL,
+    deleted_at        INTEGER,
+    modified_by       TEXT
+);
+
+CREATE INDEX idx_account_ledger ON account(ledger_id, archived, closed, sort_order);
+
+-- ---------------------------------------------------------------- query
+selectAllAccounts:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+selectActiveAccounts:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0 AND closed = 0
+ORDER BY sort_order, name;
+
+selectAccountsNeedingOpeningBalance:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND needs_opening_balance = 1
+ORDER BY sort_order, name;
+
+selectAccountById:
+SELECT * FROM account WHERE id = :id;
+
+insertAccount:
+INSERT INTO account VALUES ?;
+
+setAccountArchived:
+UPDATE account SET archived = :archived, archived_at = :archivedAt, updated_at = :updatedAt
+WHERE id = :id;
+
+setAccountClosed:
+UPDATE account SET closed = :closed, closed_at = :closedAt, updated_at = :updatedAt
+WHERE id = :id;
+
+setOpeningBalance:
+UPDATE account
+SET opening_balance = :openingBalance, opening_date = :openingDate,
+    needs_opening_balance = 0, updated_at = :updatedAt
+WHERE id = :id;
+
+selectAllAccountTypes:
+SELECT * FROM account_type
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY sort_order, name;
+
+insertAccountType:
+INSERT INTO account_type VALUES ?;

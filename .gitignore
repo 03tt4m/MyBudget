@@ -1,5 +1,7 @@
 # Build
 build/
+# il wrapper jar VA versionato: e' cio' che rende la build riproducibile
+!gradle/wrapper/gradle-wrapper.jar
 out/
 .gradle/
 *.iml

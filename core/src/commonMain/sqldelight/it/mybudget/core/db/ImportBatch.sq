@@ -1,0 +1,35 @@
+-- MyBudget - ImportBatch
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- -----------------------------------------------------------------------------
+-- Lotti di import: ogni importazione e' tracciata e annullabile in blocco.
+-- -----------------------------------------------------------------------------
+CREATE TABLE import_batch (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    source       TEXT    NOT NULL,                 -- xlsx_legacy | xlsx_generic | csv
+    file_name    TEXT    NOT NULL,
+    file_hash    TEXT,
+    imported_at  INTEGER NOT NULL,
+    row_count    INTEGER NOT NULL DEFAULT 0,
+    skipped_count INTEGER NOT NULL DEFAULT 0,
+    mapping_json TEXT,
+    report_json  TEXT,
+    reverted_at  INTEGER,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);
+
+-- ---------------------------------------------------------------- query
+insertBatch:
+INSERT INTO import_batch VALUES ?;
+
+selectBatches:
+SELECT * FROM import_batch
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY imported_at DESC;
+
+markBatchReverted:
+UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;

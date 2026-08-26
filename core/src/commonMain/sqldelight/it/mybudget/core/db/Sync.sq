@@ -1,0 +1,71 @@
+-- MyBudget - Sync
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- =============================================================================
+--  Sincronizzazione
+-- =============================================================================
+
+-- Coda di uscita: ogni modifica locale finisce qui e ci resta finche' il
+-- server non l'ha accettata. E' cio' che rende l'app davvero offline-first.
+CREATE TABLE sync_outbox (
+    id          INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    ledger_id   TEXT    NOT NULL,
+    entity      TEXT    NOT NULL,
+    entity_id   TEXT    NOT NULL,
+    operation   TEXT    NOT NULL,                  -- upsert | delete
+    payload     TEXT,
+    queued_at   INTEGER NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT
+);
+
+CREATE INDEX idx_outbox_queue ON sync_outbox(ledger_id, queued_at);
+
+CREATE TABLE sync_state (
+    ledger_id      TEXT NOT NULL,
+    entity         TEXT NOT NULL,
+    last_pulled_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (ledger_id, entity)
+);
+
+-- Versione scartata in un conflitto: conservata e mostrata, mai persa in
+-- silenzio. E' la differenza fra una sync affidabile e una che fa paura.
+CREATE TABLE sync_conflict (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL,
+    entity       TEXT    NOT NULL,
+    entity_id    TEXT    NOT NULL,
+    losing_json  TEXT    NOT NULL,
+    winning_json TEXT    NOT NULL,
+    detected_at  INTEGER NOT NULL,
+    reviewed_at  INTEGER
+);
+
+CREATE TABLE device (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    platform     TEXT    NOT NULL,                 -- android | windows
+    label        TEXT,
+    last_seen_at INTEGER NOT NULL
+);
+
+-- ---------------------------------------------------------------- query
+enqueue:
+INSERT INTO sync_outbox (ledger_id, entity, entity_id, operation, payload, queued_at)
+VALUES (:ledgerId, :entity, :entityId, :operation, :payload, :queuedAt);
+
+selectPending:
+SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId ORDER BY queued_at LIMIT :limit;
+
+deleteFromOutbox:
+DELETE FROM sync_outbox WHERE id = :id;
+
+markAttempt:
+UPDATE sync_outbox SET attempts = attempts + 1, last_error = :error WHERE id = :id;
+
+lastPulled:
+SELECT last_pulled_at FROM sync_state WHERE ledger_id = :ledgerId AND entity = :entity;
+
+setLastPulled:
+INSERT OR REPLACE INTO sync_state (ledger_id, entity, last_pulled_at)
+VALUES (:ledgerId, :entity, :lastPulledAt);

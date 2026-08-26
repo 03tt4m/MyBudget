@@ -499,7 +499,9 @@ SELECT
     a.id                AS account_id,
     a.ledger_id         AS ledger_id,
     a.currency          AS currency,
-    a.opening_balance + COALESCE(SUM(l.amount), 0) AS balance
+    -- CAST esplicito: senza, SQLDelight deduce REAL da SUM() e il saldo
+    -- tornerebbe come Double, vanificando il modello a interi.
+    CAST(a.opening_balance + COALESCE(SUM(l.amount), 0) AS INTEGER) AS balance
 FROM account a
 LEFT JOIN txn_line l
        ON l.account_id = a.id
@@ -516,14 +518,14 @@ SELECT
     p.id        AS person_id,
     p.ledger_id AS ledger_id,
     p.name      AS person_name,
-    COALESCE(SUM(c.expected_amount), 0) - COALESCE((
+    CAST(COALESCE(SUM(c.expected_amount), 0) - COALESCE((
         SELECT SUM(s.amount)
         FROM claim_settlement s
         JOIN claim c2 ON c2.id = s.claim_id
         WHERE c2.person_id = p.id
           AND s.deleted_at IS NULL
           AND c2.deleted_at IS NULL
-    ), 0) AS outstanding
+    ), 0) AS INTEGER) AS outstanding
 FROM person p
 LEFT JOIN claim c
        ON c.person_id = p.id

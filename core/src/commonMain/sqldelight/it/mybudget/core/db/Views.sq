@@ -1,0 +1,55 @@
+-- MyBudget - Views
+-- Generato da tools/genera_sq.py a partire da docs/schema.sql.
+-- Non modificare a mano: correggere lo schema e rigenerare.
+
+-- =============================================================================
+--  Viste di supporto
+-- =============================================================================
+
+-- Saldo reale di ogni conto: saldo iniziale piu' la somma delle righe vive.
+CREATE VIEW v_account_balance AS
+SELECT
+    a.id                AS account_id,
+    a.ledger_id         AS ledger_id,
+    a.currency          AS currency,
+    -- CAST esplicito: senza, SQLDelight deduce REAL da SUM() e il saldo
+    -- tornerebbe come Double, vanificando il modello a interi.
+    CAST(a.opening_balance + COALESCE(SUM(l.amount), 0) AS INTEGER) AS balance
+FROM account a
+LEFT JOIN txn_line l
+       ON l.account_id = a.id
+      AND l.deleted_at IS NULL
+LEFT JOIN txn t
+       ON t.id = l.txn_id
+      AND t.deleted_at IS NULL
+WHERE a.deleted_at IS NULL
+GROUP BY a.id, a.ledger_id, a.currency, a.opening_balance;
+
+-- Quanto ogni persona deve ancora, voce per voce gia' sommata.
+CREATE VIEW v_person_balance AS
+SELECT
+    p.id        AS person_id,
+    p.ledger_id AS ledger_id,
+    p.name      AS person_name,
+    CAST(COALESCE(SUM(c.expected_amount), 0) - COALESCE((
+        SELECT SUM(s.amount)
+        FROM claim_settlement s
+        JOIN claim c2 ON c2.id = s.claim_id
+        WHERE c2.person_id = p.id
+          AND s.deleted_at IS NULL
+          AND c2.deleted_at IS NULL
+    ), 0) AS INTEGER) AS outstanding
+FROM person p
+LEFT JOIN claim c
+       ON c.person_id = p.id
+      AND c.deleted_at IS NULL
+      AND c.status IN ('open', 'partial')
+WHERE p.deleted_at IS NULL
+GROUP BY p.id, p.ledger_id, p.name;
+
+-- ---------------------------------------------------------------- query
+accountBalance:
+SELECT * FROM v_account_balance WHERE ledger_id = :ledgerId;
+
+personBalance:
+SELECT * FROM v_person_balance WHERE ledger_id = :ledgerId;
