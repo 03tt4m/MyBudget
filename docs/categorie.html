@@ -175,24 +175,51 @@
     .wrap { padding: 0 18px 70px; }
   }
 
-  .node.isnew .nm { color: var(--ink); }
+  .node.lvl1.isnew .nm { color: var(--ink); }
   .node.isnew .nm::after {
     content: "nuova"; margin-left: 8px; font-family: var(--f-mono);
     font-size: .6rem; text-transform: uppercase; letter-spacing: .09em;
     color: var(--accent); border: 1px solid var(--accent);
     padding: 0 4px; border-radius: 2px; vertical-align: 1px;
   }
+  .node.isren .nm::after {
+    content: "rinominata"; margin-left: 8px; font-family: var(--f-mono);
+    font-size: .6rem; text-transform: uppercase; letter-spacing: .09em;
+    color: var(--muted); border: 1px solid var(--rule-strong);
+    padding: 0 4px; border-radius: 2px; vertical-align: 1px;
+  }
 </style>
 <div class="wrap">
 
   <header class="masthead">
-    <p class="eyebrow">Albero definitivo &middot; versione 2</p>
+    <p class="eyebrow">Albero definitivo &middot; versione 3</p>
     <h1>Le categorie riscritte a partire dai tuoi commenti</h1>
-    <p class="standfirst">Trentuno categorie piatte diventano 19 famiglie con 63 sottocategorie. Ogni riga qui sotto e' calcolata leggendo le note di 1.503 spese, una per una: nessun numero e' stimato a occhio e la somma torna esatta.</p>
+    <p class="standfirst">Trentuno categorie piatte diventano 22 famiglie con 61 sottocategorie. Ogni riga qui sotto e' calcolata leggendo le note di 1.503 spese, una per una: nessun numero e' stimato a occhio e la somma torna esatta.</p>
   </header>
 
+  <h2>Le quattro correzioni che hai chiesto</h2>
+  <p class="lede">Avevo accorpato troppo. Tre di queste quattro annullano una mia fusione, e in tutti i casi il tuo criterio regge meglio del mio.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Correzione</th><th>Come si legge nell&rsquo;albero</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Trasporti separato da Mezzi di trasporto</strong></td><td>Due famiglie distinte, e il criterio ora e' netto: <em>Trasporti</em> sono mezzi pubblici e condivisi, <em>Mezzi di trasporto</em> e' la tua macchina. Nessuno dei due nome tradisce piu' l&rsquo;altro.</td></tr>
+        <tr><td><strong>Delivery fuori dalla ristorazione</strong></td><td>Famiglia propria, 14 movimenti e 319 &euro;. L&rsquo;operatore diventa tag: <code>justeat</code> 6, <code>deliveroo</code> 7, <code>glovo</code> 1.</td></tr>
+        <tr><td><strong>Spesa alimentare completamente separata</strong></td><td><em>Alimentari</em> torna famiglia di primo livello con 268 movimenti e 7.645 &euro;. Non condivide piu' niente con i ristoranti.</td></tr>
+        <tr><td><strong>Parrucchiere e barbiere indipendente</strong></td><td>Esce da Cura della persona e sta da solo: 39 movimenti, 754 &euro;.</td></tr>
+        <tr><td><strong>Abbigliamento e Attrezzatura</strong></td><td>Rinominata, e l&rsquo;attrezzatura outdoor entra come sottocategoria <em>Altro</em>: zaini, torce frontali, moschettoni, stoviglie da campeggio.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <span class="label">Un effetto collaterale utile</span>
+    <p>Separando le due famiglie dei trasporti, il carburante emerge per quello che e': <strong>32 pieni per 2.109 &euro;</strong>, l&rsquo;83% di tutto quanto spendi per la macchina. Nella famiglia unica che avevo proposto quel numero restava annegato fra treni e biglietti del tram.</p>
+  </div>
+
   <h2>I negozi online sono diventati tag</h2>
-  <p class="lede">Hai scelto la strada giusta e anche la piu' faticosa: categoria vera, negozio come tag. Ecco quanto lontano sono riuscito ad arrivare da solo.</p>
+  <p class="lede">La strada giusta, e anche la piu' faticosa. Ecco quanto lontano sono riuscito ad arrivare da solo.</p>
 
   <p>I 221 acquisti su Amazon, Temu, AliExpress ed eBay non sono piu' una categoria. Ho letto i commenti uno per uno e li ho redistribuiti nelle categorie reali: <strong>161 su 221 classificati automaticamente, il 73%</strong>.</p>
 
@@ -203,48 +230,40 @@
         <tr><td>Tecnologia</td><td class="num">41</td><td class="num">1.557 &euro;</td></tr>
         <tr><td>Attivit&agrave; sportiva</td><td class="num">26</td><td class="num">413 &euro;</td></tr>
         <tr><td>Cura della persona</td><td class="num">21</td><td class="num">462 &euro;</td></tr>
-        <tr><td>Casa</td><td class="num">18</td><td class="num">412 &euro;</td></tr>
-        <tr><td>Salute</td><td class="num">14</td><td class="num">213 &euro;</td></tr>
-        <tr><td>Trasporti, Abbigliamento, Outdoor, Libri e altre otto</td><td class="num">41</td><td class="num">1.003 &euro;</td></tr>
+        <tr><td>Casa</td><td class="num">19</td><td class="num">440 &euro;</td></tr>
+        <tr><td>Abbigliamento e Attrezzatura</td><td class="num">15</td><td class="num">158 &euro;</td></tr>
+        <tr><td>Salute</td><td class="num">13</td><td class="num">185 &euro;</td></tr>
+        <tr><td>Mezzi di trasporto, Istruzione, Regali e altre cinque</td><td class="num">26</td><td class="num">628 &euro;</td></tr>
       </tbody>
     </table>
   </div>
   <p class="caption">Il tag del negozio resta su tutti e 221: <code>amazon</code> su 190, <code>temu</code> su 21, <code>aliexpress</code> su 9, <code>ebay</code> su 1. In piu' il tag <code>famiglia</code> sulle 42 spese fatte per altri.</p>
 
   <div class="note warn">
-    <span class="label">I 60 che non ce l'hanno fatta</span>
-    <p>Sessanta movimenti, 1.093 &euro;, restano non classificabili: sei hanno il commento vuoto e cinquantaquattro dicono soltanto <code>Acquisto Amazon**</code> o <code>Acquisto Temu (1/2)</code>, senza alcun indizio sul prodotto. Non e' un limite del classificatore &mdash; quell'informazione non e' mai stata scritta, e a cinque anni di distanza non la ricostruisce nessuno.</p>
-    <p>Finiscono in una famiglia dedicata, <strong>Da categorizzare</strong>, che resta li' come lista di lavoro. Con la modifica in blocco su Windows te la smaltisci quando ti va, oppure la lasci dov'e': in ogni caso non inquina le altre categorie.</p>
+    <span class="label">I 60 che non ce l&rsquo;hanno fatta</span>
+    <p>Sessanta movimenti, 1.093 &euro;, restano non classificabili: sei hanno il commento vuoto e cinquantaquattro dicono soltanto <code>Acquisto Amazon**</code> o <code>Acquisto Temu (1/2)</code>, senza alcun indizio sul prodotto. Non e' un limite del classificatore &mdash; quell&rsquo;informazione non e' mai stata scritta, e a cinque anni di distanza non la ricostruisce nessuno.</p>
+    <p>Finiscono in una famiglia dedicata, <strong>Da categorizzare</strong>, che resta li' come lista di lavoro. Con la modifica in blocco su Windows te la smaltisci quando ti va, oppure la lasci dov&rsquo;e': in ogni caso non inquina le altre categorie.</p>
   </div>
 
   <h2>L&rsquo;albero definitivo</h2>
-  <p class="lede">Tutte e 1.503 le spese, ricollocate. Le voci marcate sono nuove: non esistevano nel sistema di prima e sono emerse dai dati.</p>
+  <p class="lede">Tutte e 1.503 le spese, ricollocate. Le voci marcate sono nuove o rinominate rispetto al sistema di prima.</p>
 
   <div class="tree-head"><span>Categoria</span><span>Mov.</span><span>Totale</span></div>
   <div class="tree">
-    <div class="node lvl1"><span class="nm">Cibo e bevande</span><span class="ct">666</span><span class="amt">11.292 &euro;</span></div>
+    <div class="node lvl1"><span class="nm">Alimentari</span><span class="ct">268</span><span class="amt">7.645 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Spesa supermercato <span class="src">Eurospin, Penny, Coop, Conad...</span></span><span class="ct">245</span><span class="amt">7.387 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">21</span><span class="amt">231 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Altro cibo</span><span class="ct">2</span><span class="amt">27 &euro;</span></div>
+    <div class="node lvl1"><span class="nm">Bar e ristoranti</span><span class="ct">384</span><span class="amt">3.329 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Ristorante</span><span class="ct">53</span><span class="amt">1.133 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Fast food</span><span class="ct">55</span><span class="amt">579 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Aperitivi e drink</span><span class="ct">54</span><span class="amt">471 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">75</span><span class="amt">456 &euro;</span></div>
-    <div class="node lvl2 isnew"><span class="nm">Delivery <span class="src">Deliveroo e Glovo, mancava</span></span><span class="ct">14</span><span class="amt">319 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Sushi e etnico</span><span class="ct">12</span><span class="amt">302 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Caffetteria <span class="src">113 mov a 2,12 EUR di media</span></span><span class="ct">113</span><span class="amt">240 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Pizzeria</span><span class="ct">17</span><span class="amt">225 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">54</span><span class="amt">225 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Gelateria e pasticceria</span><span class="ct">24</span><span class="amt">153 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Altro cibo</span><span class="ct">2</span><span class="amt">27 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Mensa universitaria <span class="src">PoliMi, UniCam, UMU</span></span><span class="ct">2</span><span class="amt">1 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Trasporti</span><span class="ct">123</span><span class="amt">4.289 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Carburante <span class="src">da Mezzi di trasporto</span></span><span class="ct">32</span><span class="amt">2.109 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">14</span><span class="amt">934 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Treno</span><span class="ct">42</span><span class="amt">668 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Aereo</span><span class="ct">3</span><span class="amt">268 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Auto: ricambi e accessori <span class="src">tergicristalli, specchietti</span></span><span class="ct">8</span><span class="amt">159 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Bus, tram e metro</span><span class="ct">10</span><span class="amt">109 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Parcheggi e pedaggi</span><span class="ct">12</span><span class="amt">34 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Taxi e monopattini</span><span class="ct">1</span><span class="amt">6 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Manutenzione e lavaggio</span><span class="ct">1</span><span class="amt">0 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Mensa universitaria</span><span class="ct">2</span><span class="amt">1 &euro;</span></div>
     <div class="node lvl1"><span class="nm">Tecnologia</span><span class="ct">48</span><span class="amt">2.969 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">7</span><span class="amt">1.412 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Informatica</span><span class="ct">14</span><span class="amt">793 &euro;</span></div>
@@ -265,25 +284,31 @@
     <div class="node lvl2"><span class="nm">Fisioterapia</span><span class="ct">3</span><span class="amt">336 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Farmacia</span><span class="ct">21</span><span class="amt">239 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Dispositivi</span><span class="ct">6</span><span class="amt">86 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Attività sportiva</span><span class="ct">48</span><span class="amt">1.929 &euro;</span></div>
+    <div class="node lvl1"><span class="nm">Mezzi di trasporto</span><span class="ct">56</span><span class="amt">2.511 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Carburante <span class="src">i pieni della Lancia Y</span></span><span class="ct">32</span><span class="amt">2.109 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">3</span><span class="amt">207 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Ricambi e accessori <span class="src">tergicristalli, specchietti</span></span><span class="ct">8</span><span class="amt">159 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Parcheggi e pedaggi</span><span class="ct">12</span><span class="amt">34 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Manutenzione e lavaggio</span><span class="ct">1</span><span class="amt">0 &euro;</span></div>
+    <div class="node lvl1 isren"><span class="nm">Attività sportiva</span><span class="ct">48</span><span class="amt">1.929 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Palestra e piscina</span><span class="ct">22</span><span class="amt">1.516 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Integratori e sport drink</span><span class="ct">10</span><span class="amt">218 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Attrezzatura</span><span class="ct">16</span><span class="amt">195 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Abbigliamento</span><span class="ct">51</span><span class="amt">1.815 &euro;</span></div>
+    <div class="node lvl1 isren"><span class="nm">Abbigliamento e Attrezzatura</span><span class="ct">59</span><span class="amt">1.904 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">30</span><span class="amt">1.221 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Scarpe</span><span class="ct">6</span><span class="amt">384 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Intimo</span><span class="ct">9</span><span class="amt">146 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Accessori</span><span class="ct">6</span><span class="amt">64 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Altro <span class="src">zaini, torce, campeggio</span></span><span class="ct">10</span><span class="amt">97 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Accessori</span><span class="ct">4</span><span class="amt">55 &euro;</span></div>
+    <div class="node lvl1"><span class="nm">Trasporti</span><span class="ct">67</span><span class="amt">1.778 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">12</span><span class="amt">733 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Treno <span class="src">Trenitalia, Renfe, Cercanias</span></span><span class="ct">42</span><span class="amt">668 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Aereo</span><span class="ct">3</span><span class="amt">268 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Bus, tram e metro</span><span class="ct">10</span><span class="amt">109 &euro;</span></div>
     <div class="node lvl1"><span class="nm">Regali e altre persone</span><span class="ct">66</span><span class="amt">1.768 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Famiglia</span><span class="ct">8</span><span class="amt">793 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Regali</span><span class="ct">33</span><span class="amt">660 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Anticipi per altri <span class="src">diventano crediti</span></span><span class="ct">25</span><span class="amt">315 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Cura della persona</span><span class="ct">70</span><span class="amt">1.726 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Parrucchiere e barbiere <span class="src">era categoria di primo livello</span></span><span class="ct">39</span><span class="amt">754 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Cosmetici e profumi <span class="src">quasi tutti Notino</span></span><span class="ct">10</span><span class="amt">510 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Rasatura</span><span class="ct">12</span><span class="amt">355 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Skincare</span><span class="ct">8</span><span class="amt">102 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Igiene</span><span class="ct">1</span><span class="amt">5 &euro;</span></div>
     <div class="node lvl1"><span class="nm">Istruzione</span><span class="ct">15</span><span class="amt">1.307 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Tasse universitarie</span><span class="ct">5</span><span class="amt">1.188 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Libri e materiale</span><span class="ct">8</span><span class="amt">109 &euro;</span></div>
@@ -291,8 +316,15 @@
     <div class="node lvl1"><span class="nm">Telefonia e Internet</span><span class="ct">79</span><span class="amt">1.113 &euro;</span></div>
     <div class="node lvl2"><span class="nm">SIM e ricariche</span><span class="ct">75</span><span class="amt">913 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">4</span><span class="amt">200 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Da categorizzare</span><span class="ct">60</span><span class="amt">1.093 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Acquisti online senza dettaglio <span class="src">da sistemare a mano</span></span><span class="ct">60</span><span class="amt">1.093 &euro;</span></div>
+    <div class="node lvl1 isnew"><span class="nm">Da categorizzare</span><span class="ct">60</span><span class="amt">1.093 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Acquisti online senza dettaglio <span class="src">lista di lavoro</span></span><span class="ct">60</span><span class="amt">1.093 &euro;</span></div>
+    <div class="node lvl1"><span class="nm">Cura della persona</span><span class="ct">31</span><span class="amt">972 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Cosmetici e profumi <span class="src">quasi tutti Notino</span></span><span class="ct">10</span><span class="amt">510 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Rasatura</span><span class="ct">12</span><span class="amt">355 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Skincare</span><span class="ct">8</span><span class="amt">102 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Igiene</span><span class="ct">1</span><span class="amt">5 &euro;</span></div>
+    <div class="node lvl1 isren"><span class="nm">Parrucchiere e barbiere</span><span class="ct">39</span><span class="amt">754 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">39</span><span class="amt">754 &euro;</span></div>
     <div class="node lvl1"><span class="nm">Svago</span><span class="ct">25</span><span class="amt">717 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Musei e attrazioni</span><span class="ct">6</span><span class="amt">488 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Cinema</span><span class="ct">8</span><span class="amt">158 &euro;</span></div>
@@ -315,31 +347,29 @@
     <div class="node lvl1"><span class="nm">Burocrazia e finanza</span><span class="ct">25</span><span class="amt">342 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Commissioni e operazioni</span><span class="ct">13</span><span class="amt">206 &euro;</span></div>
     <div class="node lvl2"><span class="nm">Pubblica Amministrazione</span><span class="ct">4</span><span class="amt">74 &euro;</span></div>
-    <div class="node lvl2 isnew"><span class="nm">Documenti e spedizioni</span><span class="ct">8</span><span class="amt">61 &euro;</span></div>
-    <div class="node lvl1"><span class="nm">Attrezzatura outdoor</span><span class="ct">8</span><span class="amt">88 &euro;</span></div>
-    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">8</span><span class="amt">88 &euro;</span></div>
+    <div class="node lvl2 isnew"><span class="nm">Documenti e spedizioni <span class="src">fototessere, raccomandate</span></span><span class="ct">8</span><span class="amt">61 &euro;</span></div>
+    <div class="node lvl1 isnew"><span class="nm">Delivery</span><span class="ct">14</span><span class="amt">319 &euro;</span></div>
+    <div class="node lvl2"><span class="nm">Resta al primo livello</span><span class="ct">14</span><span class="amt">319 &euro;</span></div>
   </div>
   <p class="caption">Somma verificata: 1.503 movimenti su 1.503, 37.842 &euro;. Dove il commento non basta a decidere, la spesa <strong>resta al primo livello</strong> invece di essere indovinata &mdash; e' la riga &laquo;Resta al primo livello&raquo; che vedi in diverse famiglie.</p>
 
   <h2>Cosa e' emerso strada facendo</h2>
 
   <h3>Il caff&egrave;: 113 volte, 2,12 &euro; alla volta</h3>
-  <p>Spezzando <code>Bar e ristoranti</code> come volevi, la voce piu' numerosa in assoluto diventa la caffetteria: 113 movimenti per soli 240 &euro; complessivi. All'estremo opposto, 53 cene al ristorante fanno 1.133 &euro; &mdash; un quinto dei movimenti, cinque volte la spesa. Sono due comportamenti opposti che finora stavano nella stessa riga e si annullavano a vicenda.</p>
-
-  <h3>Mancava Delivery</h3>
-  <p>Quattordici ordini fra Deliveroo e Glovo, 319 &euro;, che finivano indistinti nel calderone dei ristoranti. Non era una categoria che avevi: e' una che ti serviva.</p>
+  <p>Spezzando <code>Bar e ristoranti</code> come volevi, la voce piu' numerosa diventa la caffetteria: 113 movimenti per soli 240 &euro; complessivi. All&rsquo;estremo opposto, 53 cene al ristorante fanno 1.133 &euro; &mdash; un quinto dei movimenti, cinque volte la spesa. Due comportamenti opposti che finora stavano nella stessa riga e si annullavano a vicenda.</p>
 
   <h3>Le sette perdite di cassa</h3>
   <div class="note debit">
     <p>Le avevo trovate cercando &laquo;Perdita non registrata&raquo; e ne contavo tre. Cercando meglio sono <strong>sette</strong>: tre volte <em>Perdita non registrata</em>, tre volte <em>Perdita non nota</em>, una volta soltanto <em>Perdita</em>. Tre modi diversi di scrivere la stessa cosa in cinque anni, che e' esattamente cio' che succede quando manca il campo giusto. Diventano rettifiche di cassa, con la loro categoria di sistema.</p>
   </div>
 
-  <h3>Tre famiglie nuove</h3>
+  <h3>Tre famiglie che non esistevano</h3>
   <ul>
+    <li><strong>Delivery</strong> &mdash; 14 ordini fra Just Eat, Deliveroo e Glovo, finora indistinti dai ristoranti.</li>
     <li><strong>Assicurazioni</strong> &mdash; polizze su smartwatch e tablet, assicurazione universitaria. Finivano sparse ovunque.</li>
-    <li><strong>Attrezzatura outdoor</strong> &mdash; zaini, torce frontali, moschettoni, stoviglie da campeggio. Otto movimenti che non appartenevano a nessuna delle categorie esistenti.</li>
     <li><strong>Documenti e spedizioni</strong> &mdash; fototessere, raccomandate, tessere socio. Otto movimenti dentro <code>Altro</code> per mancanza di alternative.</li>
   </ul>
+  <p>In piu' e' predisposta <strong>Bollette e utenze</strong>, che nello storico non compare mai ma prima o poi servira'.</p>
 
   <h2>Le entrate</h2>
   <p class="lede">Ventidue categorie che si riducono a otto, perche' cinque di esse dicevano tutte la stessa cosa: qualcuno mi ha restituito dei soldi.</p>
@@ -353,22 +383,21 @@
         <tr><td><strong>Regali ricevuti</strong></td><td class="num">46</td><td>Regalo</td></tr>
         <tr><td><strong>Altro</strong></td><td class="num">46</td><td>Altro</td></tr>
         <tr><td><strong>Premi e vincite</strong></td><td class="num">32</td><td>Premi sondaggi, Vincita, Indennizzo assicurativo</td></tr>
-        <tr><td><strong>Resi e storni</strong></td><td class="num">28</td><td>Reso Amazon, Storno, Reso merce, Bonus Temu</td></tr>
         <tr><td><strong>Redditi</strong></td><td class="num">30</td><td>Stipendio, INPS, Borsa di studio, Pubblica Amministrazione</td></tr>
+        <tr><td><strong>Resi e storni</strong></td><td class="num">28</td><td>Reso Amazon, Storno, Reso merce, Bonus Temu</td></tr>
         <tr><td><strong>Interessi</strong></td><td class="num">2</td><td>Interessi</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="caption">Ripartizione completa: 596 movimenti su 596. I 316 rimborsi restano entrate a tutti gli effetti &mdash; cambia che ognuna si aggancia ai crediti che sta chiudendo, cosi' &laquo;la CRI mi deve 50 &euro;&raquo; diventa un numero che l'app calcola invece di qualcosa da ricordare a mente.</p>
+  <p class="caption">Ripartizione completa: 596 movimenti su 596. I 316 rimborsi restano entrate a tutti gli effetti &mdash; cambia che ognuna si aggancia ai crediti che sta chiudendo, cosi' &laquo;la CRI mi deve 50 &euro;&raquo; diventa un numero che l&rsquo;app calcola invece di qualcosa da ricordare a mente.</p>
 
   <h2>L&rsquo;unica cosa che manca</h2>
   <div class="note">
-    <p>Hai detto che ci sono categorie mancanti ma non quali. Dall'analisi ne ho ricavate tre &mdash; Assicurazioni, Attrezzatura outdoor, Documenti e spedizioni &mdash; e ne ho predisposta una quarta, <strong>Bollette e utenze</strong>, che nello storico non compare mai ma prima o poi servira'.</p>
-    <p>Quelle che hai in mente tu non posso dedurle dai dati, perche' per definizione sono spese che il vecchio sistema non sapeva rappresentare. <strong>Dimmi quali sono</strong> e le aggiungo all'albero prima che parta l'import.</p>
+    <p>Hai detto che ci sono categorie mancanti ma non quali, e quelle non posso dedurle dai dati: per definizione sono spese che il vecchio sistema non sapeva rappresentare, quindi nello storico non compaiono. <strong>Dimmi quali sono</strong> e le aggiungo prima che parta l&rsquo;import.</p>
   </div>
 
   <footer>
-    <span>MyBudget &mdash; albero categorie v2</span>
+    <span>MyBudget &mdash; albero categorie v3</span>
     <span>1.503 spese &middot; 596 entrate &middot; somma verificata</span>
     <span>26 agosto 2026</span>
   </footer>

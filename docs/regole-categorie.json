@@ -7,12 +7,21 @@
     "office",
     "openai"
   ],
-  "Abbigliamento|Accessori": [
-    "cintura rossa",
-    "lacci",
-    "scarponi"
+  "Abbigliamento e Attrezzatura|Accessori": [
+    "cintura rossa"
   ],
-  "Abbigliamento|Intimo": [
+  "Abbigliamento e Attrezzatura|Altro": [
+    "anti zanzare",
+    "anti zecche",
+    "camel back",
+    "campeggio",
+    "lacci",
+    "moschettoni",
+    "scarponi",
+    "torcia frontale",
+    "zaino"
+  ],
+  "Abbigliamento e Attrezzatura|Intimo": [
     " ck",
     "calvin klein",
     "calzini",
@@ -26,8 +35,7 @@
     "cappello",
     "cintura",
     "pochette",
-    "portafogl",
-    "zaino"
+    "portafogl"
   ],
   "Aereo": [
     "aereo",
@@ -36,6 +44,20 @@
     "volo",
     "vueling",
     "wizz"
+  ],
+  "Alimentari|Altro cibo": [
+    "frutta secca"
+  ],
+  "Altro": [
+    "anti zanzare",
+    "anti zecche",
+    "camel back",
+    "campeggio",
+    "lacci",
+    "moschettoni",
+    "scarponi",
+    "torcia frontale",
+    "zaino"
   ],
   "Altro|Non categorizzato": [
     "cctv",
@@ -75,15 +97,6 @@
     "potassio",
     "proteine",
     "shaker"
-  ],
-  "Attrezzatura outdoor|": [
-    "anti zanzare",
-    "anti zecche",
-    "camel back",
-    "campeggio",
-    "moschettoni",
-    "torcia frontale",
-    "zaino"
   ],
   "Bus, tram e metro": [
     "autobus",
@@ -147,9 +160,6 @@
     "stoviglie",
     "zanzariera"
   ],
-  "Cibo e bevande|Altro cibo": [
-    "frutta secca"
-  ],
   "Cinema": [
     "cinema"
   ],
@@ -181,12 +191,6 @@
     "siero viso",
     "skincare",
     "tonico"
-  ],
-  "Delivery": [
-    "deliveroo",
-    "glovo",
-    "just eat",
-    "justeat"
   ],
   "Farmacia": [
     "amoxicillina",
@@ -286,6 +290,14 @@
     "unicam",
     "universit"
   ],
+  "Mezzi di trasporto|Ricambi e accessori": [
+    "catena bicicletta",
+    "citroen",
+    "lancia y",
+    "raschietto ghiaccio",
+    "specchietto",
+    "tergicristall"
+  ],
   "Musei e attrazioni": [
     "audioguide",
     "biglietti",
@@ -337,6 +349,11 @@
   "Regali e altre persone|Regali": [
     "bomboniere",
     "regalo"
+  ],
+  "Ricambi e accessori": [
+    "raschietto",
+    "specchietto",
+    "tergicristall"
   ],
   "Ristorante": [
     "cena",
@@ -462,14 +479,6 @@
   "Telefonia e Internet|SIM e ricariche": [
     "sim "
   ],
-  "Trasporti|Auto: ricambi e accessori": [
-    "catena bicicletta",
-    "citroen",
-    "lancia y",
-    "raschietto ghiaccio",
-    "specchietto",
-    "tergicristall"
-  ],
   "Treno": [
     "biglietti",
     "biglietto",
@@ -487,5 +496,11 @@
     "medico",
     "rimozione",
     "visita"
+  ],
+  "__delivery__": [
+    "deliveroo",
+    "glovo",
+    "just eat",
+    "justeat"
   ]
 }

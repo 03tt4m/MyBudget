@@ -14,8 +14,9 @@ def first(rules, c):
     return next((n for n, ks in rules if any(k.search(c) for k in ks)), None)
 
 
-BAR = [R('Delivery', ['deliveroo', 'glovo', 'just eat', 'justeat']),
-       R('Fast food', ['mcdonald', 'mc drive', 'mc donald', 'burger king', 'popeyes', 'kfc', 'subway',
+DELIVERY_KEYS = ['deliveroo', 'glovo', 'just eat', 'justeat']
+
+BAR = [R('Fast food', ['mcdonald', 'mc drive', 'mc donald', 'burger king', 'popeyes', 'kfc', 'subway',
                        'five guys', 'jack in the box', 'in-n-out', 'kebab', 'american graffiti',
                        'old wild west', 'roadhouse', 'autogrill']),
        R('Pizzeria', ['pizz']),
@@ -40,7 +41,7 @@ TRA = [R('Aereo', ['volo', 'aereo', 'ryanair', 'wizz', 'easyjet', 'vueling']),
 MEZ = [R('Carburante', ['pieno', 'benzina', 'rifornimento', 'gasolio', 'diesel', 'carburante']),
        R('Parcheggi e pedaggi', ['parcheggio', 'autostrada', 'pedaggio', 'telepass', 'park']),
        R('Manutenzione e lavaggio', ['autolavaggio', 'lavaggio', 'tagliando', 'gomme', 'revisione', 'officina']),
-       R('Taxi e monopattini', ['monopattino', 'bird'])]
+       R('Ricambi e accessori', ['tergicristall', 'specchietto', 'raschietto'])]
 
 SAL = [R('Ottica', ['grandvision', 'occhiali', 'lenti', 'contatto']),
        R('Farmacia', ['farmacia', 'amoxicillina', 'ibuprofene', 'paracetamolo', 'probiotici',
@@ -72,7 +73,9 @@ CASA = [R('Casalinghi e arredamento', ['ikea', 'arredamento', 'mobili']),
 
 ABB = [R('Scarpe', ['scarpe', 'sneaker', 'stivali', 'ciabatte']),
        R('Intimo', ['intimo', 'mutande', 'calzini', 'slip', 'boxer']),
-       R('Accessori', ['cintura', 'borsa', 'pochette', 'cappello', 'zaino', 'portafogl'])]
+       R('Altro', ['zaino', 'camel back', 'torcia frontale', 'moschettoni', 'anti zecche',
+                   'anti zanzare', 'campeggio', 'scarponi', 'lacci']),
+       R('Accessori', ['cintura', 'borsa', 'pochette', 'cappello', 'portafogl'])]
 
 ONLINE = [
     R('Tecnologia|Audio', ['cuffiett', 'cuffie', 'cassa bluetooth', 'bt450', 'redmi buds', 'galaxy buds']),
@@ -88,8 +91,8 @@ ONLINE = [
     R('Casa|Manutenzione e utensili', ['zanzariera', 'insetticida', 'ganci muro', 'stoviglie',
                                        'multi-tool', 'robin']),
     R('Casa|Casalinghi e arredamento', ['cuscini e', 'ombrello']),
-    R('Trasporti|Auto: ricambi e accessori', ['tergicristall', 'raschietto ghiaccio', 'specchietto',
-                                              'lancia y', 'citroen', 'catena bicicletta']),
+    R('Mezzi di trasporto|Ricambi e accessori', ['tergicristall', 'raschietto ghiaccio', 'specchietto',
+                                                'lancia y', 'citroen', 'catena bicicletta']),
     R('Attività sportiva|Integratori e sport drink', ['creatina', 'caseina', 'proteine', 'integrator',
                                                       'shaker', 'magnesio', 'potassio', 'multicentrum']),
     R('Attività sportiva|Attrezzatura', ['elastici', 'corda da saltare', 'cintura palestra',
@@ -106,12 +109,12 @@ ONLINE = [
                                       'pietra pomice', 'antitraspirante']),
     R('Cura della persona|Igiene', ['assorbenti', 'spazzolino', 'profumatore armadio',
                                     'mascherina per dormire', 'matita pelle']),
-    R('Abbigliamento|Intimo', ['mutande', 'calvin klein', ' ck', 'calzini']),
-    R('Abbigliamento|Accessori', ['cintura rossa', 'scarponi', 'lacci']),
-    R('Attrezzatura outdoor|', ['zaino', 'camel back', 'torcia frontale', 'moschettoni',
-                                'anti zecche', 'anti zanzare', 'campeggio']),
+    R('Abbigliamento e Attrezzatura|Intimo', ['mutande', 'calvin klein', ' ck', 'calzini']),
+    R('Abbigliamento e Attrezzatura|Accessori', ['cintura rossa']),
+    R('Abbigliamento e Attrezzatura|Altro', ['zaino', 'camel back', 'torcia frontale', 'moschettoni',
+                                             'anti zecche', 'anti zanzare', 'campeggio', 'scarponi', 'lacci']),
     R('Istruzione|Libri e materiale', ['cancelleria', 'calcolatrice', 'metro da sarta', 'libro', 'libri']),
-    R('Cibo e bevande|Altro cibo', ['frutta secca']),
+    R('Alimentari|Altro cibo', ['frutta secca']),
     R('Abbonamenti digitali|Streaming', ['amazon prime']),
     R('Telefonia e Internet|SIM e ricariche', ['sim ']),
     R('Regali e altre persone|Regali', ['regalo', 'bomboniere']),
@@ -122,9 +125,9 @@ SHOP = {'Amazon', 'Amazon (family)', 'Temu', 'AliExpress', 'eBay'}
 DIRECT = {
     'Telefonia e Internet': ('Telefonia e Internet', TEL),
     'Salute': ('Salute', SAL),
-    'Parrucchiere': ('Cura della persona', [R('Parrucchiere e barbiere', [''])]),
+    'Parrucchiere': ('Parrucchiere e barbiere', []),
     'Prodotti per cura della persona': ('Cura della persona', [R('Cosmetici e profumi', [''])]),
-    'Vestiti e Accessori': ('Abbigliamento', ABB),
+    'Vestiti e Accessori': ('Abbigliamento e Attrezzatura', ABB),
     'CRI': ('Volontariato CRI', CRIR),
     'Servizi Digitali': ('Abbonamenti digitali', DIG),
     'Svago': ('Svago', SVA),
@@ -140,10 +143,10 @@ DIRECT = {
     'Famiglia': ('Regali e altre persone', [R('Famiglia', [''])]),
     'Operazioni finanziarie e trasferimento denaro': ('Burocrazia e finanza', [R('Commissioni e operazioni', [''])]),
     'Pubblica Amministrazione': ('Burocrazia e finanza', [R('Pubblica Amministrazione', [''])]),
-    'Bar e ristoranti': ('Cibo e bevande', BAR),
-    'Alimentari': ('Cibo e bevande', ALI),
+    'Bar e ristoranti': ('Bar e ristoranti', BAR),
+    'Alimentari': ('Alimentari', ALI),
     'Trasporti': ('Trasporti', TRA),
-    'Mezzi di trasporto': ('Trasporti', MEZ),
+    'Mezzi di trasporto': ('Mezzi di trasporto', MEZ),
     'Shopping': ('Altro', []),
 }
 
@@ -173,6 +176,8 @@ for cat, amt, c in rs:
             add('Salute', 'Ottica', amt)
         else:
             add('Altro', 'Non categorizzato', amt)
+    elif cat == 'Bar e ristoranti' and any(k in c.lower() for k in DELIVERY_KEYS):
+        add('Delivery', None, amt)   # l'operatore e' un tag, non una sottocategoria
     elif cat in DIRECT:
         fam, rules = DIRECT[cat]
         add(fam, first(rules, c) if rules else None, amt)
