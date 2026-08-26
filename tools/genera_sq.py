@@ -186,6 +186,18 @@ WHERE tt.txn_id = :txnId AND tt.deleted_at IS NULL AND t.deleted_at IS NULL;
 countTxnsOfBatch:
 SELECT COUNT(*) FROM txn WHERE import_batch_id = :batchId AND deleted_at IS NULL;
 
+linesBetween:
+SELECT l.id AS lineId, l.txn_id AS txnId, l.account_id AS accountId,
+       l.category_id AS categoryId, l.amount AS amount, l.currency AS currency,
+       l.amount_base AS amountBase, l.direction AS direction,
+       t.kind AS kind, t.txn_date AS txnDate, t.txn_time AS txnTime, t.note AS note
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
+ORDER BY t.txn_date DESC, t.txn_time DESC, t.created_at DESC;
+
 spendingByCategoryBetween:
 SELECT l.category_id AS categoryId, COUNT(*) AS movements, SUM(l.amount_base) AS total
 FROM txn_line l

@@ -1,0 +1,106 @@
+package it.mybudget.core.home
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.toLocalDateTime
+
+/** Un intervallo di date, estremi inclusi. */
+data class DateRange(val from: LocalDate, val to: LocalDate) {
+    val fromEpochDay: Long get() = from.toEpochDays().toLong()
+    val toEpochDay: Long get() = to.toEpochDays().toLong()
+
+    operator fun contains(date: LocalDate): Boolean = date >= from && date <= to
+}
+
+/**
+ * I periodi fra cui si sceglie nella schermata principale.
+ *
+ * Non sono finestre mobili all'indietro ma periodi di calendario: "mese"
+ * significa il mese corrente dal primo all'ultimo giorno, non gli ultimi
+ * trenta giorni. E' cosi' che si ragiona guardando le proprie spese, ed e'
+ * l'unico modo perche' il confronto col periodo precedente abbia senso.
+ */
+enum class Period(val label: String) {
+    DAY("Giorno"),
+    WEEK("Settimana"),
+    MONTH("Mese"),
+    QUARTER("Trimestre"),
+    FOUR_MONTHS("Quadrimestre"),
+    HALF_YEAR("Semestre"),
+    YEAR("Anno"),
+    ALL("Tutti i tempi");
+
+    /**
+     * @param offset 0 e' il periodo che contiene [today], -1 quello prima.
+     */
+    fun range(today: LocalDate, offset: Int = 0): DateRange = when (this) {
+        DAY -> today.plus(DatePeriod(days = offset)).let { DateRange(it, it) }
+
+        WEEK -> {
+            val lunedi = today.minusDays((today.dayOfWeek.isoDayNumber() - 1).toLong())
+                .plus(DatePeriod(days = offset * 7))
+            DateRange(lunedi, lunedi.plus(DatePeriod(days = 6)))
+        }
+
+        MONTH -> mesi(today, offset, larghezza = 1)
+        QUARTER -> mesi(today, offset, larghezza = 3)
+        FOUR_MONTHS -> mesi(today, offset, larghezza = 4)
+        HALF_YEAR -> mesi(today, offset, larghezza = 6)
+        YEAR -> mesi(today, offset, larghezza = 12)
+
+        // Un intervallo abbastanza largo da contenere qualunque storico,
+        // senza dover interrogare il database per sapere dove comincia.
+        ALL -> DateRange(LocalDate(1970, 1, 1), LocalDate(2999, 12, 31))
+    }
+
+    /**
+     * Blocchi di calendario allineati all'inizio dell'anno: il primo trimestre
+     * comincia a gennaio, non tre mesi fa. Con [larghezza] 1 sono i mesi.
+     */
+    private fun mesi(today: LocalDate, offset: Int, larghezza: Int): DateRange {
+        val indiceAssoluto = (today.year * 12 + (today.monthNumber() - 1)) / larghezza + offset
+        val primoMese = indiceAssoluto * larghezza
+        val inizio = LocalDate(primoMese / 12, primoMese % 12 + 1, 1)
+        val fine = inizio.plus(DatePeriod(months = larghezza)).minusDays(1)
+        return DateRange(inizio, fine)
+    }
+
+    /** Come si chiama il periodo, per l'intestazione. */
+    fun describe(range: DateRange): String = when (this) {
+        DAY -> "${range.from.dayOfMonth()} ${mese(range.from.monthNumber())} ${range.from.year}"
+        WEEK -> "${range.from.dayOfMonth()} - ${range.to.dayOfMonth()} " +
+            "${mese(range.to.monthNumber())} ${range.to.year}"
+        MONTH -> "${mese(range.from.monthNumber()).replaceFirstChar { it.uppercase() }} ${range.from.year}"
+        QUARTER -> "${(range.from.monthNumber() - 1) / 3 + 1}° trimestre ${range.from.year}"
+        FOUR_MONTHS -> "${(range.from.monthNumber() - 1) / 4 + 1}° quadrimestre ${range.from.year}"
+        HALF_YEAR -> "${(range.from.monthNumber() - 1) / 6 + 1}° semestre ${range.from.year}"
+        YEAR -> range.from.year.toString()
+        ALL -> "Tutti i tempi"
+    }
+
+    val supportsNavigation: Boolean get() = this != ALL
+
+    private companion object {
+        fun mese(numero: Int): String = listOf(
+            "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+            "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+        )[numero - 1]
+    }
+}
+
+/** Oggi nel fuso del dispositivo. Sta qui perche' le due interfacce non
+ *  devono sapere quale orologio usare, ne' come si chiama in questa versione
+ *  della libreria. */
+fun oggi(): LocalDate = kotlin.time.Clock.System.now()
+    .toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+
+// --- piccole comodita' per non dipendere dai dettagli di kotlinx-datetime ---
+
+internal fun LocalDate.minusDays(giorni: Long): LocalDate = plus(DatePeriod(days = -giorni.toInt()))
+
+internal fun LocalDate.monthNumber(): Int = month.ordinal + 1
+
+internal fun LocalDate.dayOfMonth(): Int = day
+
+internal fun kotlinx.datetime.DayOfWeek.isoDayNumber(): Int = ordinal + 1

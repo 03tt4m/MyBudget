@@ -9,6 +9,7 @@ import it.mybudget.core.config.AppConfig
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
+import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.setup.LedgerService
 
 /**
@@ -35,4 +36,6 @@ class AppContainer(context: Context) {
 
     /** Il registro su cui si sta lavorando, creato al primo avvio. */
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
+
+    val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
 }

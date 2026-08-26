@@ -23,9 +23,9 @@ dati finanziari a terzi non necessari.
 |---|---|
 | 00 · Fondamenta | **fatto** — login Google incluso |
 | 01 · Import dello storico | **fatto** — motore e schermata Windows |
-| 02 · Nucleo transazioni | prossimo |
+| 02 · Nucleo transazioni | prossimo — inserimento e modifica |
 | 03 · Sincronizzazione | da fare |
-| 04 · Consultazione | da fare |
+| 04 · Consultazione | **fatto su Android** — home, periodi, drill-down |
 | 05 · Crediti verso persone | da fare |
 | 06 · Export | da fare |
 | 07 · Comfort | da fare |
