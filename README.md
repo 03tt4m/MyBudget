@@ -19,8 +19,8 @@ dati finanziari a terzi non necessari.
 
 | Modulo | Stato |
 |---|---|
-| 00 · Fondamenta | in corso |
-| 01 · Import dello storico | da fare |
+| 00 · Fondamenta | **fatto** |
+| 01 · Import dello storico | prossimo |
 | 02 · Nucleo transazioni | da fare |
 | 03 · Sincronizzazione | da fare |
 | 04 · Consultazione | da fare |
@@ -33,11 +33,38 @@ dati finanziari a terzi non necessari.
 ## Architettura in breve
 
 ```
-core/          Kotlin Multiplatform — dominio, repository, sync, import, export
+core/          Kotlin Multiplatform — dominio, database, sync, import, export
 androidApp/    Jetpack Compose
 desktopApp/    Compose Desktop (Windows)
-docs/          Specifica e schema
+docs/          Specifica, schema e albero delle categorie
+tools/         Script di generazione e analisi dello storico
 ```
+
+Versioni: Kotlin 2.4.10, AGP 9.3.2, Compose Multiplatform 1.12.0,
+SQLDelight 2.3.2, Gradle 9.7.1. Si compila con il JDK di Android Studio.
+
+## Come si costruisce
+
+```
+gradlew :core:jvmTest              # i test del dominio
+gradlew :androidApp:assembleDebug  # APK di debug
+gradlew :desktopApp:run            # app Windows
+gradlew :desktopApp:packageMsi     # installer Windows
+```
+
+Prima serve `local.properties` con `sdk.dir` che punta all'SDK Android;
+non e' versionato perche' dipende dalla macchina.
+
+## Generazione, non trascrizione
+
+Due cose non vanno scritte a mano, perche' esiste gia' una fonte:
+
+- I file `.sq` di SQLDelight si ricavano da `docs/schema.sql` con
+  `python tools/genera_sq.py`.
+- Le categorie predefinite si ricavano dall'albero calcolato sullo storico
+  con `python tools/genera_default.py`.
+
+Se una di queste due va cambiata, si corregge la fonte e si rigenera.
 
 SQLite locale come fonte di verita' su entrambe le piattaforme, sincronizzato
 verso Cloud Firestore. Nessun codice server: la logica sta sul client, la

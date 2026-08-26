@@ -1,0 +1,11 @@
+# Normalizza i fine riga, ma lascia stare i binari.
+* text=auto
+
+# gradlew e' uno script di shell: con i CRLF non parte piu'.
+gradlew text eol=lf
+*.sh text eol=lf
+
+*.jar binary
+*.apk binary
+*.png binary
+*.xlsx binary
