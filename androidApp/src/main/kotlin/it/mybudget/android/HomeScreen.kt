@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +64,9 @@ import kotlinx.datetime.LocalDate
 fun HomeScreen(
     home: HomeRepository,
     intestazione: @Composable () -> Unit,
+    revisione: Int,
     onNuovaTransazione: () -> Unit,
+    onApriTransazione: (String) -> Unit,
 ) {
     var periodo by remember { mutableStateOf(Period.MONTH) }
     var scostamento by remember { mutableStateOf(0) }
@@ -75,11 +78,15 @@ fun HomeScreen(
     val intervallo = remember(periodo, scostamento) { periodo.range(dataOggi, scostamento) }
     val conti = remember { home.filterableAccounts() }
 
-    val riepilogo = remember(intervallo, contiFiltrati) { home.summary(intervallo, contiFiltrati) }
+    val riepilogo = remember(intervallo, contiFiltrati, revisione) { home.summary(intervallo, contiFiltrati) }
 
     val aperta = categoriaAperta
+    // Dal dettaglio di una categoria il tasto indietro torna al riepilogo.
+    // Dalla home invece non si intercetta: li' uscire e' quello che ci si aspetta.
+    BackHandler(enabled = aperta != null) { categoriaAperta = null }
+
     if (aperta != null) {
-        val righe = remember(aperta, intervallo, contiFiltrati) {
+        val righe = remember(aperta, intervallo, contiFiltrati, revisione) {
             home.transactions(intervallo, aperta.categoryId, contiFiltrati)
                 .filter { if (mostraEntrate) it.amountBase > 0 else it.amountBase < 0 }
         }
@@ -88,6 +95,7 @@ fun HomeScreen(
             periodo = periodo.describe(intervallo),
             righe = righe,
             onIndietro = { categoriaAperta = null },
+            onApri = onApriTransazione,
         )
         return
     }
@@ -384,6 +392,7 @@ private fun DettaglioCategoria(
     periodo: String,
     righe: List<TxnRow>,
     onIndietro: () -> Unit,
+    onApri: (String) -> Unit,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -402,7 +411,7 @@ private fun DettaglioCategoria(
             Spacer(Modifier.height(12.dp))
         }
         items(righe, key = { it.txnId + it.accountId }) { riga ->
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth().clickable { onApri(riga.txnId) }) {
                 Row(
                     Modifier.padding(14.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -25,6 +25,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,10 @@ private fun Root(container: AppContainer) {
     val scope = rememberCoroutineScope()
     var accessoInCorso by remember { mutableStateOf(false) }
     var saltato by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<Editor?>(null) }
+    // Cambiando questo numero si forza la home a rileggere i dati dopo un
+    // salvataggio: senza, resterebbe ferma sui totali di prima.
+    var revisione by remember { mutableIntStateOf(0) }
 
     fun accedi() {
         accessoInCorso = true
@@ -82,6 +87,16 @@ private fun Root(container: AppContainer) {
         }
     }
 
+    val apertura = editor
+    if (apertura != null) {
+        EditorTransazione(
+            container = container,
+            transazioneDaModificare = apertura.txnId,
+            onChiudi = { editor = null; revisione++ },
+        )
+        return
+    }
+
     when {
         stato is AuthState.Loading -> Unit
 
@@ -94,7 +109,9 @@ private fun Root(container: AppContainer) {
                     onAccedi = { accedi() },
                 )
             },
-            onNuovaTransazione = { /* inserimento rapido: modulo successivo */ },
+            revisione = revisione,
+            onNuovaTransazione = { editor = Editor(null) },
+            onApriTransazione = { editor = Editor(it) },
         )
 
         else -> SignInScreen(
@@ -105,6 +122,9 @@ private fun Root(container: AppContainer) {
         )
     }
 }
+
+/** Quale movimento si sta aprendo nell'editor: nullo significa nuovo. */
+private data class Editor(val txnId: String?)
 
 /** Titolo e stato dell'account, in cima alla schermata principale. */
 @Composable

@@ -10,6 +10,8 @@ import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.home.HomeRepository
+import it.mybudget.core.txn.SuggestionService
+import it.mybudget.core.txn.TransactionService
 import it.mybudget.core.setup.LedgerService
 
 /**
@@ -38,4 +40,6 @@ class AppContainer(context: Context) {
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
 
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
+    val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
+    val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
 }

@@ -125,6 +125,43 @@ UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
 softDeleteLinesOfTxn:
 UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;
 
+updateTxn:
+UPDATE txn
+SET kind = :kind, txn_date = :txnDate, txn_time = :txnTime, note = :note,
+    person_id = :personId, updated_at = :updatedAt
+WHERE id = :id;
+
+-- Le righe di una transazione in modifica si riscrivono da capo: sono poche,
+-- e riconciliarle costerebbe piu' codice di quanto valga. Qui la cancellazione
+-- e' fisica perche' queste righe non sono mai esistite altrove.
+hardDeleteLinesOfTxn:
+DELETE FROM txn_line WHERE txn_id = :txnId;
+
+hardDeleteTagsOfTxn:
+DELETE FROM txn_tag WHERE txn_id = :txnId;
+
+recentNotes:
+SELECT t.note AS note, l.category_id AS categoryId, l.account_id AS accountId,
+       l.amount AS amount, MAX(t.txn_date) AS lastDate, COUNT(*) AS uses
+FROM txn t
+JOIN txn_line l ON l.txn_id = t.id
+WHERE t.ledger_id = :ledgerId
+  AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+  AND t.kind = :kind
+  AND t.note IS NOT NULL AND t.note != ''
+GROUP BY t.note
+ORDER BY uses DESC, lastDate DESC
+LIMIT :limit;
+
+lastUsedFor:
+SELECT l.account_id AS accountId, l.category_id AS categoryId
+FROM txn t
+JOIN txn_line l ON l.txn_id = t.id
+WHERE t.ledger_id = :ledgerId AND t.kind = :kind
+  AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+ORDER BY t.created_at DESC
+LIMIT 1;
+
 insertTxnTag:
 INSERT OR REPLACE INTO txn_tag VALUES ?;
 
