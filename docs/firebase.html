@@ -1,0 +1,361 @@
+<title>Configurazione Firebase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+  :root {
+    --ground: #F6F8F4;
+    --surface: #FFFFFF;
+    --band: #ECF1E7;
+    --ink: #151A16;
+    --muted: #5D6860;
+    --rule: #DCE3D6;
+    --rule-strong: #C3CDBA;
+    --accent: #1E6B49;
+    --accent-soft: #E2EFE7;
+    --debit: #A3382A;
+    --debit-soft: #F7E7E3;
+    --warn: #8A5A12;
+    --warn-soft: #F6EDDB;
+
+    --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0F1210; --surface: #171B18; --band: #1C211D;
+      --ink: #E7EDE6; --muted: #939E96; --rule: #2A312B; --rule-strong: #3C453D;
+      --accent: #5CBF8E; --accent-soft: #172A20;
+      --debit: #E07A67; --debit-soft: #2C1D19;
+      --warn: #D6A44E; --warn-soft: #2A2317;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0F1210; --surface: #171B18; --band: #1C211D;
+    --ink: #E7EDE6; --muted: #939E96; --rule: #2A312B; --rule-strong: #3C453D;
+    --accent: #5CBF8E; --accent-soft: #172A20;
+    --debit: #E07A67; --debit-soft: #2C1D19;
+    --warn: #D6A44E; --warn-soft: #2A2317;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ground); color: var(--ink);
+    font-family: var(--f-body); font-size: 16px; line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 0 28px 110px; }
+
+  .masthead { padding: 52px 0 30px; border-bottom: 2px solid var(--ink); }
+  .eyebrow {
+    font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .14em; color: var(--accent); margin: 0 0 16px;
+  }
+  h1 {
+    font-family: var(--f-display); font-weight: 600;
+    font-size: clamp(2.1rem, 5.2vw, 3.1rem); line-height: 1.06;
+    letter-spacing: -.024em; margin: 0 0 18px; text-wrap: balance;
+  }
+  .standfirst { font-size: 1.05rem; color: var(--muted); margin: 0; max-width: 60ch; }
+
+  h2 {
+    font-family: var(--f-display); font-weight: 600; font-size: 1.5rem;
+    letter-spacing: -.018em; margin: 56px 0 6px; text-wrap: balance;
+  }
+  .lede { color: var(--muted); margin: 0 0 22px; max-width: 66ch; }
+  p { margin: 0 0 13px; max-width: 68ch; }
+  ul { max-width: 68ch; padding-left: 20px; margin: 0 0 13px; }
+  li { margin-bottom: 5px; }
+  li::marker { color: var(--rule-strong); }
+  code {
+    font-family: var(--f-mono); font-size: .855em;
+    background: var(--band); padding: .12em .38em; border-radius: 3px;
+    word-break: break-all;
+  }
+  a { color: var(--accent); }
+
+  /* passi numerati */
+  .steps { counter-reset: st; margin: 0 0 6px; }
+  .step {
+    display: grid; grid-template-columns: 34px 1fr; gap: 14px;
+    padding: 16px 0; border-bottom: 1px solid var(--rule);
+  }
+  .step::before {
+    counter-increment: st; content: counter(st, decimal-leading-zero);
+    font-family: var(--f-mono); font-size: .75rem; color: var(--accent);
+    padding-top: .35em; font-variant-numeric: tabular-nums;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
+  .step p { margin: 0 0 8px; font-size: .93rem; }
+  .step p:last-child { margin-bottom: 0; }
+  .step ul { margin: 8px 0 0; font-size: .92rem; }
+
+  .field {
+    display: grid; grid-template-columns: 150px 1fr; gap: 4px 14px;
+    margin: 10px 0 0; padding: 12px 14px;
+    background: var(--band); border-left: 3px solid var(--accent);
+    font-size: .88rem;
+  }
+  .field dt {
+    font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .07em; color: var(--muted); padding-top: .25em;
+  }
+  .field dd { margin: 0; font-family: var(--f-mono); font-size: .84rem; word-break: break-all; }
+
+  .note {
+    padding: 15px 18px; background: var(--surface); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent); font-size: .92rem; margin: 0 0 20px; max-width: 68ch;
+  }
+  .note.warn  { border-left-color: var(--warn);  background: var(--warn-soft); }
+  .note.debit { border-left-color: var(--debit); background: var(--debit-soft); }
+  .note p:last-child { margin-bottom: 0; }
+  .note .label {
+    display: block; font-family: var(--f-mono); font-size: .66rem;
+    text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 7px;
+  }
+
+  pre {
+    background: var(--surface); border: 1px solid var(--rule);
+    padding: 14px 16px; overflow-x: auto; margin: 0 0 16px;
+    font-family: var(--f-mono); font-size: .82rem; line-height: 1.65;
+  }
+  pre code { background: none; padding: 0; word-break: normal; }
+
+  .tw { overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); margin: 0 0 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+  thead th {
+    text-align: left; font-family: var(--f-mono); font-weight: 500; font-size: .68rem;
+    text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    padding: 10px 14px; border-bottom: 1px solid var(--rule-strong);
+    white-space: nowrap; background: var(--surface);
+  }
+  tbody td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tbody tr:nth-child(odd) td { background: var(--band); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .caption { font-size: .78rem; color: var(--muted); margin: 0 0 22px; max-width: 68ch; }
+
+  footer {
+    margin-top: 70px; padding-top: 20px; border-top: 2px solid var(--ink);
+    font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .09em; color: var(--muted);
+    display: flex; flex-wrap: wrap; gap: 8px 22px;
+  }
+
+  @media (max-width: 620px) {
+    .wrap { padding: 0 18px 70px; }
+    .field { grid-template-columns: 1fr; }
+    .step { grid-template-columns: 26px 1fr; gap: 10px; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Da fare tu &middot; una volta sola</p>
+    <h1>Accendere Firebase senza accendere la fatturazione</h1>
+    <p class="standfirst">Quindici minuti sulla console, tutto entro il piano gratuito. Serve il tuo account Google, ed e' l'unica parte del progetto che non posso fare al posto tuo.</p>
+  </header>
+
+  <div class="note warn">
+    <span class="label">Due regole per tutta la procedura</span>
+    <p><strong>Non attivare mai il piano Blaze</strong>, nemmeno se la console lo propone. Tutto quello che facciamo sta dentro Spark; se qualcosa chiede la carta, fermati e chiedimi.</p>
+    <p><strong>Non incollarmi in chat chiavi o segreti.</strong> Alla fine li metti in un file locale che ti indico, gia' escluso dalla repository: li leggo dal disco.</p>
+  </div>
+
+  <h2>Parte 1 &mdash; Il progetto</h2>
+  <p class="lede">Il contenitore. Da qui esce l&rsquo;ID di progetto che servira' a tutto il resto.</p>
+
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Apri la console e crea il progetto</h3>
+        <p>Vai su <code>console.firebase.google.com</code> con il tuo account, poi <em>Crea un progetto</em>.</p>
+        <div class="field">
+          <dt>Nome</dt><dd>MyBudget</dd>
+        </div>
+        <p style="margin-top:10px">Firebase ci appiccica un suffisso e ne ricava un ID tipo <code>mybudget-4f2a1</code>. <strong>Annotalo</strong>: e' quello che finisce nella configurazione, e non si cambia piu'.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Rifiuta Google Analytics</h3>
+        <p>Alla domanda su Analytics, disattiva l&rsquo;interruttore. Non ci serve a niente, e in cambio ti risparmia un account Analytics collegato, un consenso in piu' da gestire e dati sul tuo uso dell&rsquo;app spediti a Google.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Controlla che il piano sia Spark</h3>
+        <p>In basso a sinistra nella console c&rsquo;e' l&rsquo;indicatore del piano. Deve dire <strong>Spark</strong>. Se dice Blaze, hai attivato la fatturazione per sbaglio: si torna indietro dalle impostazioni di utilizzo.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>Parte 2 &mdash; L&rsquo;accesso con Google</h2>
+
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Attiva l&rsquo;autenticazione</h3>
+        <p>Menu di sinistra, <em>Build &rarr; Authentication &rarr; Inizia</em>. Poi scheda <em>Sign-in method</em>, scegli <strong>Google</strong>, attivalo, indica la tua email come email di supporto e salva.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Recupera il client ID web</h3>
+        <p>Attivando Google, Firebase crea in automatico un client OAuth di tipo web. Serve ad Android: il Credential Manager lo usa per chiedere a Google un token verificabile.</p>
+        <p>Lo trovi espandendo la voce Google appena attivata, sotto <em>Configurazione dell&rsquo;SDK web</em>, oppure nella console Google Cloud dello stesso progetto in <em>API e servizi &rarr; Credenziali</em>, dove si chiama qualcosa come <em>Web client (auto created by Google Service)</em>.</p>
+        <p>Copialo. Finisce per <code>.apps.googleusercontent.com</code>.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>Parte 3 &mdash; Il database</h2>
+  <p class="lede">Qui c&rsquo;e' l&rsquo;unica scelta irreversibile di tutta la procedura.</p>
+
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Crea il database Firestore</h3>
+        <p><em>Build &rarr; Firestore Database &rarr; Crea database</em>.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Scegli la posizione &mdash; e pensaci</h3>
+        <p>Consiglio <strong>europe-west8 (Milano)</strong>: e' la piu' vicina e la latenza piu' bassa la senti a ogni sincronizzazione. In alternativa <code>eur3</code>, multi-regione europea, piu' ridondante ma leggermente piu' lenta.</p>
+        <p><strong>Non si cambia mai piu'.</strong> Per cambiarla si crea un progetto nuovo e si migra tutto a mano.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Parti in modalita' produzione</h3>
+        <p>Scegli <em>modalita' di produzione</em>, che nasce con tutto chiuso. La modalita' di test lascia il database aperto in lettura e scrittura a chiunque per trenta giorni, e su dati finanziari non e' una cosa che si fa nemmeno per poco.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Pubblica le regole di sicurezza</h3>
+        <p>Scheda <em>Regole</em>. Cancella quello che c&rsquo;e' e incolla il contenuto di <code>firebase/firestore.rules</code>, che ho gia' scritto e che trovi nella repository. Poi <em>Pubblica</em>.</p>
+        <p>Sono la parte piu' delicata del progetto: senza Cloud Functions, quelle regole sono l&rsquo;unica cosa che separa i tuoi dati da quelli di chiunque altro. Le ho commentate riga per riga.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="label">Perche' le collezioni sono elencate una per una</span>
+    <p>Nelle regole avrei potuto scrivere un jolly e coprire tutto in tre righe. Non l&rsquo;ho fatto perche' il jolly avrebbe coperto anche l&rsquo;elenco dei membri, e in Firestore basta che <em>una</em> regola conceda l&rsquo;accesso perche' sia concesso. Il risultato sarebbe che un domani, con il registro condiviso, chi ha permesso di modifica potrebbe promuoversi da solo a proprietario.</p>
+  </div>
+
+  <h2>Parte 4 &mdash; L&rsquo;app Android</h2>
+
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Registra l&rsquo;applicazione</h3>
+        <p><em>Impostazioni progetto</em> (l&rsquo;ingranaggio) <em>&rarr; Le tue app &rarr; Aggiungi app &rarr; Android</em>. Compila cosi':</p>
+        <div class="field">
+          <dt>Nome pacchetto</dt><dd>it.mybudget</dd>
+          <dt>Nickname</dt><dd>MyBudget Android</dd>
+          <dt>SHA-1 di debug</dt><dd>D0:52:03:EA:F5:D5:E4:E6:95:67:7C:F5:0C:DF:9B:A3:E4:15:AA:C4</dd>
+        </div>
+        <p style="margin-top:10px">L&rsquo;SHA-1 l&rsquo;ho gia' calcolato dalla tua keystore di debug: puoi copiarlo da qui. Senza, l&rsquo;accesso con Google fallisce in modo poco esplicito.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Scarica il file di configurazione</h3>
+        <p>Firebase ti fa scaricare <code>google-services.json</code>. Mettilo in:</p>
+        <pre><code>C:\Users\matte\Desktop\MyBudget\androidApp\google-services.json</code></pre>
+        <p>Non serve che me lo incolli: lo leggo dal disco. E' gia' escluso dalla repository, insieme alle keystore.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Salta i passaggi di codice che ti propone</h3>
+        <p>La procedura guidata ti mostrera' plugin Gradle e dipendenze da aggiungere. <strong>Non toccare niente</strong>: al codice ci penso io, e le versioni sono gia' fissate nel progetto. Clicca avanti fino alla fine.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>Parte 5 &mdash; L&rsquo;app Windows</h2>
+  <p class="lede">Questa non passa da Firebase ma dalla console Google Cloud, perche' Firebase non prevede applicazioni desktop.</p>
+
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Configura la schermata di consenso</h3>
+        <p>Su <code>console.cloud.google.com</code>, con lo <strong>stesso progetto</strong> selezionato in alto, vai in <em>API e servizi &rarr; Schermata consenso OAuth</em> (in alcune versioni della console si chiama <em>Google Auth Platform</em>).</p>
+        <ul>
+          <li>Tipo di utente: <strong>Esterno</strong></li>
+          <li>Nome applicazione: MyBudget</li>
+          <li>Email di assistenza e di contatto: la tua</li>
+          <li>Ambiti: non aggiungerne, quelli di base bastano</li>
+          <li>Utenti di test: aggiungi la tua email</li>
+        </ul>
+        <p>Resta in stato <em>Test</em>, che e' quello che vogliamo: l&rsquo;app non va pubblicata e non serve nessuna verifica da parte di Google.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Crea il client OAuth per desktop</h3>
+        <p><em>Credenziali &rarr; Crea credenziali &rarr; ID client OAuth</em>.</p>
+        <div class="field">
+          <dt>Tipo</dt><dd>Applicazione desktop</dd>
+          <dt>Nome</dt><dd>MyBudget Windows</dd>
+        </div>
+        <p style="margin-top:10px">Ottieni un client ID e un client secret. Il flusso desktop usa PKCE e apre il browser di sistema su un indirizzo locale: e' il modo corretto di autenticare un&rsquo;applicazione installata, e non richiede che l&rsquo;app veda mai la tua password.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div>
+        <h3>Metti le due chiavi in un file locale</h3>
+        <p>Crea <code>secrets.properties</code> nella cartella del progetto, accanto a <code>settings.gradle.kts</code>, con dentro:</p>
+        <pre><code>firebase.projectId=mybudget-xxxxx
+google.webClientId=....apps.googleusercontent.com
+google.desktopClientId=....apps.googleusercontent.com
+google.desktopClientSecret=....</code></pre>
+        <p>E' gia' nel <code>.gitignore</code>: non finira' mai su GitHub.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>Quando hai finito</h2>
+  <p class="lede">Scrivimi soltanto &laquo;fatto&raquo;. Il resto lo leggo dal disco.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Cosa deve esistere</th><th>Dove</th></tr></thead>
+      <tbody>
+        <tr><td>Configurazione Android</td><td><code>androidApp/google-services.json</code></td></tr>
+        <tr><td>ID progetto e client OAuth</td><td><code>secrets.properties</code></td></tr>
+        <tr><td>Regole pubblicate</td><td>console Firebase, scheda Regole</td></tr>
+        <tr><td>Accesso Google attivo</td><td>console Firebase, Authentication</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caption">Verifico io che tutto combaci prima di scrivere una riga di codice per l&rsquo;autenticazione: nome pacchetto, impronta, ID progetto e client devono coincidere, e quando non coincidono l&rsquo;errore che Google restituisce non lo dice.</p>
+
+  <div class="note debit">
+    <span class="label">Se qualcosa chiede la carta di credito</span>
+    <p>Fermati e dimmelo. Nessuno dei passaggi qui sopra richiede la fatturazione. Se la console la chiede, vuol dire che siamo finiti su Cloud Storage o Cloud Functions, che nel piano gratuito non usiamo e che ho gia' aggirato: gli allegati andranno su Google Drive e la logica sta tutta sui client.</p>
+  </div>
+
+  <footer>
+    <span>MyBudget &mdash; configurazione Firebase</span>
+    <span>Piano Spark &middot; 0 &euro; al mese</span>
+    <span>26 agosto 2026</span>
+  </footer>
+
+</div>

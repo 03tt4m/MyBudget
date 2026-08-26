@@ -1,0 +1,155 @@
+rules_version = '2';
+
+// =============================================================================
+//  MyBudget - regole di sicurezza Firestore
+//
+//  Non esiste codice server in questo progetto: il piano gratuito non include
+//  le Cloud Functions. Quindi la sicurezza sta tutta qui, ed e' l'unica cosa
+//  che separa i dati di un utente da quelli di chiunque altro. Va letta con
+//  attenzione prima di pubblicarla.
+//
+//  Modello: tutto vive sotto /ledgers/{ledgerId}. Chi puo' leggere e scrivere
+//  e' determinato dalla sottoraccolta members, dove ogni membro ha un ruolo.
+//  Le collezioni sono elencate una per una e non con un jolly: un jolly
+//  coprirebbe anche members, e in Firestore basta che UNA regola conceda
+//  l'accesso perche' sia concesso. Con un jolly, un editor potrebbe
+//  promuovere se stesso a proprietario.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberDoc(ledgerId) {
+      return /databases/$(database)/documents/ledgers/$(ledgerId)/members/$(request.auth.uid);
+    }
+
+    function isMember(ledgerId) {
+      return signedIn() && exists(memberDoc(ledgerId));
+    }
+
+    function roleIn(ledgerId) {
+      return get(memberDoc(ledgerId)).data.role;
+    }
+
+    function canWrite(ledgerId) {
+      return isMember(ledgerId) && roleIn(ledgerId) in ['owner', 'editor'];
+    }
+
+    function isOwner(ledgerId) {
+      return isMember(ledgerId) && roleIn(ledgerId) == 'owner';
+    }
+
+    match /ledgers/{ledgerId} {
+
+      allow get, list: if isMember(ledgerId);
+
+      // Un registro si crea solo per se stessi: owner_uid deve essere il
+      // proprio, altrimenti si potrebbero creare registri intestati ad altri.
+      allow create: if signedIn()
+                    && request.resource.data.owner_uid == request.auth.uid;
+
+      // Il proprietario non si cambia con un aggiornamento.
+      allow update: if isOwner(ledgerId)
+                    && request.resource.data.owner_uid == resource.data.owner_uid;
+
+      allow delete: if isOwner(ledgerId);
+
+      // ---------------------------------------------------------------------
+      //  Membri: chi ha accesso al registro e con quale ruolo.
+      //  Solo il proprietario li gestisce.
+      // ---------------------------------------------------------------------
+      match /members/{uid} {
+        allow read: if isMember(ledgerId);
+
+        // Eccezione necessaria all'avvio: appena creato il registro non
+        // esiste ancora nessun membro, quindi isOwner() sarebbe falso e il
+        // proprietario non potrebbe iscriversi. Qui si controlla invece
+        // owner_uid sul documento del registro.
+        allow create: if signedIn()
+                      && uid == request.auth.uid
+                      && get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.owner_uid == request.auth.uid;
+
+        allow update, delete: if isOwner(ledgerId);
+      }
+
+      // ---------------------------------------------------------------------
+      //  Dati veri. Stesso trattamento per tutte: leggono i membri,
+      //  scrivono proprietario ed editor.
+      // ---------------------------------------------------------------------
+      match /accountTypes/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /accounts/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /categories/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /tags/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /people/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /transactions/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /claims/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /claimSettlements/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /valuations/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /recurrences/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /budgets/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /savingsGoals/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /notificationSettings/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /importBatches/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+      match /attachments/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
+    }
+
+    // Indice dei registri di un utente, per ritrovarli al primo accesso da un
+    // dispositivo nuovo. Ognuno vede e scrive soltanto il proprio.
+    match /userIndex/{uid} {
+      allow read, write: if signedIn() && uid == request.auth.uid;
+    }
+
+    // Tutto cio' che non e' elencato sopra e' negato: in Firestore l'accesso
+    // si concede, mai si sottrae, e in assenza di una regola che lo consenta
+    // la richiesta viene rifiutata.
+  }
+}

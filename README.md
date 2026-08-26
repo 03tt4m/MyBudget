@@ -10,7 +10,9 @@ dati finanziari a terzi non necessari.
 | Documento | Contenuto |
 |---|---|
 | [`docs/spec.html`](docs/spec.html) | Specifica funzionale e tecnica completa |
-| [`docs/categorie.html`](docs/categorie.html) | Proposta dell'albero delle categorie, dai dati storici |
+| [`docs/categorie.html`](docs/categorie.html) | Albero definitivo delle categorie, dai dati storici |
+| [`docs/firebase.html`](docs/firebase.html) | Procedura di configurazione del progetto Firebase |
+| [`firebase/firestore.rules`](firebase/firestore.rules) | Regole di sicurezza: senza codice server, sono l'unica difesa |
 | [`docs/schema.sql`](docs/schema.sql) | Schema del database locale, verificato |
 | [`docs/regole-categorie.json`](docs/regole-categorie.json) | Regole di categorizzazione, consumate dall'importer |
 | [`tools/categorizza_storico.py`](tools/categorizza_storico.py) | Script di analisi che ha prodotto l'albero |
