@@ -12,6 +12,8 @@ dati finanziari a terzi non necessari.
 | [`docs/spec.html`](docs/spec.html) | Specifica funzionale e tecnica completa |
 | [`docs/categorie.html`](docs/categorie.html) | Proposta dell'albero delle categorie, dai dati storici |
 | [`docs/schema.sql`](docs/schema.sql) | Schema del database locale, verificato |
+| [`docs/regole-categorie.json`](docs/regole-categorie.json) | Regole di categorizzazione, consumate dall'importer |
+| [`tools/categorizza_storico.py`](tools/categorizza_storico.py) | Script di analisi che ha prodotto l'albero |
 
 ## Stato
 

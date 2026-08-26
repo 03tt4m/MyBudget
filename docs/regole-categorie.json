@@ -1,0 +1,491 @@
+{
+  "AI e software": [
+    "adobe",
+    "chatgpt",
+    "claude",
+    "copilot",
+    "office",
+    "openai"
+  ],
+  "Abbigliamento|Accessori": [
+    "cintura rossa",
+    "lacci",
+    "scarponi"
+  ],
+  "Abbigliamento|Intimo": [
+    " ck",
+    "calvin klein",
+    "calzini",
+    "mutande"
+  ],
+  "Abbonamenti digitali|Streaming": [
+    "amazon prime"
+  ],
+  "Accessori": [
+    "borsa",
+    "cappello",
+    "cintura",
+    "pochette",
+    "portafogl",
+    "zaino"
+  ],
+  "Aereo": [
+    "aereo",
+    "easyjet",
+    "ryanair",
+    "volo",
+    "vueling",
+    "wizz"
+  ],
+  "Altro|Non categorizzato": [
+    "cctv",
+    "fototessere",
+    "portadocumenti"
+  ],
+  "Aperitivi e drink": [
+    "aperitiv",
+    "birr",
+    "cocktail",
+    "drink",
+    "pub",
+    "shot",
+    "spritz",
+    "vino"
+  ],
+  "Assicurazioni|": [
+    "assicurazion"
+  ],
+  "Attività sportiva|Attrezzatura": [
+    "borraccia",
+    "braccio",
+    "ciabatte piscina",
+    "cintura palestra",
+    "corda da saltare",
+    "elastici",
+    "elettrostimolatore",
+    "ginocchiera",
+    "lucchetto palestra"
+  ],
+  "Attività sportiva|Integratori e sport drink": [
+    "caseina",
+    "creatina",
+    "integrator",
+    "magnesio",
+    "multicentrum",
+    "potassio",
+    "proteine",
+    "shaker"
+  ],
+  "Attrezzatura outdoor|": [
+    "anti zanzare",
+    "anti zecche",
+    "camel back",
+    "campeggio",
+    "moschettoni",
+    "torcia frontale",
+    "zaino"
+  ],
+  "Bus, tram e metro": [
+    "autobus",
+    "bono",
+    "bus",
+    "marconi express",
+    "metro",
+    "tper",
+    "tram"
+  ],
+  "Caffetteria": [
+    "brioche",
+    "caff",
+    "cappuccino",
+    "colazione",
+    "frappuccino",
+    "merenda",
+    "snack",
+    "spremuta",
+    "starbucks"
+  ],
+  "Carburante": [
+    "benzina",
+    "carburante",
+    "diesel",
+    "gasolio",
+    "pieno",
+    "rifornimento"
+  ],
+  "Casalinghi e arredamento": [
+    "arredamento",
+    "ikea",
+    "mobili"
+  ],
+  "Casa|Biancheria": [
+    "asciugaman",
+    "cesto biancheria",
+    "lenzuol",
+    "mollette bucato",
+    "tappeti bagno"
+  ],
+  "Casa|Casalinghi e arredamento": [
+    "cuscini e",
+    "ombrello"
+  ],
+  "Casa|Elettrodomestici": [
+    "aspirapolvere",
+    "bilancia",
+    "caraffa",
+    "filtri acqua",
+    "lavatrice",
+    "moka",
+    "piastra a induzione",
+    "ventilatore"
+  ],
+  "Casa|Manutenzione e utensili": [
+    "ganci muro",
+    "insetticida",
+    "multi-tool",
+    "robin",
+    "stoviglie",
+    "zanzariera"
+  ],
+  "Cibo e bevande|Altro cibo": [
+    "frutta secca"
+  ],
+  "Cinema": [
+    "cinema"
+  ],
+  "Cura della persona|Igiene": [
+    "assorbenti",
+    "mascherina per dormire",
+    "matita pelle",
+    "profumatore armadio",
+    "spazzolino"
+  ],
+  "Cura della persona|Rasatura": [
+    "depilatori",
+    "depilatoria",
+    "lamette",
+    "oneblade",
+    "rasoi",
+    "rasoio",
+    "schiuma da barba",
+    "strisce depilat",
+    "testina rasoio"
+  ],
+  "Cura della persona|Skincare": [
+    "antitraspirante",
+    "black mask",
+    "crema idratante",
+    "detergente viso",
+    "maschera garnier",
+    "pietra pomice",
+    "siero viso",
+    "skincare",
+    "tonico"
+  ],
+  "Delivery": [
+    "deliveroo",
+    "glovo",
+    "just eat",
+    "justeat"
+  ],
+  "Farmacia": [
+    "amoxicillina",
+    "farmacia",
+    "ibuprofene",
+    "integrat",
+    "paracetamolo",
+    "probiotici",
+    "tampone",
+    "vitamina"
+  ],
+  "Fast food": [
+    "american graffiti",
+    "autogrill",
+    "burger king",
+    "five guys",
+    "in-n-out",
+    "jack in the box",
+    "kebab",
+    "kfc",
+    "mc donald",
+    "mc drive",
+    "mcdonald",
+    "old wild west",
+    "popeyes",
+    "roadhouse",
+    "subway"
+  ],
+  "Fisioterapia": [
+    "fisioterap",
+    "massagg",
+    "sedute",
+    "tecar"
+  ],
+  "Gelateria e pasticceria": [
+    "bakery",
+    "cornetto",
+    "crepe",
+    "donut",
+    "gelat",
+    "krapfen",
+    "pasticc",
+    "torta",
+    "uova e farina",
+    "waffle"
+  ],
+  "Giochi e altro": [
+    "biliardo",
+    "giochi",
+    "gioco"
+  ],
+  "Integratori e sport drink": [
+    "creatina",
+    "fit drink",
+    "integrat",
+    "proteine"
+  ],
+  "Internet casa": [
+    "adsl",
+    "fibra",
+    "internet casa",
+    "modem"
+  ],
+  "Intimo": [
+    "boxer",
+    "calzini",
+    "intimo",
+    "mutande",
+    "slip"
+  ],
+  "Istruzione|Libri e materiale": [
+    "calcolatrice",
+    "cancelleria",
+    "libri",
+    "libro",
+    "metro da sarta"
+  ],
+  "Libri e materiale": [
+    "fotocopie",
+    "libri",
+    "libro",
+    "papeler"
+  ],
+  "Manutenzione e lavaggio": [
+    "autolavaggio",
+    "gomme",
+    "lavaggio",
+    "officina",
+    "revisione",
+    "tagliando"
+  ],
+  "Mensa universitaria": [
+    "campus",
+    "mensa",
+    "polimi",
+    "umu",
+    "unicam",
+    "universit"
+  ],
+  "Musei e attrazioni": [
+    "audioguide",
+    "biglietti",
+    "ingress",
+    "museo",
+    "oceanograf",
+    "palazzo",
+    "prado"
+  ],
+  "Ottica": [
+    "contatto",
+    "grandvision",
+    "lenti",
+    "occhiali"
+  ],
+  "Palestra e piscina": [
+    "abbonamento",
+    "cus",
+    "gym",
+    "ingressi",
+    "palestra",
+    "piscina"
+  ],
+  "Parcheggi e pedaggi": [
+    "autostrada",
+    "parcheggio",
+    "park",
+    "pedaggio",
+    "telepass"
+  ],
+  "Pasti in servizio": [
+    "118",
+    "pasto",
+    "pranzo",
+    "servizio",
+    "spesa"
+  ],
+  "Pizzeria": [
+    "pizz"
+  ],
+  "Prodotti per la pulizia": [
+    "detersiv",
+    "pulizia"
+  ],
+  "Quota associativa": [
+    "associativa",
+    "quota"
+  ],
+  "Regali e altre persone|Regali": [
+    "bomboniere",
+    "regalo"
+  ],
+  "Ristorante": [
+    "cena",
+    "menu",
+    "osteria",
+    "piabe",
+    "picca",
+    "pranzo",
+    "ristorante",
+    "tavola",
+    "trattoria"
+  ],
+  "SIM e ricariche": [
+    "iliad",
+    "llamaya",
+    "ricarica",
+    "sim",
+    "tim ",
+    "vodafone"
+  ],
+  "Salute|Dispositivi": [
+    "clistere",
+    "fonendoscopio",
+    "lavaggi nasali",
+    "misuratore pressione",
+    "spugna in silicone",
+    "tagliapillole"
+  ],
+  "Salute|Farmacia": [
+    "cicaplast",
+    "colluttorio",
+    "condoms",
+    "connettivin",
+    "crema lenitiva",
+    "lubrificante",
+    "saugella",
+    "spazzola lingua"
+  ],
+  "Scarpe": [
+    "ciabatte",
+    "scarpe",
+    "sneaker",
+    "stivali"
+  ],
+  "Spesa supermercato": [
+    "aldi",
+    "carrefour",
+    "cino",
+    "conad",
+    "coop",
+    "dia",
+    "esselunga",
+    "eurospin",
+    "lidl",
+    "mercadona",
+    "penny",
+    "spesa",
+    "superconti"
+  ],
+  "Streaming": [
+    "disney",
+    "netflix",
+    "now tv",
+    "prime",
+    "spotify"
+  ],
+  "Sushi e etnico": [
+    "cinese",
+    "giappones",
+    "messicano",
+    "poke",
+    "ramen",
+    "sushi",
+    "wok"
+  ],
+  "Tasse universitarie": [
+    "assicurazione",
+    "tasse",
+    "unicam",
+    "universit"
+  ],
+  "Taxi e monopattini": [
+    "bird",
+    "cabify",
+    "monopattino",
+    "taxi",
+    "uber"
+  ],
+  "Tecnologia|Audio": [
+    "bt450",
+    "cassa bluetooth",
+    "cuffie",
+    "cuffiett",
+    "galaxy buds",
+    "redmi buds"
+  ],
+  "Tecnologia|Informatica": [
+    "alimentatore",
+    "decoder",
+    "memoria usb",
+    "mouse",
+    "notebook",
+    "ram corsair",
+    "router",
+    "scheda di rete",
+    "tablet"
+  ],
+  "Tecnologia|Telefonia e accessori": [
+    "caricatore",
+    "cavi usb",
+    "cover",
+    "custodia",
+    "galaxy watch",
+    "porta telefono",
+    "porta-telefono",
+    "powebank",
+    "powerbank",
+    "smartwatch",
+    "vetri protettiv",
+    "vetrin",
+    "vetro protettiv"
+  ],
+  "Telefonia e Internet|SIM e ricariche": [
+    "sim "
+  ],
+  "Trasporti|Auto: ricambi e accessori": [
+    "catena bicicletta",
+    "citroen",
+    "lancia y",
+    "raschietto ghiaccio",
+    "specchietto",
+    "tergicristall"
+  ],
+  "Treno": [
+    "biglietti",
+    "biglietto",
+    "cercan",
+    "italo",
+    "renfe",
+    "trenitalia",
+    "treno"
+  ],
+  "Visite ed esami": [
+    "analisi",
+    "certificato",
+    "dentist",
+    "esame",
+    "medico",
+    "rimozione",
+    "visita"
+  ]
+}
