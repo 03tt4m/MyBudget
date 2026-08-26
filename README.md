@@ -57,6 +57,12 @@ gradlew :desktopApp:packageMsi     # installer Windows
 Prima serve `local.properties` con `sdk.dir` che punta all'SDK Android;
 non e' versionato perche' dipende dalla macchina.
 
+Non serve impostare `JAVA_HOME`: `gradle/gradle-daemon-jvm.properties` chiede
+un JDK 25 e `gradle.properties` dice dove cercarlo, cosi' Gradle usa quello di
+Android Studio invece della prima Java che trova sul PATH. Su una macchina
+diversa, se quel percorso non esiste, basta impostare `JAVA_HOME` a un JDK 21
+o superiore.
+
 ## Generazione, non trascrizione
 
 Due cose non vanno scritte a mano, perche' esiste gia' una fonte:
