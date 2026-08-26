@@ -5,6 +5,16 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+// La configurazione (chiavi Firebase e client OAuth) viene generata a ogni
+// build da secrets.properties e google-services.json: nessuna chiave nel
+// codice sorgente, nessuna su GitHub.
+val generateAppConfig = tasks.register<GenerateAppConfig>("generateAppConfig") {
+    secretsFile.set(rootProject.layout.projectDirectory.file("secrets.properties"))
+    googleServicesFile.set(rootProject.layout.projectDirectory.file("androidApp/google-services.json"))
+    packageName.set("it.mybudget.core.config")
+    outputDir.set(layout.buildDirectory.dir("generated/appconfig"))
+}
+
 kotlin {
     jvm()
     android {
@@ -14,23 +24,35 @@ kotlin {
     }
 
     sourceSets {
+        commonMain {
+            kotlin.srcDir(generateAppConfig)
+        }
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.json)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
         jvmMain.dependencies {
             implementation(libs.sqldelight.driver.sqlite)
+            implementation(libs.ktor.client.cio)
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.driver.android)
             implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.androidx.credentials)
+            implementation(libs.androidx.credentials.play.services)
+            implementation(libs.google.id)
         }
     }
 }

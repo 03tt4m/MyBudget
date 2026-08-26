@@ -219,6 +219,22 @@ SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY created_at;
 
 insertLedger:
 INSERT INTO ledger VALUES ?;
+
+setOwner:
+UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
+WHERE id = :id;
+
+insertMember:
+INSERT OR REPLACE INTO ledger_member VALUES ?;
+
+selectMember:
+SELECT * FROM ledger_member
+WHERE ledger_id = :ledgerId AND uid = :uid AND deleted_at IS NULL;
+
+selectMembers:
+SELECT * FROM ledger_member
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY joined_at;
 """,
     "Currency": """
 selectActiveCurrencies:

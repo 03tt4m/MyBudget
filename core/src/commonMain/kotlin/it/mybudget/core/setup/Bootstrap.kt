@@ -5,6 +5,7 @@ import it.mybudget.core.db.Category
 import it.mybudget.core.db.Currency
 import it.mybudget.core.db.Ledger
 import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.Ids
 import it.mybudget.core.db.Tag
 import it.mybudget.core.model.CategoryKind
 
@@ -63,7 +64,7 @@ class Bootstrap(private val db: MyBudgetDb) {
         DefaultAccountTypes.all.forEachIndexed { index, type ->
             db.accountQueries.insertAccountType(
                 Account_type(
-                    id = type.id,
+                    id = Ids.scoped(ledgerId, type.id),
                     ledger_id = ledgerId,
                     name = type.name,
                     icon = type.icon,
@@ -98,9 +99,9 @@ class Bootstrap(private val db: MyBudgetDb) {
         ordered.forEachIndexed { index, category ->
             db.categoryQueries.insertCategory(
                 Category(
-                    id = category.id,
+                    id = Ids.scoped(ledgerId, category.id),
                     ledger_id = ledgerId,
-                    parent_id = category.parentId,
+                    parent_id = category.parentId?.let { Ids.scoped(ledgerId, it) },
                     name = category.name,
                     kind = kind.code,
                     icon = category.icon,
@@ -119,7 +120,7 @@ class Bootstrap(private val db: MyBudgetDb) {
         DefaultCategories.tags.forEach { tag ->
             db.categoryQueries.insertTag(
                 Tag(
-                    id = tag.id,
+                    id = Ids.scoped(ledgerId, tag.id),
                     ledger_id = ledgerId,
                     name = tag.name,
                     color = tag.color,

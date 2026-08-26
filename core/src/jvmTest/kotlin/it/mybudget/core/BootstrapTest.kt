@@ -1,5 +1,6 @@
 package it.mybudget.core
 
+import it.mybudget.core.Ids
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
@@ -79,8 +80,8 @@ class BootstrapTest {
 
         // Se una di queste due sparisse dall'albero, le rettifiche di cassa e
         // l'import degli acquisti senza dettaglio si romperebbero in silenzio.
-        assertTrue(DefaultCategories.CASH_ADJUSTMENT_ID in ids)
-        assertTrue(DefaultCategories.UNCATEGORISED_ID in ids)
+        assertTrue(DefaultCategories.cashAdjustmentId("L") in ids)
+        assertTrue(DefaultCategories.uncategorisedId("L") in ids)
     }
 
     @Test
@@ -97,7 +98,7 @@ class BootstrapTest {
         // diverse, e devono restare tali.
         assertNotNull(entrate.firstOrNull { it.name == "Rimborsi" })
         val figliRegali = db.categoryQueries
-            .selectChildCategories("L", "regali-e-altre-persone").executeAsList().map { it.name }
+            .selectChildCategories("L", Ids.scoped("L", "regali-e-altre-persone")).executeAsList().map { it.name }
         assertTrue("Anticipi per altri" in figliRegali)
     }
 
@@ -105,7 +106,7 @@ class BootstrapTest {
     fun `i sottoconti di Bar e ristoranti sono quelli concordati`() {
         bootstrap.createLedgerIfMissing("L", "Personale", "uid-matteo", now = now)
         val figli = db.categoryQueries
-            .selectChildCategories("L", "bar-e-ristoranti").executeAsList().map { it.name }.toSet()
+            .selectChildCategories("L", Ids.scoped("L", "bar-e-ristoranti")).executeAsList().map { it.name }.toSet()
 
         assertEquals(
             setOf(

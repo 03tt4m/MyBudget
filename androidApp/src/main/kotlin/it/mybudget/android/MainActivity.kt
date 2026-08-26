@@ -1,9 +1,11 @@
 package it.mybudget.android
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,44 +21,98 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.isSystemInDarkTheme
-import android.os.Build
+import it.mybudget.core.auth.AuthState
+import it.mybudget.core.auth.GoogleTokenResult
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.model.CategoryKind
+import it.mybudget.core.setup.LedgerService
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val db = (application as MyBudgetApp).db
+
+        val app = application as MyBudgetApp
+        app.container.auth.restore()
+
         setContent {
             MyBudgetTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-                    StatoRegistro(db, padding)
+                    Root(app.container, padding)
                 }
             }
         }
     }
 }
 
-/**
- * Tema chiaro/scuro automatico. Su Android 12 e successivi prende il colore
- * dal sistema; l'impostazione manuale del colore principale arriva col
- * modulo dedicato alle preferenze.
- */
+@Composable
+private fun Root(container: AppContainer, padding: PaddingValues) {
+    val stato by container.auth.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var accessoInCorso by remember { mutableStateOf(false) }
+    var saltato by remember { mutableStateOf(false) }
+
+    fun accedi() {
+        accessoInCorso = true
+        scope.launch {
+            when (val token = container.googleSignIn.requestIdToken(filtraAccountGiaUsati = true)) {
+                is GoogleTokenResult.Success -> {
+                    val esito = container.auth.completeSignIn(token.idToken)
+                    if (esito is it.mybudget.core.auth.AuthResult.Success) {
+                        container.ledgers.claim(esito.session, System.currentTimeMillis())
+                    }
+                }
+                GoogleTokenResult.Cancelled -> container.auth.cancelled()
+                is GoogleTokenResult.Failure -> container.auth.failed(token.message)
+            }
+            accessoInCorso = false
+        }
+    }
+
+    when {
+        stato is AuthState.Loading -> Unit
+
+        stato is AuthState.SignedIn || saltato ->
+            Home(
+                container = container,
+                padding = padding,
+                emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
+                onEsci = {
+                    container.auth.signOut()
+                    saltato = false
+                },
+                onAccedi = { accedi() },
+            )
+
+        else -> SignInScreen(
+            inCorso = accessoInCorso,
+            errore = (stato as? AuthState.Error)?.message,
+            onAccedi = { accedi() },
+            onContinuaSenzaAccount = { saltato = true },
+        )
+    }
+}
+
 @Composable
 private fun MyBudgetTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
@@ -71,19 +127,26 @@ private fun MyBudgetTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * Schermata di servizio del modulo 00: mostra che il database esiste, e' stato
- * popolato e si legge. Verra' sostituita dalla home vera con il riepilogo per
- * periodo e il pulsante di inserimento rapido.
+ * Schermata di servizio: mostra chi e' collegato e cosa c'e' nel registro.
+ * Prendera' il posto della home vera con il riepilogo per periodo.
  */
 @Composable
-private fun StatoRegistro(db: MyBudgetDb, padding: PaddingValues) {
-    val ledgerId = MyBudgetApp.LOCAL_LEDGER_ID
-    val famiglie = remember {
+private fun Home(
+    container: AppContainer,
+    padding: PaddingValues,
+    emailAccount: String?,
+    onEsci: () -> Unit,
+    onAccedi: () -> Unit,
+) {
+    val db: MyBudgetDb = container.db
+    val ledgerId = remember { container.ledgerId }
+    val famiglie = remember(ledgerId) {
         db.categoryQueries.selectRootCategories(ledgerId, CategoryKind.EXPENSE.code).executeAsList()
     }
-    val tipiConto = remember { db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList() }
-    val tag = remember { db.categoryQueries.selectAllTags(ledgerId).executeAsList() }
-    val conti = remember { db.accountQueries.selectAllAccounts(ledgerId).executeAsList() }
+    val tipiConto = remember(ledgerId) { db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList() }
+    val tag = remember(ledgerId) { db.categoryQueries.selectAllTags(ledgerId).executeAsList() }
+    val conti = remember(ledgerId) { db.accountQueries.selectAllAccounts(ledgerId).executeAsList() }
+    val registro = remember(ledgerId) { db.ledgerQueries.selectLedgers().executeAsList().first() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -96,24 +159,46 @@ private fun StatoRegistro(db: MyBudgetDb, padding: PaddingValues) {
     ) {
         item {
             Text("MyBudget", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Modulo 00 — fondamenta",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(10.dp))
+
+            Card(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.padding(14.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            emailAccount ?: "Nessun account collegato",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            if (emailAccount != null) "Registro intestato a questo account"
+                            else "I dati restano solo su questo dispositivo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (emailAccount != null) {
+                        TextButton(onClick = onEsci) { Text("Esci") }
+                    } else {
+                        TextButton(onClick = onAccedi) { Text("Accedi") }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
-        }
-        item {
             Riga("Tipi di conto", tipiConto.size.toString())
             Riga("Categorie di spesa", famiglie.size.toString())
             Riga("Tag", tag.size.toString())
             Riga("Conti", conti.size.toString())
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Categorie di spesa",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+            Riga(
+                "Proprietario registro",
+                if (registro.owner_uid == LedgerService.UNCLAIMED) "nessuno" else "collegato",
             )
+            Spacer(Modifier.height(16.dp))
+            Text("Categorie di spesa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
         }
         items(famiglie) { categoria ->

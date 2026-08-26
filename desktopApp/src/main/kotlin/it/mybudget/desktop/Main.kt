@@ -1,7 +1,9 @@
 package it.mybudget.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,90 +12,192 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import it.mybudget.core.db.DriverFactory
-import it.mybudget.core.db.MyBudgetDb
-import it.mybudget.core.db.openDatabase
+import it.mybudget.core.auth.AuthResult
+import it.mybudget.core.auth.AuthState
+import it.mybudget.core.auth.GoogleTokenResult
 import it.mybudget.core.model.CategoryKind
-import it.mybudget.core.setup.Bootstrap
-import java.io.File
-
-private const val LOCAL_LEDGER_ID = "local"
-
-/**
- * Il database sta nella cartella dati dell'utente, non accanto all'eseguibile:
- * un aggiornamento dell'applicazione non deve poter toccare i dati.
- */
-private fun databasePath(): String {
-    val base = System.getenv("LOCALAPPDATA")
-        ?: System.getProperty("user.home")
-    val dir = File(base, "MyBudget")
-    dir.mkdirs()
-    return File(dir, "mybudget.db").absolutePath
-}
+import it.mybudget.core.setup.LedgerService
+import kotlinx.coroutines.launch
 
 fun main() = application {
-    val db = remember { avviaDatabase() }
-    val state = rememberWindowState(width = 1100.dp, height = 760.dp)
+    val container = remember { AppContainer().also { it.auth.restore(); it.ledgers.currentLedger(System.currentTimeMillis()) } }
+    val state = rememberWindowState(width = 1100.dp, height = 780.dp)
 
-    Window(
-        onCloseRequest = ::exitApplication,
-        state = state,
-        title = "MyBudget",
-    ) {
+    Window(onCloseRequest = ::exitApplication, state = state, title = "MyBudget") {
         val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
         MaterialTheme(colorScheme = colors) {
-            Surface(Modifier.fillMaxSize()) {
-                StatoRegistro(db)
+            Surface(Modifier.fillMaxSize()) { Root(container) }
+        }
+    }
+}
+
+@Composable
+private fun Root(container: AppContainer) {
+    val stato by container.auth.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var accessoInCorso by remember { mutableStateOf(false) }
+    var saltato by remember { mutableStateOf(false) }
+
+    fun accedi() {
+        accessoInCorso = true
+        scope.launch {
+            when (val token = container.googleSignIn.requestIdToken()) {
+                is GoogleTokenResult.Success -> {
+                    val esito = container.auth.completeSignIn(token.idToken)
+                    if (esito is AuthResult.Success) {
+                        container.ledgers.claim(esito.session, System.currentTimeMillis())
+                    }
+                }
+                GoogleTokenResult.Cancelled -> container.auth.cancelled()
+                is GoogleTokenResult.Failure -> container.auth.failed(token.message)
+            }
+            accessoInCorso = false
+        }
+    }
+
+    when {
+        stato is AuthState.Loading -> Unit
+
+        stato is AuthState.SignedIn || saltato -> Home(
+            container = container,
+            emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
+            onEsci = { container.auth.signOut(); saltato = false },
+            onAccedi = { accedi() },
+        )
+
+        else -> SchermataAccesso(
+            inCorso = accessoInCorso,
+            errore = (stato as? AuthState.Error)?.message,
+            onAccedi = { accedi() },
+            onContinuaSenzaAccount = { saltato = true },
+        )
+    }
+}
+
+@Composable
+private fun SchermataAccesso(
+    inCorso: Boolean,
+    errore: String?,
+    onAccedi: () -> Unit,
+    onContinuaSenzaAccount: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(400.dp),
+        ) {
+            Box(
+                Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(Modifier.height(28.dp))
+            Text("MyBudget", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Accedi con Google per ritrovare i tuoi conti anche sul telefono.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+
+            Button(onClick = onAccedi, enabled = !inCorso, modifier = Modifier.fillMaxWidth()) {
+                if (inCorso) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            Modifier.size(16.dp), strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Text("In attesa del browser")
+                    }
+                } else {
+                    Text("Accedi con Google")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onContinuaSenzaAccount, enabled = !inCorso) {
+                Text("Continua senza account")
+            }
+
+            if (inCorso) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Si e' aperta una scheda nel browser: completa li' l'accesso.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            if (errore != null) {
+                Spacer(Modifier.height(20.dp))
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer).padding(16.dp)
+                ) {
+                    Text(
+                        errore,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
             }
         }
     }
 }
 
-private fun avviaDatabase(): MyBudgetDb {
-    val db = openDatabase(DriverFactory(), databasePath())
-    Bootstrap(db).createLedgerIfMissing(
-        ledgerId = LOCAL_LEDGER_ID,
-        name = "Personale",
-        ownerUid = "local",
-        now = System.currentTimeMillis(),
-    )
-    return db
-}
-
-/**
- * Schermata di servizio del modulo 00: prova che il database e' stato creato,
- * popolato e riletto. Lascera' il posto alle due modalita' vere, normale e
- * griglia.
- */
 @Composable
-private fun StatoRegistro(db: MyBudgetDb) {
-    val famiglie = remember {
-        db.categoryQueries.selectRootCategories(LOCAL_LEDGER_ID, CategoryKind.EXPENSE.code).executeAsList()
+private fun Home(
+    container: AppContainer,
+    emailAccount: String?,
+    onEsci: () -> Unit,
+    onAccedi: () -> Unit,
+) {
+    val db = container.db
+    val ledgerId = remember { container.ledgerId }
+    val famiglie = remember(ledgerId) {
+        db.categoryQueries.selectRootCategories(ledgerId, CategoryKind.EXPENSE.code).executeAsList()
     }
-    val entrate = remember {
-        db.categoryQueries.selectRootCategories(LOCAL_LEDGER_ID, CategoryKind.INCOME.code).executeAsList()
+    val entrate = remember(ledgerId) {
+        db.categoryQueries.selectRootCategories(ledgerId, CategoryKind.INCOME.code).executeAsList()
     }
-    val tipiConto = remember { db.accountQueries.selectAllAccountTypes(LOCAL_LEDGER_ID).executeAsList() }
-    val tag = remember { db.categoryQueries.selectAllTags(LOCAL_LEDGER_ID).executeAsList() }
+    val tipiConto = remember(ledgerId) { db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList() }
+    val tag = remember(ledgerId) { db.categoryQueries.selectAllTags(ledgerId).executeAsList() }
+    val registro = remember(ledgerId) { db.ledgerQueries.selectLedgers().executeAsList().first() }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -101,18 +205,32 @@ private fun StatoRegistro(db: MyBudgetDb) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("MyBudget", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Modulo 00 — fondamenta · database in ${databasePath()}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("MyBudget", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        emailAccount ?: "Nessun account collegato — i dati restano su questo computer",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
+                else Button(onClick = onAccedi) { Text("Accedi con Google") }
+            }
+            Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Riquadro("Tipi di conto", tipiConto.size)
-                Riquadro("Categorie di spesa", famiglie.size)
-                Riquadro("Categorie di entrata", entrate.size)
-                Riquadro("Tag", tag.size)
+                Riquadro("Tipi di conto", tipiConto.size.toString())
+                Riquadro("Categorie di spesa", famiglie.size.toString())
+                Riquadro("Categorie di entrata", entrate.size.toString())
+                Riquadro("Tag", tag.size.toString())
+                Riquadro(
+                    "Registro",
+                    if (registro.owner_uid == LedgerService.UNCLAIMED) "locale" else "collegato",
+                )
             }
             Spacer(Modifier.height(24.dp))
             Text("Categorie di spesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -120,7 +238,7 @@ private fun StatoRegistro(db: MyBudgetDb) {
         }
         items(famiglie) { categoria ->
             val figli = remember(categoria.id) {
-                db.categoryQueries.selectChildCategories(LOCAL_LEDGER_ID, categoria.id).executeAsList()
+                db.categoryQueries.selectChildCategories(ledgerId, categoria.id).executeAsList()
             }
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
@@ -137,7 +255,7 @@ private fun StatoRegistro(db: MyBudgetDb) {
 }
 
 @Composable
-private fun Riquadro(etichetta: String, valore: Int) {
+private fun Riquadro(etichetta: String, valore: String) {
     Card {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -147,7 +265,7 @@ private fun Riquadro(etichetta: String, valore: Int) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                valore.toString(),
+                valore,
                 style = MaterialTheme.typography.headlineSmall,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium,

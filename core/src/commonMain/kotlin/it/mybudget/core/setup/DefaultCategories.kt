@@ -134,9 +134,14 @@ object DefaultCategories {
         DefaultTag("tag-famiglia", "famiglia", "#6B8E5A"),
     )
 
+    private const val CASH_ADJUSTMENT_SLUG: String = "altro-rettifiche-di-cassa"
+    private const val UNCATEGORISED_SLUG: String = "da-categorizzare"
+
     /** La categoria su cui atterrano le rettifiche di cassa. */
-    const val CASH_ADJUSTMENT_ID: String = "altro-rettifiche-di-cassa"
+    fun cashAdjustmentId(ledgerId: String): String =
+        it.mybudget.core.Ids.scoped(ledgerId, CASH_ADJUSTMENT_SLUG)
 
     /** Dove finiscono gli acquisti importati senza dettaglio sufficiente. */
-    const val UNCATEGORISED_ID: String = "da-categorizzare"
+    fun uncategorisedId(ledgerId: String): String =
+        it.mybudget.core.Ids.scoped(ledgerId, UNCATEGORISED_SLUG)
 }

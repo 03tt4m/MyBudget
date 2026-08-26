@@ -1,0 +1,38 @@
+package it.mybudget.android
+
+import android.content.Context
+import it.mybudget.core.auth.AndroidGoogleSignIn
+import it.mybudget.core.auth.AuthRepository
+import it.mybudget.core.auth.PrefsSessionStore
+import it.mybudget.core.auth.createAuthRepository
+import it.mybudget.core.config.AppConfig
+import it.mybudget.core.db.DriverFactory
+import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.openDatabase
+import it.mybudget.core.setup.LedgerService
+
+/**
+ * Le dipendenze dell'applicazione, costruite una volta sola.
+ *
+ * Niente libreria di iniezione: gli oggetti da tenere insieme sono cinque, e
+ * un contenitore scritto a mano si legge in trenta secondi.
+ */
+class AppContainer(context: Context) {
+
+    val db: MyBudgetDb = openDatabase(DriverFactory(context))
+
+    val ledgers = LedgerService(db)
+
+    val auth: AuthRepository = createAuthRepository(
+        store = PrefsSessionStore(context),
+        now = System::currentTimeMillis,
+    )
+
+    val googleSignIn = AndroidGoogleSignIn(
+        context = context,
+        serverClientId = AppConfig.GOOGLE_WEB_CLIENT_ID,
+    )
+
+    /** Il registro su cui si sta lavorando, creato al primo avvio. */
+    val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
+}

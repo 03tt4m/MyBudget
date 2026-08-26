@@ -21,7 +21,7 @@ dati finanziari a terzi non necessari.
 
 | Modulo | Stato |
 |---|---|
-| 00 · Fondamenta | **fatto** |
+| 00 · Fondamenta | **fatto** — login Google incluso |
 | 01 · Import dello storico | prossimo |
 | 02 · Nucleo transazioni | da fare |
 | 03 · Sincronizzazione | da fare |
