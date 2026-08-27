@@ -143,6 +143,12 @@ class TransactionService(
 
         // ...e portano con se' i crediti che ci stavano attaccati.
         claims.onLinesRemoved(righeVecchie.drop(draft.lines.size))
+
+        // Se questa era l'entrata di un rimborso e l'importo e' cambiato, i
+        // crediti che aveva saldato devono dire lo stesso numero: un credito
+        // saldato per 50 sotto un movimento che dice 40 sono due verita'
+        // diverse per la stessa cosa.
+        if (draft.id != null) claims.onTransactionChanged(id)
         return SaveResult.Saved(id)
     }
 

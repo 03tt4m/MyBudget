@@ -67,6 +67,10 @@ class ClaimServiceTest {
 
     private fun righeDi(txnId: String) = db.txnQueries.selectLinesOfTxn(txnId).executeAsList()
 
+    /** Da una riga alla transazione che la contiene. */
+    private fun txnDi(lineId: String) =
+        crediti.claims().first { it.lineId == lineId }.txnId
+
     /** Quanto c'e' su un conto: la somma delle sue righe, come la legge l'app. */
     private fun saldoDi(accountId: String) =
         db.accountQueries.sumLinesOfAccount(accountId).executeAsOne().total
@@ -410,6 +414,48 @@ class ClaimServiceTest {
     }
 
     @Test
+    fun `i chiusi senza entrata stanno in fondo anche se hanno una data recente`() {
+        // Chiuso senza movimento oggi, rimborsato davvero mesi fa: il primo
+        // ha una data piu' recente, ma non e' una cosa che si puo' andare ad
+        // aprire, e in cima nasconderebbe il rimborso vero.
+        val aMano = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val conEntrata = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 1)), sabrina, 3_000, LocalDate(2026, 4, 1)
+        ) as ClaimResult.Saved).id
+
+        crediti.settleMany(listOf(conEntrata), 3_000, LocalDate(2026, 5, 1), accountId = "A_BANCA")
+        crediti.settleMany(listOf(aMano), 2_000, LocalDate(2026, 8, 1))
+
+        val gruppi = crediti.overview().single { it.person.id == sabrina }.groups
+        assertEquals(2, gruppi.size)
+        assertEquals(listOf(conEntrata), gruppi.first().claims.map { it.id })
+        assertNull(gruppi.last().txnId, "in coda quello senza movimento, benche' piu' recente")
+    }
+
+    @Test
+    fun `i rinunciati stanno in fondo, sotto i rimborsi veri`() {
+        val rinunciato = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val rimborsato = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 1)), sabrina, 3_000, LocalDate(2026, 4, 1)
+        ) as ClaimResult.Saved).id
+
+        crediti.waive(rinunciato)
+        crediti.settleMany(listOf(rimborsato), 3_000, LocalDate(2026, 5, 1), accountId = "A_BANCA")
+
+        val gruppi = crediti.overview().single { it.person.id == sabrina }.groups
+        assertEquals(2, gruppi.size)
+        assertEquals(
+            listOf(rimborsato), gruppi.first().claims.map { it.id },
+            "i rimborsi veri per primi, i rinunciati in coda",
+        )
+        assertNull(gruppi.last().txnId)
+    }
+
+    @Test
     fun `un credito a cui si e' rinunciato non finisce nel gruppo di un'entrata`() {
         val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
             as ClaimResult.Saved).id
@@ -420,6 +466,60 @@ class ClaimServiceTest {
         assertEquals(1, gruppi.size)
         assertNull(gruppi.single().txnId, "non c'e' nessuna entrata dietro")
         assertEquals(0, gruppi.single().total)
+    }
+
+    @Test
+    fun `correggere l'importo dell'entrata riallinea il credito`() {
+        // "Erano 40 e non 50": si corregge il movimento, e il credito non puo'
+        // continuare a dirsi saldato per 50.
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 5_000, oggi)
+            as ClaimResult.Saved).id
+        val entrata = (crediti.settleMany(listOf(credito), 5_000, oggi, accountId = "A_BANCA")
+            as ClaimResult.Saved).id
+
+        val modulo = movimenti.load(entrata)!!
+        movimenti.save(
+            modulo.copy(lines = modulo.lines.map { it.copy(amount = 4_000) })
+        )
+
+        val dopo = crediti.claims().single { it.id == credito }
+        assertEquals(4_000, dopo.settled, "il credito dice quello che dice il movimento")
+        assertEquals(1_000, dopo.remaining)
+        assertEquals(ClaimStatus.PARTIAL, dopo.status)
+        assertEquals(1_000, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `alzando l'importo dell'entrata il credito non si fa rimborsare piu' del suo`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+        val entrata = (crediti.settleMany(listOf(credito), 2_000, oggi, accountId = "A_BANCA")
+            as ClaimResult.Saved).id
+
+        val modulo = movimenti.load(entrata)!!
+        movimenti.save(modulo.copy(lines = modulo.lines.map { it.copy(amount = 3_000) }))
+
+        val dopo = crediti.claims().single { it.id == credito }
+        assertEquals(2_000, dopo.settled, "il resto e' entrato ma non rimborsa niente")
+        assertEquals(
+            3_000, righeDi(entrata).sumOf { it.amount },
+            "sul conto invece sono arrivati tutti e trenta gli euro",
+        )
+    }
+
+    @Test
+    fun `correggere la spesa da cui nasce il credito non tocca le saldature`() {
+        val riga = spesa(6_000, "Cena")
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+        crediti.settleMany(listOf(credito), 2_000, oggi, accountId = "A_BANCA")
+
+        val laSpesa = movimenti.load(txnDi(riga))!!
+        movimenti.save(laSpesa.copy(note = "Cena di gruppo"))
+
+        val dopo = crediti.claims().single { it.id == credito }
+        assertEquals(2_000, dopo.settled, "e' cambiata la spesa, non il rimborso")
+        assertEquals("Cena di gruppo", dopo.note)
+        assertEquals(0, crediti.totalOutstanding())
     }
 
     @Test

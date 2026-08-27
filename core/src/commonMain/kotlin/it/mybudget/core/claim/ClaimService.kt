@@ -296,9 +296,15 @@ class ClaimService(
                     claims = crediti.sortedByDescending { it.date },
                 )
             }
-            // I rinunciati - quelli senza entrata - restano in fondo: sono
-            // chiusi anche loro, ma non perche' sia rientrato qualcosa.
-            .sortedWith(compareByDescending(nullsLast<LocalDate>()) { it.date })
+            // Dal rimborso piu' recente, e in fondo quelli senza un'entrata
+            // dietro. Il criterio e' l'entrata e non la data: un rimborso
+            // registrato senza movimento una data ce l'ha, ma resta un mucchio
+            // di crediti chiusi a mano, non una cosa che si puo' andare ad
+            // aprire, e mescolarlo ai rimborsi veri li nasconderebbe.
+            .sortedWith(
+                compareBy<SettlementGroup> { it.txnId == null }
+                    .thenByDescending { it.date?.toEpochDays() ?: 0L }
+            )
 
     /** Quanto ti devono in tutto. */
     fun totalOutstanding(): Long = claims().filter { it.isOpen }.sumOf { it.remaining }
@@ -608,6 +614,71 @@ class ClaimService(
     fun onLinesRemoved(lineIds: List<String>) {
         if (lineIds.isEmpty()) return
         db.claimQueries.softDeleteClaimsOfLines(now(), lineIds)
+    }
+
+    /**
+     * Chiamata quando una transazione viene riscritta: se saldava dei crediti,
+     * le saldature vanno rimesse d'accordo con quello che c'e' scritto adesso.
+     *
+     * Correggere a mano l'entrata di un rimborso - erano 40 e non 50 - e'
+     * normale, e senza questo il credito continuerebbe a dirsi saldato per 50
+     * mentre il movimento ne dice 40. Due numeri diversi per la stessa cosa
+     * sono il modo piu' veloce di non fidarsi piu' di nessuno dei due.
+     *
+     * Le righe della transazione non si toccano: il nuovo importo e' quello che
+     * ha scritto chi la stava modificando, e sono le saldature a inseguirlo. Se
+     * avanza qualcosa oltre quello che i crediti possono assorbire, resta
+     * nell'entrata senza saldare niente, esattamente come l'eccedenza di un
+     * rimborso arrotondato per eccesso.
+     */
+    fun onTransactionChanged(txnId: String) {
+        val vecchie = db.claimQueries.settlementsOfTxn(txnId).executeAsList()
+        if (vecchie.isEmpty()) return
+
+        val toccati = vecchie.map { it.claim_id }.distinct()
+        val movimento = db.txnQueries.selectTxnById(txnId).executeAsOneOrNull() ?: return
+        val nuovoTotale = db.txnQueries.selectLinesOfTxn(txnId).executeAsList()
+            .sumOf { it.amount }
+            .coerceAtLeast(0)
+
+        // Da leggere prima di cancellare: serve sapere quanto e' rientrato di
+        // ogni credito da entrate diverse da questa, che non va toccato.
+        val scelti = claims()
+            .filter { it.id in toccati }
+            .sortedBy { it.date }
+
+        val istante = now()
+        val quando = movimento.txn_date
+        db.transaction {
+            vecchie.forEach { db.claimQueries.softDeleteSettlement(istante, it.id) }
+
+            var restante = nuovoTotale
+            scelti.forEach { credito ->
+                val altrove = credito.settlements
+                    .filter { it.txnId != txnId }
+                    .sumOf { it.amount }
+                val capienza = (credito.expected - altrove).coerceAtLeast(0)
+                val quota = minOf(capienza, restante)
+                if (quota > 0) {
+                    db.claimQueries.insertSettlement(
+                        Claim_settlement(
+                            id = Ids.new(),
+                            ledger_id = ledgerId,
+                            claim_id = credito.id,
+                            txn_id = txnId,
+                            amount = quota,
+                            settled_date = quando,
+                            notes = null,
+                            updated_at = istante,
+                            deleted_at = null,
+                            modified_by = null,
+                        )
+                    )
+                    restante -= quota
+                }
+            }
+        }
+        toccati.forEach { recomputeStatus(it) }
     }
 
     /**

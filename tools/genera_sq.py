@@ -165,20 +165,23 @@ insertAccountType:
 INSERT INTO account_type VALUES ?;
 """,
     "Category": """
+-- Alfabetico, e non nell'ordine in cui sono state create: con settanta
+-- categorie si cerca la lettera. `COLLATE NOCASE` perche' "Altro" e "altro"
+-- sono la stessa lettera, e separarli spedirebbe meta' elenco in cima.
 selectAllCategories:
 SELECT * FROM category
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
-ORDER BY sort_order, name;
+ORDER BY name COLLATE NOCASE;
 
 selectRootCategories:
 SELECT * FROM category
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id IS NULL AND kind = :kind
-ORDER BY sort_order, name;
+ORDER BY name COLLATE NOCASE;
 
 selectChildCategories:
 SELECT * FROM category
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND parent_id = :parentId
-ORDER BY sort_order, name;
+ORDER BY name COLLATE NOCASE;
 
 insertCategory:
 INSERT INTO category VALUES ?;
@@ -225,7 +228,7 @@ ORDER BY name;
 selectEveryTag:
 SELECT * FROM tag
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
-ORDER BY archived, name;
+ORDER BY archived, name COLLATE NOCASE;
 
 selectTagById:
 SELECT * FROM tag WHERE id = :id;

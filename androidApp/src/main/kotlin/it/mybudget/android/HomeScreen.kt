@@ -451,7 +451,7 @@ private fun PannelloSaldo(
             )
             if (saldo.isFiltered) {
                 Text(
-                    "${saldo.excluded} conti fuori dal saldo · scegli quali nelle impostazioni",
+                    "${saldo.excluded} conti fuori dal saldo · si decide dentro il conto",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
