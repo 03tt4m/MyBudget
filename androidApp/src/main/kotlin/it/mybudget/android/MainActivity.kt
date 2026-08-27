@@ -143,6 +143,7 @@ private fun Root(container: AppContainer) {
 
             Destinazione.CREDITI -> SchermataCrediti(
                 crediti = container.claims,
+                conti = container.accounts,
                 onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onModificato = { revisione++ },
@@ -156,7 +157,7 @@ private fun Root(container: AppContainer) {
                 onAccedi = { accedi() },
                 onEsci = { container.auth.signOut() },
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onApriConti = { destinazione = Destinazione.CONTI },
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)

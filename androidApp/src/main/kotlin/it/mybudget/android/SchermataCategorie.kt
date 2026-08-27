@@ -55,8 +55,12 @@ import it.mybudget.core.model.CategoryKind
  * L'albero delle categorie.
  *
  * Le famiglie sono schede, le figlie righe rientrate sotto la loro: e' lo
- * stesso disegno del selettore che si vede inserendo un movimento, cosi' chi
- * riordina qui ritrova le cose dove le ha messe.
+ * stesso disegno del selettore che si vede inserendo un movimento, cosi' non
+ * si devono imparare due disposizioni per la stessa cosa.
+ *
+ * L'ordine e' alfabetico e basta, qui come nel selettore. Non c'e' niente da
+ * disporre a mano: con settanta categorie si cerca la lettera, non il posto in
+ * cui le si era messe sei mesi fa.
  *
  * Non c'e' un pulsante per cancellare. Le categorie si archiviano: i movimenti
  * che le usano restano, e una spesa del 2021 rimasta senza categoria sarebbe un
@@ -165,15 +169,9 @@ fun SchermataCategorie(
                 items(albero, key = { it.id }) { famiglia ->
                     Famiglia(
                         famiglia = famiglia,
-                        primaDellaLista = famiglia.id == albero.firstOrNull()?.id,
-                        ultimaDellaLista = famiglia.id == albero.lastOrNull()?.id,
                         onModifica = { inModifica = it.asDraft() },
                         onArchivia = { nodo, archivia ->
                             categorie.setCategoryArchived(nodo.id, archivia)
-                            aggiornato()
-                        },
-                        onSposta = { nodo, su ->
-                            categorie.moveCategory(nodo.id, su)
                             aggiornato()
                         },
                         onNuovaFiglia = {
@@ -201,11 +199,8 @@ fun SchermataCategorie(
 @Composable
 private fun Famiglia(
     famiglia: CategoryNode,
-    primaDellaLista: Boolean,
-    ultimaDellaLista: Boolean,
     onModifica: (CategoryNode) -> Unit,
     onArchivia: (CategoryNode, Boolean) -> Unit,
-    onSposta: (CategoryNode, Boolean) -> Unit,
     onNuovaFiglia: (CategoryNode) -> Unit,
 ) {
     var aperta by remember { mutableStateOf(false) }
@@ -245,12 +240,6 @@ private fun Famiglia(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FrecceRiordino(
-                    puoSalire = !primaDellaLista,
-                    puoScendere = !ultimaDellaLista,
-                    onSu = { onSposta(famiglia, true) },
-                    onGiu = { onSposta(famiglia, false) },
-                )
                 MenuCategoria(
                     nodo = famiglia,
                     onModifica = onModifica,
@@ -261,7 +250,7 @@ private fun Famiglia(
         }
 
         if (aperta) {
-            famiglia.children.forEachIndexed { indice, figlia ->
+            famiglia.children.forEach { figlia ->
                 Row(
                     Modifier.fillMaxWidth().padding(start = 24.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -281,12 +270,6 @@ private fun Famiglia(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FrecceRiordino(
-                        puoSalire = indice > 0,
-                        puoScendere = indice < famiglia.children.lastIndex,
-                        onSu = { onSposta(figlia, true) },
-                        onGiu = { onSposta(figlia, false) },
-                    )
                     MenuCategoria(
                         nodo = figlia,
                         onModifica = onModifica,
@@ -299,23 +282,6 @@ private fun Famiglia(
                 onClick = { onNuovaFiglia(famiglia) },
                 modifier = Modifier.padding(start = 20.dp),
             ) { Text("+ Sottocategoria") }
-        }
-    }
-}
-
-@Composable
-private fun FrecceRiordino(
-    puoSalire: Boolean,
-    puoScendere: Boolean,
-    onSu: () -> Unit,
-    onGiu: () -> Unit,
-) {
-    Row {
-        TextButton(onClick = onSu, enabled = puoSalire, contentPadding = PaddingValues(6.dp)) {
-            Text("▲", style = MaterialTheme.typography.labelMedium)
-        }
-        TextButton(onClick = onGiu, enabled = puoScendere, contentPadding = PaddingValues(6.dp)) {
-            Text("▼", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

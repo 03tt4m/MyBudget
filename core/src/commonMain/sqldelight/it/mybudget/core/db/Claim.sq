@@ -58,6 +58,14 @@ SELECT * FROM claim_settlement
 WHERE claim_id = :claimId AND deleted_at IS NULL
 ORDER BY settled_date;
 
+-- Tutte le saldature vive del registro. L'elenco dei crediti deve dire per
+-- ognuno da quale entrata e' rientrato, e chiederlo credito per credito
+-- vorrebbe dire una query per riga.
+allSettlements:
+SELECT * FROM claim_settlement
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY settled_date;
+
 selectClaimById:
 SELECT * FROM claim WHERE id = :id;
 

@@ -1,7 +1,6 @@
 package it.mybudget.android
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,22 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,14 +29,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
-import it.mybudget.core.account.AccountView
 
 /**
  * Le impostazioni.
  *
- * Due cose per adesso: l'account Google, che sta qui e non piu' in cima alla
- * home perche' e' una cosa che si tocca una volta e poi mai piu'; e la scelta
- * di quali conti entrano nel saldo mostrato in home.
+ * Quello che si tocca una volta e poi mai piu': l'account Google, che sta qui e
+ * non in cima alla home, e i promemoria, che erano una voce del menu a se' pur
+ * essendo esattamente questo - un elenco di interruttori.
+ *
+ * Quali conti entrano nel saldo della home invece non sta piu' qui: la spunta
+ * e' dentro il conto, ed era la stessa. Due interruttori per la stessa cosa
+ * sono il modo piu' rapido di non sapere piu' quale dei due valga.
  */
 @Composable
 fun SchermataImpostazioni(
@@ -56,11 +50,10 @@ fun SchermataImpostazioni(
     onAccedi: () -> Unit,
     onEsci: () -> Unit,
     onApriMenu: () -> Unit,
-    onModificato: () -> Unit,
+    onApriConti: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
-    val elenco = remember(revisione) { conti.overview() }
-    val saldo = remember(revisione) { conti.balanceFor() }
+    val elenco = remember { conti.overview() }
+    val saldo = remember { conti.balanceFor() }
     val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
     val simbolo = simboli[elenco.baseCurrency] ?: elenco.baseCurrency
 
@@ -122,18 +115,36 @@ fun SchermataImpostazioni(
 
             item {
                 Spacer(Modifier.height(10.dp))
-                Sezione("Cosa conta nel saldo della home")
+                Sezione("Promemoria")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
+                        Text("🔔 Non ci sono ancora", fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "Con “Tutti i conti” selezionato in home, il saldo somma solo i " +
-                                "conti accesi qui sotto. Scegliendo un conto preciso invece si " +
-                                "vede sempre il suo, acceso o no.",
+                            "Le dieci notifiche concordate - promemoria di inserimento, " +
+                                "ricorrenti in scadenza, crediti fermi da troppo, conti sotto " +
+                                "soglia - arriveranno qui, ognuna attivabile a parte con la sua " +
+                                "frequenza.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider()
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Conti")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "Quali conti entrano nel saldo della home si decide dentro il " +
+                                "conto, con la spunta “Conta nella liquidità disponibile”: " +
+                                "stava anche qui, e due interruttori per la stessa cosa sono " +
+                                "il modo piu' rapido di non sapere piu' quale vale.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Spacer(Modifier.height(12.dp))
                         Row(
                             Modifier.fillMaxWidth(),
@@ -156,70 +167,11 @@ fun SchermataImpostazioni(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onApriConti) { Text("Vai ai conti") }
                     }
                 }
             }
-
-            elenco.active.forEach { gruppo ->
-                item(key = "tipo-${gruppo.typeId}") {
-                    Text(
-                        gruppo.typeName.uppercase(),
-                        Modifier.padding(top = 14.dp, bottom = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                items(gruppo.accounts, key = { it.id }) { conto ->
-                    RigaInclusione(
-                        conto = conto,
-                        simbolo = simboli[conto.currency] ?: conto.currency,
-                        onCambia = {
-                            conti.setCountsInBalance(conto.id, it)
-                            revisione++
-                            onModificato()
-                        },
-                    )
-                }
-            }
-
-            if (elenco.exhausted.isNotEmpty() || elenco.closed.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "I conti chiusi non entrano mai nel saldo, e quelli archiviati seguono " +
-                            "la loro spunta come gli altri.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RigaInclusione(conto: AccountView, simbolo: String, onCambia: (Boolean) -> Unit) {
-    val tinta = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary
-    Card(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onCambia(!conto.countsLiquidity) }.padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                PallinoConto(conto.icon, tinta)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(conto.name, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        importo(conto.balance, conto.currency, simbolo),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Switch(checked = conto.countsLiquidity, onCheckedChange = onCambia)
         }
     }
 }

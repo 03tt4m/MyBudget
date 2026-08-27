@@ -3,6 +3,7 @@ package it.mybudget.android
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -30,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,11 +49,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import it.mybudget.core.account.AccountService
+import it.mybudget.core.account.AccountView
 import it.mybudget.core.claim.ClaimResult
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.claim.ClaimView
 import it.mybudget.core.claim.PersonClaims
 import it.mybudget.core.claim.PersonDraft
+import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
 
 /**
@@ -64,6 +70,7 @@ import it.mybudget.core.home.oggi
 @Composable
 fun SchermataCrediti(
     crediti: ClaimService,
+    conti: AccountService,
     onApriMenu: () -> Unit,
     onApriTransazione: (String) -> Unit,
     onModificato: () -> Unit,
@@ -72,9 +79,18 @@ fun SchermataCrediti(
     var personaInModifica by remember { mutableStateOf<PersonDraft?>(null) }
     var daSaldare by remember { mutableStateOf<ClaimView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Tenendo premuto un credito si comincia a sceglierne piu' di uno, come
+    // negli elenchi: chi ti restituisce tutto in una volta non deve registrare
+    // cinque rimborsi separati.
+    var selezione by remember { mutableStateOf(emptySet<String>()) }
+    var saldaSelezione by remember { mutableStateOf(false) }
 
     val elenco = remember(revisione) { crediti.overview() }
     val totale = remember(revisione) { crediti.totalOutstanding() }
+    // Su quale conto sono arrivati i soldi. Si rilegge a ogni revisione perche'
+    // il rimborso appena registrato ne cambia il saldo, e proporre il numero
+    // vecchio farebbe dubitare di aver salvato.
+    val contiUtili = remember(revisione) { conti.overview().active.flatMap { it.accounts } }
 
     fun aggiornato() {
         revisione++
@@ -82,9 +98,16 @@ fun SchermataCrediti(
         onModificato()
     }
 
-    BackHandler(enabled = personaInModifica != null || daSaldare != null) {
-        personaInModifica = null
-        daSaldare = null
+    BackHandler(enabled = personaInModifica != null || daSaldare != null || selezione.isNotEmpty()) {
+        when {
+            personaInModifica != null -> personaInModifica = null
+            daSaldare != null -> daSaldare = null
+            else -> selezione = emptySet()
+        }
+    }
+
+    val scelti = remember(selezione, revisione) {
+        elenco.flatMap { it.open }.filter { it.id in selezione }
     }
 
     personaInModifica?.let { modulo ->
@@ -102,14 +125,22 @@ fun SchermataCrediti(
         )
     }
 
-    daSaldare?.let { credito ->
+    val inSaldatura = daSaldare?.let { listOf(it) } ?: scelti.takeIf { saldaSelezione }
+    if (inSaldatura != null && inSaldatura.isNotEmpty()) {
         DialogoSaldatura(
-            credito = credito,
-            onAnnulla = { daSaldare = null },
-            onSalda = { quanto ->
-                val esito = crediti.settle(credito.id, quanto, oggi())
+            crediti = inSaldatura,
+            conti = contiUtili,
+            onAnnulla = { daSaldare = null; saldaSelezione = false },
+            onSalda = { quanto, contoId ->
+                val esito = crediti.settleMany(inSaldatura.map { it.id }, quanto, oggi(), contoId)
                 when (esito) {
-                    is ClaimResult.Saved -> { daSaldare = null; aggiornato(); emptyList() }
+                    is ClaimResult.Saved -> {
+                        daSaldare = null
+                        saldaSelezione = false
+                        selezione = emptySet()
+                        aggiornato()
+                        emptyList()
+                    }
                     is ClaimResult.Invalid -> esito.problems
                 }
             },
@@ -118,8 +149,40 @@ fun SchermataCrediti(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { personaInModifica = PersonDraft(name = "") }) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
+            if (selezione.isEmpty()) {
+                FloatingActionButton(onClick = { personaInModifica = PersonDraft(name = "") }) {
+                    Text("+", style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+        },
+        bottomBar = {
+            if (scelti.isNotEmpty()) {
+                Surface(tonalElevation = 3.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                "${scelti.size} scelti",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                importo(scelti.sumOf { it.remaining }),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
+                            Spacer(Modifier.width(4.dp))
+                            Button(onClick = { saldaSelezione = true }) { Text("Ho ricevuto") }
+                        }
+                    }
+                }
             }
         },
     ) { padding ->
@@ -196,6 +259,11 @@ fun SchermataCrediti(
                 items(elenco, key = { it.person.id }) { persona ->
                     SchedaPersona(
                         persona = persona,
+                        selezione = selezione,
+                        onSeleziona = { credito ->
+                            selezione = if (credito.id in selezione) selezione - credito.id
+                            else selezione + credito.id
+                        },
                         onModifica = {
                             personaInModifica = PersonDraft(
                                 it.person.id, it.person.name, it.person.notes, it.person.color,
@@ -222,6 +290,8 @@ fun SchermataCrediti(
 @Composable
 private fun SchedaPersona(
     persona: PersonClaims,
+    selezione: Set<String>,
+    onSeleziona: (ClaimView) -> Unit,
     onModifica: (PersonClaims) -> Unit,
     onArchivia: (PersonClaims, Boolean) -> Unit,
     onSalda: (ClaimView) -> Unit,
@@ -279,10 +349,19 @@ private fun SchedaPersona(
                 persona.open.forEach { credito ->
                     RigaCredito(
                         credito = credito,
+                        scelto = credito.id in selezione,
+                        inSelezione = selezione.isNotEmpty(),
                         onSalda = { onSalda(credito) },
                         onRinuncia = { onRinuncia(credito) },
                         onRiapri = null,
-                        onApri = { onApriMovimento(credito.txnId) },
+                        onApri = {
+                            if (selezione.isNotEmpty()) onSeleziona(credito)
+                            else onApriMovimento(credito.txnId)
+                        },
+                        onLungo = { onSeleziona(credito) },
+                        onVediRimborso = credito.settledByTxnId?.let {
+                            { onApriMovimento(it) }
+                        },
                     )
                 }
                 if (persona.open.isEmpty()) {
@@ -312,13 +391,11 @@ private fun SchedaPersona(
                         )
                     }
                     if (mostraChiusi) {
-                        persona.closed.forEach { credito ->
-                            RigaCredito(
-                                credito = credito,
-                                onSalda = null,
-                                onRinuncia = null,
-                                onRiapri = { onRiapri(credito) },
-                                onApri = { onApriMovimento(credito.txnId) },
+                        persona.groups.forEach { gruppo ->
+                            GruppoRimborso(
+                                gruppo = gruppo,
+                                onRiapri = onRiapri,
+                                onApriMovimento = onApriMovimento,
                             )
                         }
                     }
@@ -328,20 +405,110 @@ private fun SchedaPersona(
     }
 }
 
+/**
+ * I crediti chiusi dallo stesso rimborso, sotto l'entrata che li ha chiusi.
+ *
+ * Chi ha reso quattro cene con un bonifico solo ha fatto una cosa sola: mostrare
+ * quattro righe slegate costringerebbe a ricomporla a mente ogni volta. Toccando
+ * l'intestazione si apre proprio quell'entrata, che e' la domanda successiva -
+ * "e dove sono finiti quei soldi?" - gia' pronta.
+ */
+@Composable
+private fun GruppoRimborso(
+    gruppo: SettlementGroup,
+    onRiapri: (ClaimView) -> Unit,
+    onApriMovimento: (String) -> Unit,
+) {
+    val entrata = gruppo.txnId
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(
+                    if (entrata != null) Modifier.clickable { onApriMovimento(entrata) }
+                    else Modifier
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        entrata == null -> "Chiusi senza un rimborso"
+                        gruppo.claims.size == 1 -> "Rimborsato"
+                        else -> "Rimborsati insieme, ${gruppo.claims.size} voci"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    when {
+                        entrata == null -> "Ci hai rinunciato, oppure sono rientrati senza movimento."
+                        else -> "${gruppo.date?.let { dataItaliana(it) }} · tocca per aprire l'entrata"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (gruppo.total > 0) {
+                Text(
+                    importo(gruppo.total),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        gruppo.claims.forEach { credito ->
+            RigaCredito(
+                credito = credito,
+                scelto = false,
+                inSelezione = false,
+                onSalda = null,
+                onRinuncia = null,
+                onRiapri = { onRiapri(credito) },
+                onApri = { onApriMovimento(credito.txnId) },
+                onLungo = {},
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RigaCredito(
     credito: ClaimView,
+    scelto: Boolean,
+    inSelezione: Boolean,
     onSalda: (() -> Unit)?,
     onRinuncia: (() -> Unit)?,
     onRiapri: (() -> Unit)?,
     onApri: () -> Unit,
+    onLungo: () -> Unit,
+    onVediRimborso: (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onApri).padding(14.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(
+                if (scelto) MaterialTheme.colorScheme.secondaryContainer
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
+            .combinedClickable(onClick = onApri, onLongClick = onLungo)
+            .padding(14.dp)
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (inSelezione) {
+                Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     credito.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
@@ -352,6 +519,7 @@ private fun RigaCredito(
                         append(dataItaliana(credito.date))
                         if (credito.settled > 0) {
                             append(" · rientrati ${importo(credito.settled)} di ${importo(credito.expected)}")
+                            if (credito.overpaid > 0) append(" (${importo(credito.overpaid)} in più)")
                         }
                         when (credito.status) {
                             it.mybudget.core.model.ClaimStatus.WAIVED -> append(" · hai rinunciato")
@@ -372,10 +540,20 @@ private fun RigaCredito(
                 color = if (credito.isOpen) verde() else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row {
-            onSalda?.let { TextButton(onClick = it) { Text("Ho ricevuto") } }
-            onRinuncia?.let { TextButton(onClick = it) { Text("Rinuncia") } }
-            onRiapri?.let { TextButton(onClick = it) { Text("Riapri") } }
+        if (!inSelezione) {
+            Row {
+                onSalda?.let { TextButton(onClick = it) { Text("Ho ricevuto") } }
+                onRinuncia?.let { TextButton(onClick = it) { Text("Rinuncia") } }
+                onRiapri?.let { TextButton(onClick = it) { Text("Riapri") } }
+                // Un credito rientrato a meta' e' chiuso per meta': il gruppo
+                // dei rimborsi, che sta fra i chiusi, non lo raccoglie ancora, e
+                // da qui e' l'unico posto da cui arrivare a quell'entrata.
+                if (credito.isOpen) {
+                    onVediRimborso?.let {
+                        TextButton(onClick = it) { Text("Vedi il rimborso") }
+                    }
+                }
+            }
         }
     }
 }
@@ -462,22 +640,30 @@ private fun DialogoPersona(
 }
 
 /**
- * "Ho ricevuto": quanto e' rientrato di questo credito.
+ * "Ho ricevuto": quanto e' rientrato, di uno o piu' crediti insieme, e dove.
  *
- * Propone quello che manca, che e' quasi sempre la risposta, ma si puo'
- * cambiare perche' i rimborsi arrivano anche a pezzi.
+ * Propone la somma di quello che manca, che e' quasi sempre la risposta. Si
+ * puo' cambiare: i rimborsi arrivano a pezzi, e arrivano anche arrotondati per
+ * eccesso.
+ *
+ * Il conto si chiede perche' un rimborso e' un'entrata come le altre: senza
+ * dire dove sono arrivati, il saldo resterebbe indietro di quei soldi e la
+ * lista delle entrate del mese non li conterebbe.
  */
 @Composable
 private fun DialogoSaldatura(
-    credito: ClaimView,
+    crediti: List<ClaimView>,
+    conti: List<AccountView>,
     onAnnulla: () -> Unit,
-    onSalda: (Long) -> List<String>,
+    onSalda: (Long, String?) -> List<String>,
 ) {
-    var testo by remember(credito) {
-        mutableStateOf(it.mybudget.core.model.Money(credito.remaining, credito.currency).format())
+    val dovuto = crediti.sumOf { it.remaining }
+    var testo by remember(crediti) {
+        mutableStateOf(it.mybudget.core.model.Money(dovuto, "EUR").format())
     }
+    var contoId by remember(crediti) { mutableStateOf(conti.firstOrNull()?.id) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
-    val quanto = leggiImporto(testo, credito.currency)
+    val quanto = leggiImporto(testo)
 
     AlertDialog(
         onDismissRequest = onAnnulla,
@@ -485,9 +671,15 @@ private fun DialogoSaldatura(
         text = {
             Column {
                 Text(
-                    "${credito.personName} ti deve ${importo(credito.remaining)} " +
-                        "per “${credito.note?.takeIf { it.isNotBlank() } ?: "senza nota"}” " +
-                        "del ${dataItaliana(credito.date)}.",
+                    if (crediti.size == 1) {
+                        val solo = crediti.single()
+                        "${solo.personName} ti deve ${importo(solo.remaining)} per " +
+                            "“${solo.note?.takeIf { it.isNotBlank() } ?: "senza nota"}” " +
+                            "del ${dataItaliana(solo.date)}."
+                    } else {
+                        "${crediti.size} crediti scelti, ${importo(dovuto)} in tutto. " +
+                            "Se il rimborso non li copre tutti, si chiudono prima i più vecchi."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -500,10 +692,26 @@ private fun DialogoSaldatura(
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                if (quanto != null && quanto < credito.remaining) {
+                Spacer(Modifier.height(10.dp))
+                SceltaConto(
+                    conti = conti,
+                    scelto = contoId,
+                    onScegli = { contoId = it; problemi = emptyList() },
+                )
+                if (quanto != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Resteranno ${importo(credito.remaining - quanto)} da farsi rimborsare.",
+                        when {
+                            quanto < dovuto ->
+                                "Resteranno ${importo(dovuto - quanto)} da farsi rimborsare."
+                            quanto > dovuto && contoId != null ->
+                                "${importo(quanto - dovuto)} in più del dovuto: nell'entrata " +
+                                    "finiranno su una riga a parte."
+                            quanto > dovuto ->
+                                "${importo(quanto - dovuto)} in più del dovuto: va bene, " +
+                                    "resta registrato così."
+                            else -> "Copre esattamente quello che manca."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -521,9 +729,53 @@ private fun DialogoSaldatura(
         confirmButton = {
             TextButton(onClick = {
                 problemi = if (quanto == null) listOf("Scrivi quanto è rientrato.")
-                else onSalda(quanto)
+                else onSalda(quanto, contoId)
             }) { Text("Registra") }
         },
         dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
     )
+}
+
+/**
+ * Dove sono arrivati i soldi.
+ *
+ * "Senza movimento" c'e' ma non e' il primo della lista: i contanti passati di
+ * mano capitano, ma se fosse la scelta comoda finirebbero li' anche i bonifici,
+ * e allora il saldo dei conti smetterebbe di tornare.
+ */
+@Composable
+private fun SceltaConto(
+    conti: List<AccountView>,
+    scelto: String?,
+    onScegli: (String?) -> Unit,
+) {
+    var aperto by remember { mutableStateOf(false) }
+    val nome = conti.firstOrNull { it.id == scelto }?.name ?: "Senza movimento"
+
+    Column {
+        Text(
+            "Arrivati su",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box {
+            TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(4.dp)) {
+                Text(nome)
+                Spacer(Modifier.width(6.dp))
+                Text("▾")
+            }
+            DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
+                conti.forEach { conto ->
+                    DropdownMenuItem(
+                        text = { Text(conto.name) },
+                        onClick = { onScegli(conto.id); aperto = false },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Senza movimento") },
+                    onClick = { onScegli(null); aperto = false },
+                )
+            }
+        }
+    }
 }

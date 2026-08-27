@@ -5,8 +5,22 @@ import it.mybudget.core.db.Claim
 import it.mybudget.core.db.Claim_settlement
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Person
+import it.mybudget.core.home.Period
+import it.mybudget.core.home.dayOfMonth
+import it.mybudget.core.home.monthNumber
+import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.ClaimStatus
+import it.mybudget.core.model.TxnKind
+import it.mybudget.core.setup.DefaultCategories
+import it.mybudget.core.txn.LineDraft
+import it.mybudget.core.txn.SaveResult
+import it.mybudget.core.txn.TransactionDraft
+import it.mybudget.core.txn.TransactionService
 import kotlinx.datetime.LocalDate
+
+/** "3 marzo 2026": la data come la si scriverebbe a mano nella nota. */
+private fun LocalDate.perEsteso(): String =
+    "${dayOfMonth()} ${Period.mese(monthNumber())} $year"
 
 /** Una persona o un ente, con quanto ti deve ancora. */
 data class PersonNode(
@@ -21,6 +35,21 @@ data class PersonNode(
     val totalClaims: Int,
 )
 
+/**
+ * Una volta che dei soldi sono rientrati: quanti, quando, e con quale entrata.
+ *
+ * [txnId] e' nullo solo per i rimborsi registrati senza movimento - contanti
+ * passati di mano - e per quelli scritti prima che l'entrata venisse creata
+ * insieme alla saldatura.
+ */
+data class SettlementView(
+    val id: String,
+    val claimId: String,
+    val txnId: String?,
+    val amount: Long,
+    val date: LocalDate,
+)
+
 /** Un credito con intorno il movimento da cui nasce. */
 data class ClaimView(
     val id: String,
@@ -32,13 +61,42 @@ data class ClaimView(
     /** La nota del movimento: e' cosi' che si riconosce di cosa si tratta. */
     val note: String?,
     val expected: Long,
-    val settled: Long,
     val currency: String,
     val status: ClaimStatus,
     val notes: String?,
+    /** Le volte che qualcosa e' rientrato, dalla piu' vecchia. */
+    val settlements: List<SettlementView> = emptyList(),
 ) {
+    /** Quanto e' rientrato in tutto: la somma delle saldature, non un campo a parte. */
+    val settled: Long get() = settlements.sumOf { it.amount }
+
     val remaining: Long get() = (expected - settled).coerceAtLeast(0)
     val isOpen: Boolean get() = status == ClaimStatus.OPEN || status == ClaimStatus.PARTIAL
+
+    /** Quanto e' rientrato in piu' rispetto a quello che ci si aspettava. */
+    val overpaid: Long get() = (settled - expected).coerceAtLeast(0)
+
+    /** L'entrata che l'ha chiuso: l'ultima che ci ha messo dei soldi. */
+    val settledByTxnId: String? get() = settlements.lastOrNull { it.txnId != null }?.txnId
+}
+
+/**
+ * I crediti chiusi dalla stessa entrata.
+ *
+ * Chi restituisce quattro cene con un bonifico solo ha fatto una cosa sola, e
+ * vederla come quattro righe slegate costringe ogni volta a ricomporla a mente.
+ * [txnId] nullo raccoglie quelli che non hanno un'entrata dietro: i rinunciati,
+ * e i rimborsi registrati senza movimento.
+ */
+data class SettlementGroup(
+    val txnId: String?,
+    val date: LocalDate?,
+    val claims: List<ClaimView>,
+) {
+    /** Quanto e' rientrato con quell'entrata, per i soli crediti del gruppo. */
+    val total: Long get() = claims.sumOf { credito ->
+        credito.settlements.filter { it.txnId == txnId }.sumOf { it.amount }
+    }
 }
 
 /** I crediti di una persona, gia' divisi fra aperti e chiusi. */
@@ -46,6 +104,8 @@ data class PersonClaims(
     val person: PersonNode,
     val open: List<ClaimView>,
     val closed: List<ClaimView>,
+    /** I chiusi rimessi insieme per entrata, dal rimborso piu' recente. */
+    val groups: List<SettlementGroup> = emptyList(),
 )
 
 data class PersonDraft(
@@ -162,8 +222,17 @@ class ClaimService(
     fun claims(): List<ClaimView> {
         val nomi = db.personQueries.selectEveryPerson(ledgerId).executeAsList()
             .associate { it.id to it.name }
-        val saldato = db.claimQueries.settledByClaim(ledgerId).executeAsList()
-            .associate { it.claimId to it.settled }
+        val saldature = db.claimQueries.allSettlements(ledgerId).executeAsList()
+            .map {
+                SettlementView(
+                    id = it.id,
+                    claimId = it.claim_id,
+                    txnId = it.txn_id,
+                    amount = it.amount,
+                    date = LocalDate.fromEpochDays(it.settled_date.toInt()),
+                )
+            }
+            .groupBy { it.claimId }
 
         return db.claimQueries.claimsWithContext(ledgerId).executeAsList().map { r ->
             ClaimView(
@@ -175,10 +244,10 @@ class ClaimService(
                 date = LocalDate.fromEpochDays(r.txnDate.toInt()),
                 note = r.txnNote,
                 expected = r.expected,
-                settled = saldato[r.claimId] ?: 0L,
                 currency = r.currency,
                 status = ClaimStatus.from(r.status),
                 notes = r.claimNotes,
+                settlements = saldature[r.claimId].orEmpty(),
             )
         }
     }
@@ -194,10 +263,12 @@ class ClaimService(
         val crediti = claims().groupBy { it.personId }
         return people().map { persona ->
             val suoi = crediti[persona.id].orEmpty()
+            val chiusi = suoi.filterNot { it.isOpen }
             PersonClaims(
                 person = persona,
                 open = suoi.filter { it.isOpen },
-                closed = suoi.filterNot { it.isOpen },
+                closed = chiusi,
+                groups = raggruppaPerEntrata(chiusi),
             )
         }.sortedWith(
             compareByDescending<PersonClaims> { it.person.outstanding }
@@ -206,6 +277,28 @@ class ClaimService(
     }
 
     fun claimOfLine(lineId: String): ClaimView? = claims().firstOrNull { it.lineId == lineId }
+
+    /**
+     * Rimette insieme i crediti chiusi dalla stessa entrata.
+     *
+     * Chi ha reso quattro cene con un bonifico solo ha fatto una cosa sola. Un
+     * credito finisce nel gruppo dell'ultima entrata che ci ha messo dei soldi:
+     * e' quella che l'ha chiuso, ed e' quella che si va a cercare.
+     */
+    private fun raggruppaPerEntrata(chiusi: List<ClaimView>): List<SettlementGroup> =
+        chiusi.groupBy { it.settledByTxnId }
+            .map { (txnId, crediti) ->
+                SettlementGroup(
+                    txnId = txnId,
+                    date = crediti.flatMap { it.settlements }
+                        .filter { it.txnId == txnId }
+                        .maxOfOrNull { it.date },
+                    claims = crediti.sortedByDescending { it.date },
+                )
+            }
+            // I rinunciati - quelli senza entrata - restano in fondo: sono
+            // chiusi anche loro, ma non perche' sia rientrato qualcosa.
+            .sortedWith(compareByDescending(nullsLast<LocalDate>()) { it.date })
 
     /** Quanto ti devono in tutto. */
     fun totalOutstanding(): Long = claims().filter { it.isOpen }.sumOf { it.remaining }
@@ -286,20 +379,18 @@ class ClaimService(
         txnId: String? = null,
         notes: String? = null,
     ): ClaimResult {
-        val credito = db.claimQueries.selectClaimById(claimId).executeAsOneOrNull()
-            ?: return ClaimResult.Invalid(listOf("Il credito non esiste più."))
+        if (db.claimQueries.selectClaimById(claimId).executeAsOneOrNull() == null) {
+            return ClaimResult.Invalid(listOf("Il credito non esiste più."))
+        }
         if (amount <= 0) {
             return ClaimResult.Invalid(listOf("L'importo rimborsato deve essere positivo."))
         }
 
-        val gia = db.claimQueries.settledByClaim(ledgerId).executeAsList()
-            .firstOrNull { it.claimId == claimId }?.settled ?: 0L
-        if (gia + amount > credito.expected_amount) {
-            return ClaimResult.Invalid(
-                listOf("Sono già rientrati più soldi di quelli attesi: ne mancano ${credito.expected_amount - gia}.")
-            )
-        }
-
+        // Rientrare piu' del previsto va benissimo e capita di continuo: ne
+        // aspetti 11,99 e te ne danno 12 perche' nessuno si mette a contare i
+        // centesimi. Rifiutarlo vorrebbe dire costringere a truccare il numero
+        // per far tornare l'app, che e' esattamente al contrario di come deve
+        // funzionare.
         val istante = now()
         val id = Ids.new()
         db.transaction {
@@ -320,6 +411,165 @@ class ClaimService(
         }
         recomputeStatus(claimId)
         return ClaimResult.Saved(id)
+    }
+
+    /**
+     * Salda uno o piu' crediti con un rimborso solo, registrandolo come entrata.
+     *
+     * Dei soldi che rientrano sono soldi che entrano: senza il movimento il
+     * saldo del conto resterebbe indietro di quanto ti hanno restituito, e la
+     * lista delle entrate del mese direbbe una cosa falsa. Per questo l'entrata
+     * si crea qui e non e' un secondo passaggio a carico di chi la usa.
+     *
+     * L'entrata nasce divisa in righe, una per spesa rimborsata, con dentro la
+     * sua nota: aprendola si legge per cosa erano quei soldi, invece di trovare
+     * un numero tondo di cui fra due mesi non si ricorda piu' niente.
+     *
+     * [total] si distribuisce dal credito piu' vecchio al piu' recente, ognuno
+     * fino a quanto gli manca: se il rimborso non copre tutto, e' il debito che
+     * aspetta da piu' tempo quello che si chiude per primo. Quello che avanza -
+     * ne aspettavi 11,99 e te ne hanno dati 12, perche' nessuno si mette a
+     * contare i centesimi - diventa una riga a parte dell'entrata: e' entrato
+     * davvero, ma non e' il rimborso di niente, e confonderlo con un credito
+     * saldato vorrebbe dire scrivere che si aspettava piu' di quanto si
+     * aspettava.
+     *
+     * @param accountId il conto su cui sono arrivati. Nullo per i rimborsi che
+     *   non passano da un movimento - contanti passati di mano - e in quel caso
+     *   l'eccedenza finisce sull'ultimo credito, perche' non c'e' un'entrata su
+     *   cui appoggiarla.
+     * @return l'entrata creata, oppure la prima saldatura scritta se non c'era
+     *   un conto su cui registrarla.
+     */
+    fun settleMany(
+        claimIds: List<String>,
+        total: Long,
+        date: LocalDate,
+        accountId: String? = null,
+    ): ClaimResult {
+        if (claimIds.isEmpty()) return ClaimResult.Invalid(listOf("Non hai scelto nessun credito."))
+        if (total <= 0) return ClaimResult.Invalid(listOf("L'importo rimborsato deve essere positivo."))
+
+        val scelti = claims()
+            .filter { it.id in claimIds }
+            .sortedBy { it.date }
+        if (scelti.isEmpty()) return ClaimResult.Invalid(listOf("I crediti scelti non esistono più."))
+
+        // Chi prende quanto, prima di scrivere qualsiasi cosa: l'entrata deve
+        // nascere gia' con le sue righe, e le righe sono queste quote.
+        var restante = total
+        val quote = scelti.map { credito ->
+            val quota = minOf(credito.remaining, restante)
+            restante -= quota
+            credito to quota
+        }.filter { it.second > 0 }
+        val eccedenza = restante
+
+        if (quote.isEmpty() && accountId == null) {
+            return ClaimResult.Invalid(listOf("Questi crediti sono già rientrati tutti."))
+        }
+
+        val entrata = if (accountId == null) null else {
+            when (val esito = registraEntrata(accountId, date, quote, eccedenza)) {
+                is ClaimResult.Invalid -> return esito
+                is ClaimResult.Saved -> esito.id
+            }
+        }
+
+        val problemi = mutableListOf<String>()
+        var prima: String? = null
+        quote.forEachIndexed { indice, (credito, quota) ->
+            // Senza entrata l'eccedenza non ha una riga su cui stare: va
+            // sull'ultimo credito, che e' meglio che vederla sparire.
+            val importo =
+                if (entrata == null && indice == quote.lastIndex) quota + eccedenza else quota
+            when (val esito = settle(credito.id, importo, date, entrata)) {
+                is ClaimResult.Invalid -> problemi += esito.problems
+                is ClaimResult.Saved -> if (prima == null) prima = esito.id
+            }
+        }
+
+        if (problemi.isNotEmpty()) return ClaimResult.Invalid(problemi)
+        return ClaimResult.Saved(entrata ?: prima ?: scelti.first().id)
+    }
+
+    /**
+     * L'entrata del rimborso: una riga per spesa rimborsata, piu' una per
+     * l'eventuale eccedenza.
+     */
+    private fun registraEntrata(
+        accountId: String,
+        date: LocalDate,
+        quote: List<Pair<ClaimView, Long>>,
+        eccedenza: Long,
+    ): ClaimResult {
+        val conto = db.accountQueries.selectAccountById(accountId).executeAsOneOrNull()
+            ?: return ClaimResult.Invalid(listOf("Il conto su cui sono arrivati non esiste più."))
+        val categoria = categoriaRimborsi()
+            ?: return ClaimResult.Invalid(
+                listOf("Manca una categoria di entrata su cui mettere il rimborso.")
+            )
+
+        val persone = quote.map { it.first.personName }.distinct()
+        val righe = quote.map { (credito, quota) ->
+            LineDraft(
+                accountId = accountId,
+                categoryId = categoria,
+                amount = quota,
+                currency = conto.currency,
+                note = descrizione(credito),
+            )
+        } + listOfNotNull(
+            eccedenza.takeIf { it > 0 }?.let {
+                LineDraft(
+                    accountId = accountId,
+                    categoryId = categoria,
+                    amount = it,
+                    currency = conto.currency,
+                    note = "In più del dovuto",
+                )
+            }
+        )
+
+        val esito = TransactionService(db, ledgerId, now).save(
+            TransactionDraft(
+                kind = TxnKind.INCOME,
+                date = date,
+                note = if (persone.size == 1) "Rimborso da ${persone.single()}" else "Rimborso",
+                // La persona si scrive solo quando ce n'e' una: un bonifico che
+                // salda i crediti di due persone diverse non e' di nessuna
+                // delle due, ed e' meglio lasciarlo vuoto che scegliere a caso.
+                personId = quote.map { it.first.personId }.distinct().singleOrNull(),
+                lines = righe,
+            )
+        )
+        return when (esito) {
+            is SaveResult.Saved -> ClaimResult.Saved(esito.id)
+            is SaveResult.Invalid -> ClaimResult.Invalid(esito.problems)
+        }
+    }
+
+    /** "Cena del 3 marzo": come si riconosce una spesa in mezzo alle altre. */
+    private fun descrizione(credito: ClaimView): String {
+        val cosa = credito.note?.takeIf { it.isNotBlank() } ?: "Spesa"
+        return "$cosa del ${credito.date.perEsteso()}"
+    }
+
+    /**
+     * Dove mettere i rimborsi. C'e' la categoria predefinita apposta, ma se
+     * qualcuno l'ha archiviata o il registro e' nato prima, va bene la prima
+     * entrata disponibile: rifiutare il rimborso per una categoria mancante
+     * sarebbe sproporzionato.
+     */
+    private fun categoriaRimborsi(): String? {
+        val preferita = DefaultCategories.refundId(ledgerId)
+        db.categoryQueries.selectCategoryById(preferita).executeAsOneOrNull()
+            ?.takeIf { it.deleted_at == null }
+            ?.let { return it.id }
+
+        return db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
+            .firstOrNull { it.kind == CategoryKind.INCOME.code && it.archived == 0L }
+            ?.id
     }
 
     /**

@@ -90,7 +90,13 @@ class CategoryService(
     // ------------------------------------------------------------------ letture
 
     /**
-     * L'albero di un genere, famiglie in ordine e figlie dentro.
+     * L'albero di un genere, in ordine alfabetico: famiglie e figlie dentro.
+     *
+     * L'ordine non si sceglie piu'. Con settanta categorie ricordarsi dove si
+     * era messa "Farmacia" e' piu' faticoso che leggere la F, e un ordine
+     * disposto a mano invecchia male perche' ogni categoria nuova finisce in
+     * fondo. `sort_order` resta a database - non si buttano via dati - ma non
+     * decide piu' niente.
      *
      * @param includeArchived quando falso restano fuori le archiviate, che e'
      *   cio' che serve ai selettori: si archivia proprio per non vederle piu'
@@ -106,11 +112,11 @@ class CategoryService(
 
         return tutte.filter { it.parent_id == null }
             .filter { includeArchived || it.archived == 0L }
-            .sortedWith(compareBy({ it.sort_order }, { it.name }))
+            .sortedBy { it.name.lowercase() }
             .map { famiglia ->
                 val figlie = figliePerPadre[famiglia.id].orEmpty()
                     .filter { includeArchived || it.archived == 0L }
-                    .sortedWith(compareBy({ it.sort_order }, { it.name }))
+                    .sortedBy { it.name.lowercase() }
                     .map { it.toNode(usi[it.id] ?: 0) }
                 famiglia.toNode(
                     // Il numero di una famiglia comprende le sue figlie: e' come
@@ -134,6 +140,9 @@ class CategoryService(
             .associate { it.tagId to it.movements.toInt() }
         return db.categoryQueries.selectEveryTag(ledgerId).executeAsList()
             .filter { includeArchived || it.archived == 0L }
+            // Alfabetico senza guardare le maiuscole: "Amazon" e "amazon" sono
+            // la stessa lettera, e separarli metterebbe meta' elenco in cima.
+            .sortedWith(compareBy({ it.archived }, { it.name.lowercase() }))
             .map {
                 TagNode(
                     id = it.id, name = it.name, color = it.color,
@@ -222,30 +231,6 @@ class CategoryService(
                 db.categoryQueries.setCategoryArchived(if (archived) 1L else 0L, istante, it.id)
             }
         }
-    }
-
-    /**
-     * Sposta una categoria di un posto fra i suoi fratelli.
-     *
-     * Scambia i due `sort_order` invece di rinumerare tutto: due scritture
-     * invece di venti, e alla sincronizzazione due righe cambiate invece
-     * dell'albero intero.
-     */
-    fun moveCategory(id: String, su: Boolean): Boolean {
-        val corrente = db.categoryQueries.selectCategoryById(id).executeAsOneOrNull() ?: return false
-        val fratelli = db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
-            .filter { it.parent_id == corrente.parent_id && it.kind == corrente.kind }
-            .sortedWith(compareBy({ it.sort_order }, { it.name }))
-
-        val posizione = fratelli.indexOfFirst { it.id == id }
-        val vicino = fratelli.getOrNull(if (su) posizione - 1 else posizione + 1) ?: return false
-
-        val istante = now()
-        db.transaction {
-            db.categoryQueries.setCategorySortOrder(vicino.sort_order, istante, corrente.id)
-            db.categoryQueries.setCategorySortOrder(corrente.sort_order, istante, vicino.id)
-        }
-        return true
     }
 
     /**

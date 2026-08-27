@@ -136,10 +136,15 @@ object DefaultCategories {
 
     private const val CASH_ADJUSTMENT_SLUG: String = "altro-rettifiche-di-cassa"
     private const val UNCATEGORISED_SLUG: String = "da-categorizzare"
+    private const val REFUND_SLUG: String = "in-rimborsi"
 
     /** La categoria su cui atterrano le rettifiche di cassa. */
     fun cashAdjustmentId(ledgerId: String): String =
         it.mybudget.core.Ids.scoped(ledgerId, CASH_ADJUSTMENT_SLUG)
+
+    /** Dove finiscono le entrate che chiudono un credito verso una persona. */
+    fun refundId(ledgerId: String): String =
+        it.mybudget.core.Ids.scoped(ledgerId, REFUND_SLUG)
 
     /** Dove finiscono gli acquisti importati senza dettaglio sufficiente. */
     fun uncategorisedId(ledgerId: String): String =

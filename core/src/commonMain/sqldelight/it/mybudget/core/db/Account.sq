@@ -99,6 +99,12 @@ setAccountClosed:
 UPDATE account SET closed = :closed, closed_at = :closedAt, updated_at = :updatedAt
 WHERE id = :id;
 
+-- L'ordine deciso a mano trascinando i conti. Si scrive una riga per conto
+-- della sezione toccata, e non tutto il registro: chi riordina i contanti non
+-- deve far viaggiare anche gli investimenti alla sincronizzazione.
+setAccountSortOrder:
+UPDATE account SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
+
 setOpeningBalance:
 UPDATE account
 SET opening_balance = :openingBalance, opening_date = :openingDate,

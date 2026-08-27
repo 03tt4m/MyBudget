@@ -117,15 +117,17 @@ class CategoryServiceTest {
     // ------------------------------------------------------------ creazione
 
     @Test
-    fun `si crea una famiglia nuova, in fondo alle altre`() {
+    fun `si crea una famiglia nuova e si mette al suo posto alfabetico`() {
         val esito = categorie.createCategory(
             CategoryDraft(name = "Animali", kind = CategoryKind.EXPENSE, icon = "family", color = "#4AB88F")
         )
         assertTrue(esito is CategoryResult.Saved)
 
         val albero = categorie.tree(CategoryKind.EXPENSE)
-        assertEquals("Animali", albero.last().name, "in coda, non in mezzo")
-        assertEquals("#4AB88F", albero.last().color)
+        val nuova = albero.single { it.name == "Animali" }
+        assertEquals("#4AB88F", nuova.color)
+        val nomi = albero.map { it.name }
+        assertEquals(nomi.sortedBy { it.lowercase() }, nomi, "fra le A, non in coda")
     }
 
     @Test
@@ -226,51 +228,62 @@ class CategoryServiceTest {
     }
 
     @Test
-    fun `spostando una figlia in un'altra famiglia finisce in coda alla nuova`() {
+    fun `spostando una figlia in un'altra famiglia si mette al suo posto alfabetico`() {
         val figlia = categorie.node(slug("alimentari-altro-cibo"))!!
 
         categorie.updateCategory(figlia.asDraft().copy(parentId = slug("casa")))
 
         val casa = categorie.tree(CategoryKind.EXPENSE).first { it.id == slug("casa") }
         val alimentari = categorie.tree(CategoryKind.EXPENSE).first { it.id == slug("alimentari") }
-        assertEquals(figlia.id, casa.children.last().id, "in coda alla nuova famiglia")
+        assertEquals(
+            casa.children.map { it.name }.sortedBy { it.lowercase() },
+            casa.children.map { it.name },
+            "non in coda: dove le dice la sua iniziale",
+        )
+        assertTrue(casa.children.any { it.id == figlia.id })
         assertTrue(alimentari.children.none { it.id == figlia.id }, "e via dalla vecchia")
     }
 
-    // ------------------------------------------------------------ riordino
+    // ------------------------------------------------------------- ordine
 
     @Test
-    fun `si sposta una famiglia su e giu' fra le sue pari`() {
-        val prima = categorie.tree(CategoryKind.EXPENSE).map { it.id }
-        val seconda = prima[1]
+    fun `le famiglie escono in ordine alfabetico`() {
+        val nomi = categorie.tree(CategoryKind.EXPENSE).map { it.name }
 
-        assertTrue(categorie.moveCategory(seconda, su = true))
-
-        val dopo = categorie.tree(CategoryKind.EXPENSE).map { it.id }
-        assertEquals(seconda, dopo.first(), "la seconda e' passata prima")
-        assertEquals(prima[0], dopo[1])
-        assertEquals(prima.toSet(), dopo.toSet(), "nessuna e' sparita per strada")
+        assertEquals(nomi.sortedBy { it.lowercase() }, nomi)
     }
 
     @Test
-    fun `la prima non sale e l'ultima non scende`() {
-        val albero = categorie.tree(CategoryKind.EXPENSE)
-
-        assertFalse(categorie.moveCategory(albero.first().id, su = true))
-        assertFalse(categorie.moveCategory(albero.last().id, su = false))
-        assertEquals(albero.map { it.id }, categorie.tree(CategoryKind.EXPENSE).map { it.id })
-    }
-
-    @Test
-    fun `una figlia si riordina fra le sue sorelle e non fra le famiglie`() {
+    fun `anche le figlie escono in ordine alfabetico`() {
         val alimentari = categorie.tree(CategoryKind.EXPENSE).first { it.id == slug("alimentari") }
-        val seconda = alimentari.children[1].id
+        val nomi = alimentari.children.map { it.name }
 
-        categorie.moveCategory(seconda, su = true)
+        assertEquals(nomi.sortedBy { it.lowercase() }, nomi)
+    }
 
-        val dopo = categorie.tree(CategoryKind.EXPENSE).first { it.id == slug("alimentari") }
-        assertEquals(seconda, dopo.children.first().id)
-        assertEquals(alimentari.children.size, dopo.children.size)
+    @Test
+    fun `una categoria nuova non finisce in fondo ma al suo posto`() {
+        // Prima finiva in coda perche' l'ordine era quello di creazione: e'
+        // proprio il modo in cui un elenco disposto a mano invecchia male.
+        categorie.createCategory(
+            CategoryDraft(name = "Abbonamenti", kind = CategoryKind.EXPENSE)
+        )
+
+        val nomi = categorie.tree(CategoryKind.EXPENSE).map { it.name }
+        assertEquals(nomi.sortedBy { it.lowercase() }, nomi)
+        assertTrue(
+            nomi.indexOf("Abbonamenti") < nomi.lastIndex,
+            "sta fra le A e non in coda: $nomi",
+        )
+    }
+
+    @Test
+    fun `i tag stanno in ordine alfabetico senza badare alle maiuscole`() {
+        categorie.createTag(TagDraft(name = "Zalando"))
+        categorie.createTag(TagDraft(name = "aliexpress2"))
+
+        val nomi = categorie.tags().filterNot { it.archived }.map { it.name }
+        assertEquals(nomi.sortedBy { it.lowercase() }, nomi)
     }
 
     // ------------------------------------------------------------ archiviazione

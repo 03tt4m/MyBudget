@@ -50,11 +50,8 @@ enum class Destinazione(
         descrizione = "Affitto, SIM e abbonamenti: un modello di transazione più una " +
             "regola di ripetizione, con l'elenco delle prossime scadenze.",
     ),
-    PROMEMORIA(
-        "Promemoria", "🔔",
-        descrizione = "Le dieci notifiche concordate, ognuna attivabile a parte con la " +
-            "sua frequenza.",
-    ),
+    // I promemoria non hanno una voce loro: sono un elenco di interruttori, e
+    // gli interruttori stanno nelle impostazioni insieme agli altri.
     GRAFICI(
         "Grafici e statistiche", "📊",
         descrizione = "Andamento nel tempo, confronto col periodo precedente, " +

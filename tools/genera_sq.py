@@ -104,6 +104,12 @@ setAccountClosed:
 UPDATE account SET closed = :closed, closed_at = :closedAt, updated_at = :updatedAt
 WHERE id = :id;
 
+-- L'ordine deciso a mano trascinando i conti. Si scrive una riga per conto
+-- della sezione toccata, e non tutto il registro: chi riordina i contanti non
+-- deve far viaggiare anche gli investimenti alla sincronizzazione.
+setAccountSortOrder:
+UPDATE account SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
+
 setOpeningBalance:
 UPDATE account
 SET opening_balance = :openingBalance, opening_date = :openingDate,
@@ -450,6 +456,14 @@ ORDER BY opened_date;
 settlementsOfClaim:
 SELECT * FROM claim_settlement
 WHERE claim_id = :claimId AND deleted_at IS NULL
+ORDER BY settled_date;
+
+-- Tutte le saldature vive del registro. L'elenco dei crediti deve dire per
+-- ognuno da quale entrata e' rientrato, e chiederlo credito per credito
+-- vorrebbe dire una query per riga.
+allSettlements:
+SELECT * FROM claim_settlement
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
 ORDER BY settled_date;
 
 selectClaimById:

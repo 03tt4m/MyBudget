@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,12 +48,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import it.mybudget.core.account.AccountDraft
 import it.mybudget.core.account.AccountGroup
 import it.mybudget.core.account.AccountResult
@@ -86,6 +89,41 @@ fun SchermataConti(
 
     val elenco = remember(revisione) { conti.overview() }
     val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
+
+    // L'ordine mentre si trascina vive qui e non a database: il dito si muove
+    // molto piu' spesso di quanto abbia senso scrivere, e l'elenco deve seguirlo
+    // subito. Si salva quando si lascia.
+    var ordine by remember(elenco) {
+        mutableStateOf(elenco.active.associate { it.typeId to it.accounts.map { c -> c.id } })
+    }
+    val gruppoDi = remember(ordine) {
+        ordine.flatMap { (tipo, ids) -> ids.map { it to tipo } }.toMap()
+    }
+    val lista = rememberLazyListState()
+    val riordino = rememberRiordino(
+        lista = lista,
+        chiaveValida = { it is String && it in gruppoDi },
+        onSposta = { da, a ->
+            val tipo = gruppoDi[da]
+            // Solo fra pari: un conto che scavalcasse l'intestazione finirebbe
+            // in un'altra sezione, dove il suo posto non vuol dire piu' niente.
+            if (tipo == null || tipo != gruppoDi[a]) false
+            else {
+                val dentro = ordine[tipo].orEmpty().toMutableList()
+                val partenza = dentro.indexOf(da)
+                val arrivo = dentro.indexOf(a)
+                if (partenza < 0 || arrivo < 0) false
+                else {
+                    dentro.add(arrivo, dentro.removeAt(partenza))
+                    ordine = ordine + (tipo to dentro)
+                    true
+                }
+            }
+        },
+        onFinito = { chiave ->
+            gruppoDi[chiave]?.let { tipo -> conti.reorder(ordine[tipo].orEmpty()) }
+        },
+    )
 
     fun aggiornato() {
         revisione++
@@ -135,7 +173,8 @@ fun SchermataConti(
       Column(Modifier.fillMaxSize()) {
         BarraSuperiore(titolo = "Conti", onApriMenu = onApriMenu)
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().trascinaPerRiordinare(riordino),
+            state = lista,
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
                 top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp,
@@ -143,6 +182,16 @@ fun SchermataConti(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { Patrimonio(elenco, simboli) }
+
+            if (elenco.active.any { it.accounts.size > 1 }) {
+                item {
+                    Text(
+                        "Tieni premuto un conto per spostarlo dentro il suo gruppo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             if (elenco.needingOpeningBalance.isNotEmpty()) {
                 item { AvvisoSaldiIniziali(elenco.needingOpeningBalance, onApri = { apertoId = it }) }
@@ -164,8 +213,16 @@ fun SchermataConti(
                 item(key = "tipo-${gruppo.typeId}") {
                     IntestazioneGruppo(gruppo, simboli, elenco.baseCurrency)
                 }
-                items(gruppo.accounts, key = { it.id }) { conto ->
-                    RigaConto(conto, simboli) { apertoId = conto.id }
+                val disposti = ordine[gruppo.typeId].orEmpty()
+                    .mapNotNull { id -> gruppo.accounts.firstOrNull { it.id == id } }
+                items(disposti, key = { it.id }) { conto ->
+                    RigaConto(
+                        conto = conto,
+                        simboli = simboli,
+                        scostamento = riordino.scostamento(conto.id),
+                        inMovimento = riordino.inMovimento == conto.id,
+                        onClick = { apertoId = conto.id },
+                    )
                 }
             }
 
@@ -215,7 +272,9 @@ private fun LazyListScope.sezioneRichiudibile(
             }
             if (aperta) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    conti.forEach { conto -> RigaConto(conto, simboli) { onApri(conto.id) } }
+                    conti.forEach { conto ->
+                        RigaConto(conto, simboli, onClick = { onApri(conto.id) })
+                    }
                 }
             }
         }
@@ -348,10 +407,29 @@ private fun IntestazioneGruppo(
     }
 }
 
+/**
+ * @param scostamento di quanto seguire il dito mentre la si trascina.
+ * @param inMovimento sollevata dalle altre: senza un'ombra, trascinare sembra
+ *   che la schermata si sia rotta invece che rispondere.
+ */
 @Composable
-private fun RigaConto(conto: AccountView, simboli: Map<String, String>, onClick: () -> Unit) {
+private fun RigaConto(
+    conto: AccountView,
+    simboli: Map<String, String>,
+    scostamento: Float = 0f,
+    inMovimento: Boolean = false,
+    onClick: () -> Unit,
+) {
     val tinta = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Card(
+        Modifier.fillMaxWidth()
+            .zIndex(if (inMovimento) 1f else 0f)
+            .graphicsLayer { translationY = scostamento }
+            .clickable(onClick = onClick),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (inMovimento) 8.dp else 0.dp,
+        ),
+    ) {
         Row(
             Modifier.padding(14.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

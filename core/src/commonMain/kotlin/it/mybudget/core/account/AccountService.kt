@@ -497,6 +497,27 @@ class AccountService(
         )
     }
 
+    /**
+     * L'ordine dei conti dentro una sezione, come li ha disposti chi trascina.
+     *
+     * Riceve la sezione intera e non "questo va li'": rinumerarla tutta e'
+     * l'unico modo perche' il risultato sia esattamente quello che si vede a
+     * schermo, senza dipendere da come erano numerati prima. Sono cinque o sei
+     * righe per sezione, e succede solo quando qualcuno trascina.
+     *
+     * I conti di sezioni diverse non si mescolano: l'ordine conta solo fra pari,
+     * e i numeri si ripetono da una sezione all'altra senza dare fastidio.
+     */
+    fun reorder(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        val istante = now()
+        db.transaction {
+            orderedIds.forEachIndexed { posizione, id ->
+                db.accountQueries.setAccountSortOrder(posizione.toLong(), istante, id)
+            }
+        }
+    }
+
     /** Conto chiuso: esce anche dalla liquidita' e dal patrimonio. Reversibile. */
     fun setClosed(id: String, closed: Boolean) {
         val istante = now()

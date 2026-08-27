@@ -51,10 +51,10 @@ class ClaimServiceTest {
     private fun slug(s: String) = Ids.scoped(ledgerId, s)
 
     /** Una spesa a una riga sola: restituisce l'id della riga. */
-    private fun spesa(centesimi: Long, nota: String = "Cena"): String {
+    private fun spesa(centesimi: Long, nota: String = "Cena", quando: LocalDate = oggi): String {
         val esito = movimenti.save(
             TransactionDraft(
-                kind = TxnKind.EXPENSE, date = oggi, note = nota,
+                kind = TxnKind.EXPENSE, date = quando, note = nota,
                 lines = listOf(LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -centesimi)),
             )
         )
@@ -64,6 +64,12 @@ class ClaimServiceTest {
 
     private fun rigaDi(txnId: String, indice: Int = 0) =
         db.txnQueries.selectLinesOfTxn(txnId).executeAsList()[indice].id
+
+    private fun righeDi(txnId: String) = db.txnQueries.selectLinesOfTxn(txnId).executeAsList()
+
+    /** Quanto c'e' su un conto: la somma delle sue righe, come la legge l'app. */
+    private fun saldoDi(accountId: String) =
+        db.accountQueries.sumLinesOfAccount(accountId).executeAsOne().total
 
     // ------------------------------------------------------------ le persone
 
@@ -195,15 +201,243 @@ class ClaimServiceTest {
     }
 
     @Test
-    fun `non si fa rientrare piu' di quello che era atteso`() {
+    fun `rientrare piu' del previsto va bene`() {
+        // Ne aspetti 11,99 e te ne danno 12: nessuno si mette a contare i
+        // centesimi, e rifiutarlo costringerebbe a truccare il numero.
         val riga = spesa(6_000)
-        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
-        crediti.settle(credito, 1_500, oggi)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 1_199, oggi) as ClaimResult.Saved).id
 
-        val troppo = crediti.settle(credito, 1_000, oggi)
+        val esito = crediti.settle(credito, 1_200, oggi)
 
-        assertTrue(troppo is ClaimResult.Invalid)
-        assertEquals(1_500, crediti.claimOfLine(riga)!!.settled, "il credito e' rimasto com'era")
+        assertTrue(esito is ClaimResult.Saved, "$esito")
+        val dopo = crediti.claimOfLine(riga)!!
+        assertEquals(ClaimStatus.SETTLED, dopo.status)
+        assertEquals(1_200, dopo.settled, "si registra quello che e' arrivato davvero")
+        assertEquals(1, dopo.overpaid, "un centesimo in piu'")
+        assertEquals(0, dopo.remaining, "e non resta niente da farsi rimborsare")
+        assertEquals(0, crediti.totalOutstanding())
+    }
+
+    // --------------------------------------------- piu' crediti in una volta
+
+    @Test
+    fun `si saldano piu' crediti con un rimborso solo`() {
+        val a = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val b = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 1)), sabrina, 3_000, LocalDate(2026, 4, 1)
+        ) as ClaimResult.Saved).id
+
+        val esito = crediti.settleMany(listOf(a, b), 5_000, oggi, accountId = "A_BANCA")
+
+        assertTrue(esito is ClaimResult.Saved, "$esito")
+        assertEquals(0, crediti.totalOutstanding())
+        assertTrue(crediti.claims().all { it.status == ClaimStatus.SETTLED })
+    }
+
+    @Test
+    fun `un rimborso che non copre tutto chiude prima il debito piu' vecchio`() {
+        val vecchio = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 1, 10)), sabrina, 2_000, LocalDate(2026, 1, 10)
+        ) as ClaimResult.Saved).id
+        val recente = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 6, 20)), sabrina, 3_000, LocalDate(2026, 6, 20)
+        ) as ClaimResult.Saved).id
+
+        crediti.settleMany(listOf(recente, vecchio), 2_500, oggi, accountId = "A_BANCA")
+
+        val perCredito = crediti.claims().associateBy { it.id }
+        assertEquals(
+            ClaimStatus.SETTLED, perCredito[vecchio]!!.status,
+            "aspetta da piu' tempo, si chiude per primo",
+        )
+        assertEquals(ClaimStatus.PARTIAL, perCredito[recente]!!.status)
+        assertEquals(500, perCredito[recente]!!.settled)
+        assertEquals(2_500, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `quello che avanza non passa per l'ultimo credito ma per l'entrata`() {
+        val a = (crediti.setClaimOnLine(
+            spesa(6_000, "Una", LocalDate(2026, 3, 1)), sabrina, 599, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val b = (crediti.setClaimOnLine(
+            spesa(9_000, "Due", LocalDate(2026, 4, 1)), sabrina, 599, LocalDate(2026, 4, 1)
+        ) as ClaimResult.Saved).id
+
+        // Due debiti da 5,99 e arrivano 12 euro tondi.
+        val esito = crediti.settleMany(listOf(a, b), 1_200, oggi, accountId = "A_BANCA")
+
+        val perCredito = crediti.claims().associateBy { it.id }
+        assertEquals(599, perCredito[a]!!.settled)
+        assertEquals(599, perCredito[b]!!.settled, "nessuno dei due ha reso piu' del suo")
+        assertEquals(0, crediti.totalOutstanding())
+
+        // I due centesimi non sono spariti: stanno nell'entrata, su una riga
+        // che dice cosa sono.
+        val righe = righeDi((esito as ClaimResult.Saved).id)
+        assertEquals(1_200, righe.sumOf { it.amount }, "sul conto sono arrivati 12 euro")
+        val extra = righe.single { it.line_note == "In più del dovuto" }
+        assertEquals(2, extra.amount)
+    }
+
+    @Test
+    fun `senza un conto su cui registrarla l'eccedenza resta sull'ultimo credito`() {
+        // Contanti passati di mano: non c'e' un'entrata su cui appoggiare i
+        // centesimi in piu', e farli sparire sarebbe peggio.
+        val a = (crediti.setClaimOnLine(
+            spesa(6_000, "Una", LocalDate(2026, 3, 1)), sabrina, 599, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val b = (crediti.setClaimOnLine(
+            spesa(9_000, "Due", LocalDate(2026, 4, 1)), sabrina, 599, LocalDate(2026, 4, 1)
+        ) as ClaimResult.Saved).id
+
+        crediti.settleMany(listOf(a, b), 1_200, oggi)
+
+        val perCredito = crediti.claims().associateBy { it.id }
+        assertEquals(599, perCredito[a]!!.settled)
+        assertEquals(601, perCredito[b]!!.settled)
+        assertEquals(0, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `saldare piu' crediti di persone diverse funziona lo stesso`() {
+        val marco = (crediti.createPerson(PersonDraft(name = "Marco")) as ClaimResult.Saved).id
+        val suo = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+        val altro = (crediti.setClaimOnLine(spesa(9_000, "Biglietti"), marco, 3_000, oggi)
+            as ClaimResult.Saved).id
+
+        val esito = crediti.settleMany(listOf(suo, altro), 5_000, oggi, accountId = "A_BANCA")
+
+        assertEquals(0, crediti.totalOutstanding())
+        assertTrue(crediti.people().all { it.outstanding == 0L })
+        val entrata = db.txnQueries.selectTxnById((esito as ClaimResult.Saved).id).executeAsOne()
+        assertEquals("Rimborso", entrata.note, "di due persone insieme non e' di nessuna")
+        assertNull(entrata.person_id)
+    }
+
+    @Test
+    fun `saldare senza scegliere niente viene rifiutato`() {
+        assertTrue(crediti.settleMany(emptyList(), 1_000, oggi) is ClaimResult.Invalid)
+    }
+
+    @Test
+    fun `saldare con un importo a zero viene rifiutato`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+
+        assertTrue(crediti.settleMany(listOf(credito), 0, oggi) is ClaimResult.Invalid)
+        assertEquals(2_000, crediti.totalOutstanding(), "niente e' cambiato")
+    }
+
+    // ------------------------------------- il rimborso e' un'entrata, non un flag
+
+    @Test
+    fun `il rimborso di un credito diventa un'entrata sul conto`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+        val prima = saldoDi("A_BANCA")
+
+        val esito = crediti.settleMany(listOf(credito), 2_000, oggi, accountId = "A_BANCA")
+
+        assertTrue(esito is ClaimResult.Saved, "$esito")
+        val entrata = db.txnQueries.selectTxnById(esito.id).executeAsOne()
+        assertEquals(TxnKind.INCOME.code, entrata.kind, "sono soldi che entrano")
+        assertEquals("Rimborso da Sabrina", entrata.note)
+        assertEquals(sabrina, entrata.person_id)
+        assertEquals(prima + 2_000, saldoDi("A_BANCA"), "il conto e' cresciuto di quanto e' rientrato")
+    }
+
+    @Test
+    fun `l'entrata del rimborso elenca le spese che sta rimborsando`() {
+        val cena = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val biglietti = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 12)), sabrina, 3_000, LocalDate(2026, 4, 12)
+        ) as ClaimResult.Saved).id
+
+        val esito = crediti.settleMany(listOf(cena, biglietti), 5_000, oggi, accountId = "A_BANCA")
+
+        val righe = righeDi((esito as ClaimResult.Saved).id)
+        assertEquals(
+            listOf("Cena del 1 marzo 2026", "Biglietti del 12 aprile 2026"),
+            righe.map { it.line_note },
+            "aprendola si legge per cosa erano quei soldi",
+        )
+        assertEquals(listOf(2_000L, 3_000L), righe.map { it.amount })
+    }
+
+    @Test
+    fun `dal credito saldato si risale all'entrata che l'ha chiuso`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+
+        val esito = crediti.settleMany(listOf(credito), 2_000, oggi, accountId = "A_BANCA")
+
+        val dopo = crediti.claims().single { it.id == credito }
+        assertEquals((esito as ClaimResult.Saved).id, dopo.settledByTxnId)
+    }
+
+    @Test
+    fun `i crediti chiusi dallo stesso rimborso stanno insieme`() {
+        val cena = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val biglietti = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 12)), sabrina, 3_000, LocalDate(2026, 4, 12)
+        ) as ClaimResult.Saved).id
+        val taxi = (crediti.setClaimOnLine(
+            spesa(3_000, "Taxi", LocalDate(2026, 5, 2)), sabrina, 1_000, LocalDate(2026, 5, 2)
+        ) as ClaimResult.Saved).id
+
+        val insieme = crediti.settleMany(
+            listOf(cena, biglietti), 5_000, LocalDate(2026, 6, 1), accountId = "A_BANCA",
+        )
+        crediti.settleMany(listOf(taxi), 1_000, LocalDate(2026, 7, 1), accountId = "A_BANCA")
+
+        val gruppi = crediti.overview().single { it.person.id == sabrina }.groups
+        assertEquals(2, gruppi.size, "due rimborsi, due gruppi")
+        assertEquals(LocalDate(2026, 7, 1), gruppi.first().date, "il piu' recente per primo")
+        assertEquals(listOf(taxi), gruppi.first().claims.map { it.id })
+
+        val gruppone = gruppi.last()
+        assertEquals((insieme as ClaimResult.Saved).id, gruppone.txnId)
+        assertEquals(setOf(cena, biglietti), gruppone.claims.map { it.id }.toSet())
+        assertEquals(5_000, gruppone.total)
+    }
+
+    @Test
+    fun `un credito a cui si e' rinunciato non finisce nel gruppo di un'entrata`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+        crediti.waive(credito)
+
+        val gruppi = crediti.overview().single { it.person.id == sabrina }.groups
+
+        assertEquals(1, gruppi.size)
+        assertNull(gruppi.single().txnId, "non c'e' nessuna entrata dietro")
+        assertEquals(0, gruppi.single().total)
+    }
+
+    @Test
+    fun `cancellare l'entrata del rimborso riapre i crediti e disfa il gruppo`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+            as ClaimResult.Saved).id
+        val entrata = (crediti.settleMany(listOf(credito), 2_000, oggi, accountId = "A_BANCA")
+            as ClaimResult.Saved).id
+        val saldoConIlRimborso = saldoDi("A_BANCA")
+
+        movimenti.delete(entrata)
+
+        assertEquals(2_000, crediti.totalOutstanding(), "quei soldi non sono piu' rientrati")
+        assertEquals(
+            saldoConIlRimborso - 2_000, saldoDi("A_BANCA"),
+            "e nemmeno sul conto",
+        )
+        assertTrue(crediti.overview().single { it.person.id == sabrina }.groups.isEmpty())
     }
 
     @Test

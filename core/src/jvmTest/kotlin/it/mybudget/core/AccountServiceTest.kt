@@ -434,4 +434,51 @@ class AccountServiceTest {
         assertEquals(2_000, esito.difference, "un banconota ritrovata in un cappotto")
         assertEquals(12_000, conti.view(id)!!.balance)
     }
+
+    // ------------------------------------------------------------- riordino
+
+    @Test
+    fun `l'ordine deciso trascinando e' quello che si ritrova`() {
+        val intesa = creaConto("Intesa")
+        val revolut = creaConto("Revolut")
+        val n26 = creaConto("N26")
+
+        conti.reorder(listOf(n26, intesa, revolut))
+
+        val gruppo = conti.overview().active.single { it.typeId == tipo("bank") }
+        assertEquals(listOf("N26", "Intesa", "Revolut"), gruppo.accounts.map { it.name })
+    }
+
+    @Test
+    fun `l'ordine di un gruppo non tocca quello degli altri`() {
+        val intesa = creaConto("Intesa")
+        val revolut = creaConto("Revolut")
+        val contanti = creaConto("Contanti", "cash")
+        val salvadanaio = creaConto("Salvadanaio", "cash")
+
+        conti.reorder(listOf(revolut, intesa))
+
+        val elenco = conti.overview().active
+        assertEquals(
+            listOf("Revolut", "Intesa"),
+            elenco.single { it.typeId == tipo("bank") }.accounts.map { it.name },
+        )
+        assertEquals(
+            listOf("Contanti", "Salvadanaio"),
+            elenco.single { it.typeId == tipo("cash") }.accounts.map { it.name },
+            "i contanti sono rimasti dove stavano",
+        )
+        assertEquals(setOf(contanti, salvadanaio), elenco
+            .single { it.typeId == tipo("cash") }.accounts.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `riordinare un conto solo non scrive niente`() {
+        val id = creaConto("Intesa")
+        val prima = db.accountQueries.selectAccountById(id).executeAsOne().updated_at
+
+        conti.reorder(listOf(id))
+
+        assertEquals(prima, db.accountQueries.selectAccountById(id).executeAsOne().updated_at)
+    }
 }
