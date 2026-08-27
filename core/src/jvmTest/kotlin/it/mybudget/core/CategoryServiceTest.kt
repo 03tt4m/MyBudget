@@ -60,8 +60,13 @@ class CategoryServiceTest {
         return esito.id
     }
 
+    /**
+     * I movimenti di una categoria. Chiedendola all'elenco si ottengono le sole
+     * voci che ci stanno dentro: di una spesa divisa, quella giusta.
+     */
     private fun righeDi(categoria: String?) =
-        home.transactions(DateRange(oggi, oggi)).filter { it.categoryId == categoria }
+        home.transactions(DateRange(oggi, oggi), categoryId = categoria)
+            .filter { categoria == null || it.categoryId == categoria }
 
     // ------------------------------------------------------------ l'albero
 
@@ -324,7 +329,7 @@ class CategoryServiceTest {
         repeat(4) { spesa(daCategorizzare, nota = "Acquisto $it") }
         spesa(slug("alimentari"), nota = "Questa no")
 
-        val daSpostare = righeDi(daCategorizzare).map { it.lineId }.toSet()
+        val daSpostare = righeDi(daCategorizzare).flatMap { it.lineIds }.toSet()
         val spostate = categorie.recategorise(daSpostare, slug("tecnologia-informatica"))
 
         assertEquals(4, spostate)
@@ -347,7 +352,7 @@ class CategoryServiceTest {
         ) as SaveResult.Saved).id
 
         val rigaCasa = righeDi(slug("casa")).single { it.txnId == id }
-        categorie.recategorise(setOf(rigaCasa.lineId), slug("tecnologia"))
+        categorie.recategorise(rigaCasa.lineIds.toSet(), slug("tecnologia"))
 
         val ricaricata = movimenti.load(id)!!
         assertEquals(2, ricaricata.lines.size, "la transazione ha ancora due righe")

@@ -87,21 +87,38 @@ private fun Root(container: AppContainer) {
     // chiude tornando da dove si era arrivati.
     val apertura = editor
     if (apertura != null) {
-        // `key` sull'id: passando da un movimento a un altro senza chiudere
-        // l'editor - dall'entrata di un rimborso alla spesa che rimborsa - il
-        // punto di chiamata resta lo stesso, e senza questo l'editor si
+        // `key` sull'id: passando da un movimento a un altro senza chiudere -
+        // dall'entrata di un rimborso alla spesa che rimborsa - il punto di
+        // chiamata resta lo stesso, e senza questo la schermata si
         // ricomporrebbe tenendosi tipo, conto, categoria e nota del movimento
         // di prima. Un modulo mezzo di uno e mezzo dell'altro.
         key(apertura.txnId) {
-            EditorTransazione(
-                container = container,
-                transazioneDaModificare = apertura.txnId,
-                dataProposta = apertura.data,
-                onChiudi = { editor = null; revisione++ },
-                // Da un'entrata di rimborso si arriva alle spese che ha
-                // rimborsato: si resta nell'editor, cambia il movimento aperto.
-                onApriAltro = { editor = Editor(it, apertura.data) },
-            )
+            val daModificare = apertura.txnId
+            if (daModificare == null || apertura.inModifica) {
+                EditorTransazione(
+                    container = container,
+                    transazioneDaModificare = daModificare,
+                    dataProposta = apertura.data,
+                    // Chiudendo l'editor si torna da dove si era arrivati: sul
+                    // dettaglio se si stava guardando quel movimento, fuori se
+                    // lo si stava creando adesso.
+                    onChiudi = {
+                        revisione++
+                        editor =
+                            if (daModificare == null) null
+                            else apertura.copy(inModifica = false)
+                    },
+                    onApriAltro = { editor = Editor(it, apertura.data) },
+                )
+            } else {
+                DettaglioTransazione(
+                    container = container,
+                    txnId = daModificare,
+                    onIndietro = { editor = null; revisione++ },
+                    onModifica = { editor = apertura.copy(inModifica = true) },
+                    onApriAltro = { editor = Editor(it, apertura.data) },
+                )
+            }
         }
         return
     }
@@ -177,13 +194,23 @@ private fun Root(container: AppContainer) {
 }
 
 /**
- * Cosa si sta aprendo nell'editor.
+ * Cosa si sta aprendo, e se lo si sta guardando o cambiando.
  *
  * [data] e' quella proposta per un movimento nuovo: guardando agosto a
  * settembre, un movimento che si aggiunge appartiene quasi certamente ad
  * agosto. Su un movimento esistente non serve, perche' la sua data ce l'ha gia'.
+ *
+ * [inModifica] parte falso su un movimento che esiste gia': aprendolo lo si
+ * vuole rileggere, e trovarsi dentro il modulo con i campi pronti a essere
+ * toccati e' il modo in cui una spesa di due anni fa cambia per sbaglio. Un
+ * movimento nuovo invece nasce direttamente in modifica: non c'e' niente da
+ * guardare.
  */
-private data class Editor(val txnId: String?, val data: LocalDate)
+private data class Editor(
+    val txnId: String?,
+    val data: LocalDate,
+    val inModifica: Boolean = txnId == null,
+)
 
 @Composable
 private fun MyBudgetTheme(content: @Composable () -> Unit) {

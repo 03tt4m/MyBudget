@@ -803,7 +803,12 @@ private fun DettaglioCategoria(
             quanti = selezione.size,
             onChiudi = { scegliCategoria = false },
             onScegli = { nuova ->
-                val quante = categorie.recategorise(selezione, nuova.id)
+                // Si spostano le voci dei movimenti scelti che stanno dentro
+                // questa categoria, non i movimenti interi: di una spesa divisa
+                // le voci nelle altre categorie restano dove sono.
+                val daSpostare = righe.filter { it.txnId in selezione }
+                    .flatMap { it.lineIds }.toSet()
+                val quante = categorie.recategorise(daSpostare, nuova.id)
                 scegliCategoria = false
                 selezione = emptySet()
                 esito = "$quante " +
@@ -885,18 +890,18 @@ private fun DettaglioCategoria(
                 Spacer(Modifier.height(8.dp))
             }
 
-            items(righe, key = { it.lineId }) { riga ->
+            items(righe, key = { it.txnId }) { riga ->
                 RigaMovimento(
                     riga = riga,
-                    scelta = riga.lineId in selezione,
+                    scelta = riga.txnId in selezione,
                     inSelezione = inSelezione,
                     onClick = {
                         if (inSelezione) {
-                            selezione = if (riga.lineId in selezione) selezione - riga.lineId
-                            else selezione + riga.lineId
+                            selezione = if (riga.txnId in selezione) selezione - riga.txnId
+                            else selezione + riga.txnId
                         } else onApri(riga.txnId)
                     },
-                    onLungo = { selezione = selezione + riga.lineId },
+                    onLungo = { selezione = selezione + riga.txnId },
                 )
             }
         }
@@ -937,6 +942,10 @@ private fun RigaMovimento(
                         dataItaliana(riga.date),
                         riga.accountName.takeIf { it.isNotBlank() },
                         riga.categoryName,
+                        // Un rimborso da centosessanta e' un movimento solo, ma
+                        // dentro ha tre voci: dirlo qui evita di chiedersi
+                        // perche' l'importo non torna con nessuna di loro.
+                        "${riga.voci} voci".takeIf { riga.voci > 1 },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

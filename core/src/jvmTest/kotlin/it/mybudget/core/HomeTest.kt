@@ -215,7 +215,11 @@ class HomeTest {
         giroconto("2026-08-10", "Prelievo", 20_000)
 
         assertTrue(home.transactions(Period.MONTH.range(oggi)).isEmpty())
-        assertEquals(2, home.transactions(Period.MONTH.range(oggi), includeTransfers = true).size)
+        // Una riga sola: a database il giroconto ne ha due, una che esce e una
+        // che entra, ma e' una cosa sola che e' successa una volta.
+        val visto = home.transactions(Period.MONTH.range(oggi), includeTransfers = true).single()
+        assertEquals(2, visto.voci)
+        assertEquals(0, visto.amountBase, "in euro le due righe si annullano")
     }
 
     // ------------------------------------------------------------ impalcatura

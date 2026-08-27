@@ -457,6 +457,33 @@ class ClaimServiceTest {
     }
 
     @Test
+    fun `nella categoria Rimborsi un rimborso multiplo si vede una volta sola`() {
+        // Il caso raccontato: entrano 160 per tre spese. Nella categoria non si
+        // devono vedere 100 + 50 + 10, ma un movimento da 160.
+        val cento = (crediti.setClaimOnLine(
+            spesa(20_000, "Volo", LocalDate(2026, 8, 1)), sabrina, 10_000, LocalDate(2026, 8, 1)
+        ) as ClaimResult.Saved).id
+        val cinquanta = (crediti.setClaimOnLine(
+            spesa(9_000, "Hotel", LocalDate(2026, 8, 2)), sabrina, 5_000, LocalDate(2026, 8, 2)
+        ) as ClaimResult.Saved).id
+
+        val entrata = (crediti.settleMany(
+            listOf(cento, cinquanta), 16_000, oggi, accountId = "A_BANCA"
+        ) as ClaimResult.Saved).id
+
+        val nellaCategoria = home.transactions(
+            DateRange(LocalDate(2026, 8, 1), oggi),
+            categoryId = slug("in-rimborsi"),
+        )
+
+        assertEquals(1, nellaCategoria.size, "una transazione, non tre voci sciolte")
+        val riga = nellaCategoria.single()
+        assertEquals(entrata, riga.txnId)
+        assertEquals(16_000, riga.amountBase, "l'importo e' quello che e' entrato")
+        assertEquals(3, riga.voci, "e dentro ci sono le tre voci")
+    }
+
+    @Test
     fun `dal credito saldato si risale all'entrata che l'ha chiuso`() {
         val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
             as ClaimResult.Saved).id

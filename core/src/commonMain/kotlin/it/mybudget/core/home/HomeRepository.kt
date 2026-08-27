@@ -19,26 +19,38 @@ data class CategorySlice(
     val averagePerMovement: Long get() = if (movements == 0) 0 else amount / movements
 }
 
-/** Una riga da mostrare nell'elenco dei movimenti. */
+/**
+ * Un movimento da mostrare in un elenco.
+ *
+ * E' **una transazione**, non una riga: un rimborso da 160 diviso in tre voci
+ * e' una cosa sola che e' successa una volta, e vederla tre volte di fila nella
+ * categoria Rimborsi costringe ogni volta a capire che sono la stessa.
+ *
+ * Le righe restano pero' quello su cui si lavora, ed e' il motivo di
+ * [lineIds]: la ricategorizzazione in blocco sposta righe, perche' una spesa
+ * divisa ne ha in categorie diverse e spostarle tutte insieme rovinerebbe
+ * proprio i casi per cui lo split esiste. Qui dentro ci sono solo quelle che
+ * rientrano in cio' che si sta guardando: aprendo Rimborsi e spostando, si
+ * muovono le voci di rimborso e non le altre.
+ */
 data class TxnRow(
-    /**
-     * La riga, non la transazione. La ricategorizzazione in blocco lavora su
-     * questa: una spesa divisa ha righe in categorie diverse, e spostarle tutte
-     * insieme rovinerebbe proprio i casi per cui lo split esiste.
-     */
-    val lineId: String,
+    val lineIds: List<String>,
     val txnId: String,
     val date: Long,
     val note: String?,
     val accountId: String,
     val accountName: String,
+    /** Nullo quando le voci stanno in categorie diverse. */
     val categoryId: String?,
     val categoryName: String?,
     val amount: Long,
     val currency: String,
     val amountBase: Long,
     val kind: TxnKind,
-)
+) {
+    /** Di quante voci e' fatto, dentro cio' che si sta guardando. */
+    val voci: Int get() = lineIds.size
+}
 
 /**
  * Un giroconto come lo si legge: da un conto a un altro.
@@ -135,6 +147,35 @@ class HomeRepository(
             .filter { includeTransfers || it.kind != TxnKind.TRANSFER }
             .filter { categoryId == null || categorie.radiceDi(it.categoryId) == categoryId ||
                 it.categoryId == categoryId }
+            // Le voci della stessa transazione tornano insieme: quello che e'
+            // successo una volta si vede una volta.
+            .groupBy { it.txnId }
+            .map { (_, voci) -> unisci(voci) }
+            .sortedByDescending { it.date }
+    }
+
+    /**
+     * Le voci di una transazione rimesse in una riga sola.
+     *
+     * Conto e categoria si scrivono solo quando sono gli stessi per tutte: due
+     * voci in due categorie non hanno "una" categoria, e sceglierne una a caso
+     * direbbe una cosa falsa proprio nella schermata in cui si va a controllare.
+     */
+    private fun unisci(voci: List<TxnRow>): TxnRow {
+        val prima = voci.first()
+        if (voci.size == 1) return prima
+
+        val unaCategoria = voci.map { it.categoryId }.distinct().singleOrNull()
+        val unConto = voci.map { it.accountId }.distinct().singleOrNull()
+        return prima.copy(
+            lineIds = voci.flatMap { it.lineIds },
+            amount = voci.sumOf { it.amount },
+            amountBase = voci.sumOf { it.amountBase },
+            categoryId = unaCategoria,
+            categoryName = if (unaCategoria != null) prima.categoryName else "più categorie",
+            accountId = unConto ?: "",
+            accountName = if (unConto != null) prima.accountName else "più conti",
+        )
     }
 
     /**
@@ -190,7 +231,7 @@ class HomeRepository(
             .filter { accountIds.isEmpty() || it.accountId in accountIds }
             .map { r ->
                 TxnRow(
-                    lineId = r.lineId,
+                    lineIds = listOf(r.lineId),
                     txnId = r.txnId,
                     date = r.txnDate,
                     note = r.note,

@@ -483,6 +483,19 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **Il dettaglio prima della modifica** (27 agosto) — aprendo un movimento lo
+  si guarda, non lo si modifica: importo, conto, categoria, data, nota, le voci
+  se e' diviso, e cosa sta rimborsando se e' un rimborso. Per cambiarlo c'e' un
+  pulsante che lo dice. Prima ci si trovava dentro il modulo con i campi pronti
+  a essere toccati, ed e' il modo in cui una spesa di due anni fa cambia per
+  sbaglio senza che nessuno se ne accorga.
+- **Un movimento si conta una volta** (27 agosto) — l'elenco di una categoria
+  mostrava le **righe**, quindi un rimborso da centosessanta euro diviso in tre
+  voci compariva tre volte di fila, e toccava capire ogni volta che erano la
+  stessa cosa. Adesso e' un movimento per riga, con l'importo di tutto e il
+  numero di voci accanto. Quello su cui si lavora restano pero' le righe: la
+  ricategorizzazione in blocco sposta le voci che stanno dentro la categoria che
+  si sta guardando, e di una spesa divisa le altre restano dove sono.
 - **Riordino dei conti** (27 agosto) — si tiene premuto un conto e lo si
   trascina dentro il suo gruppo. Non oltre: l'ordine conta fra pari, e un conto
   che scavalcasse l'intestazione finirebbe in una sezione dove il suo posto non
