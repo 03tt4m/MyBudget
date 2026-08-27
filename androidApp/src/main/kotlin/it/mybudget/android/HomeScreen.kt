@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -217,38 +218,44 @@ private fun PannelloPeriodo(
     }
 
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 10.dp)) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            // Schede con la sottolineatura invece di pastiglie: cinque voci in
+            // pastiglia non ci stavano in riga e l'ultima restava tagliata.
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Period.primary.forEach { p ->
-                    FilterChip(
-                        selected = scelto?.period == p,
+                    SchedaPeriodo(
+                        testo = p.label,
+                        selezionata = scelto?.period == p,
                         onClick = { onPeriodo(PeriodSelection.Calendar(p)) },
-                        label = { Text(p.label) },
                     )
                 }
 
                 Box {
-                    FilterChip(
-                        selected = altroAttivo,
+                    // L'etichetta resta "Periodo" anche quando la scelta e'
+                    // dentro al menu: "Quadrimestre" non ci sta e verrebbe
+                    // tagliato, e quale periodo sia lo dice gia' il titolo qui
+                    // sotto. La sottolineatura basta a dire che la scelta e' li'.
+                    SchedaPeriodo(
+                        testo = "Periodo",
+                        selezionata = altroAttivo,
                         onClick = { menuAperto = true },
-                        label = {
-                            Text(
-                                when {
-                                    periodo is PeriodSelection.Custom -> "Personalizzato"
-                                    altroAttivo -> scelto!!.period.label
-                                    else -> "Periodo"
-                                } + "  ▾"
-                            )
-                        },
                     )
                     DropdownMenu(expanded = menuAperto, onDismissRequest = { menuAperto = false }) {
                         Period.secondary.forEach { p ->
+                            val attivo = scelto?.period == p
                             DropdownMenuItem(
-                                text = { Text(p.label) },
+                                text = {
+                                    Text(
+                                        p.label,
+                                        fontWeight = if (attivo) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (attivo) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                },
                                 onClick = {
                                     menuAperto = false
                                     onPeriodo(PeriodSelection.Calendar(p))
@@ -257,7 +264,15 @@ private fun PannelloPeriodo(
                         }
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("Fra due date…") },
+                            text = {
+                                val attivo = periodo is PeriodSelection.Custom
+                                Text(
+                                    "Fra due date…",
+                                    fontWeight = if (attivo) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (attivo) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
                             onClick = { menuAperto = false; scegliIntervallo = true },
                         )
                     }
@@ -275,6 +290,41 @@ private fun PannelloPeriodo(
     }
 }
 
+/**
+ * Una scheda del selettore: il nome, e sotto la barretta che dice qual e'
+ * quella scelta. La barretta e' larga quanto il testo perche' la Column si
+ * dimensiona sul figlio piu' largo, che e' il testo.
+ */
+@Composable
+private fun SchedaPeriodo(testo: String, selezionata: Boolean, onClick: () -> Unit) {
+    val tinta = if (selezionata) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        // IntrinsicSize.Max e non fillMaxWidth: dentro una Row, fillMaxWidth
+        // prende tutta la larghezza disponibile e la prima scheda si mangia la
+        // riga. Cosi' invece la colonna e' larga quanto il suo testo, e la
+        // barretta sotto lo segue.
+        Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 5.dp, vertical = 8.dp)
+            .width(IntrinsicSize.Max),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            testo,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
+            color = tinta,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                .background(if (selezionata) tinta else Color.Transparent)
+        )
+    }
+}
+
 @Composable
 private fun NavigazionePeriodo(
     periodo: PeriodSelection,
@@ -284,6 +334,7 @@ private fun NavigazionePeriodo(
 ) {
     val calendario = periodo as? PeriodSelection.Calendar
     val navigabile = periodo.supportsNavigation && calendario != null
+    val avanti = periodo.canGoForward(oggi)
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -291,7 +342,7 @@ private fun NavigazionePeriodo(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (navigabile) {
-            TextButton(onClick = { onPeriodo(calendario.shifted(-1)) }) { Text("‹") }
+            TextButton(onClick = { onPeriodo(calendario.shifted(-1, oggi)) }) { Text("‹") }
         } else {
             Spacer(Modifier.width(12.dp))
         }
@@ -318,8 +369,12 @@ private fun NavigazionePeriodo(
             }
         }
 
+        // La freccia in avanti resta al suo posto anche quando non serve, cosi'
+        // il titolo non balla da un lato all'altro cambiando periodo.
         if (navigabile) {
-            TextButton(onClick = { onPeriodo(calendario.shifted(1)) }) { Text("›") }
+            TextButton(onClick = { onPeriodo(calendario.shifted(1, oggi)) }, enabled = avanti) {
+                Text("›")
+            }
         } else {
             Spacer(Modifier.width(12.dp))
         }

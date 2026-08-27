@@ -116,6 +116,15 @@ sealed interface PeriodSelection {
     fun isCurrent(today: LocalDate): Boolean
 
     /**
+     * Se ha senso andare avanti.
+     *
+     * Ad agosto, settembre non e' ancora successo: mostrarlo vorrebbe dire far
+     * scorrere l'utente dentro una fila di periodi vuoti. Indietro invece si va
+     * sempre, perche' li' i movimenti ci sono davvero.
+     */
+    fun canGoForward(today: LocalDate): Boolean
+
+    /**
      * La data da proporre quando si aggiunge un movimento mentre si guarda
      * questo periodo.
      *
@@ -134,7 +143,15 @@ sealed interface PeriodSelection {
         override val supportsNavigation get() = period.supportsNavigation
         override fun isCurrent(today: LocalDate) = offset == 0
 
-        fun shifted(by: Int) = copy(offset = offset + by)
+        // Il periodo dopo va bene solo se e' gia' cominciato. Guardando luglio
+        // ad agosto si puo' avanzare; guardando agosto no, perche' settembre
+        // comincia dopo oggi.
+        override fun canGoForward(today: LocalDate) =
+            supportsNavigation && period.range(today, offset + 1).from <= today
+
+        /** Ferma da sola quando andrebbe oltre oggi, invece di fidarsi di chi chiama. */
+        fun shifted(by: Int, today: LocalDate): PeriodSelection.Calendar =
+            if (by > 0 && !canGoForward(today)) this else copy(offset = offset + by)
     }
 
     data class Custom(val from: LocalDate, val to: LocalDate) : PeriodSelection {
@@ -153,6 +170,7 @@ sealed interface PeriodSelection {
 
         override val supportsNavigation get() = false
         override fun isCurrent(today: LocalDate) = today in range(today)
+        override fun canGoForward(today: LocalDate) = false
     }
 }
 

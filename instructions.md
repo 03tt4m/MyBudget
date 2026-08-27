@@ -384,7 +384,9 @@ tranne il campione di test, che è inventato riga per riga.
   mese, anno); trimestre, quadrimestre, semestre e "tutti i tempi" stanno dietro
   la voce Periodo, insieme all'intervallo fra due date scelte sul calendario.
   Un intervallo a mano non si scorre avanti e indietro, perché due date scelte
-  non hanno un precedente.
+  non hanno un precedente. Il selettore è a schede sottolineate e non a
+  pastiglie, così le cinque voci stanno in riga senza tagliarsi. Avanti non si
+  va oltre il periodo corrente: ad agosto, settembre non è ancora successo.
 - **Filtro conti a tendina** — tutti i conti, quelli di un tipo, o uno solo, con
   il saldo di ognuno accanto mentre si sceglie. Con venti conti la fila di
   pastiglie era diventata un nastro da scorrere. Il saldo dei conti scelti è in

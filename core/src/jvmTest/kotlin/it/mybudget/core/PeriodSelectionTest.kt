@@ -115,10 +115,73 @@ class PeriodSelectionTest {
         assertFalse(calendario(Period.ALL).supportsNavigation)
     }
 
+    // ------------------------------------------------ non si va nel futuro
+
+    @Test
+    fun `dal periodo corrente non si va avanti, perche' non e' ancora successo`() {
+        listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR).forEach { p ->
+            assertFalse(
+                calendario(p).canGoForward(oggi),
+                "con ${p.label} corrente, il periodo dopo comincia dopo oggi",
+            )
+        }
+    }
+
+    @Test
+    fun `da un periodo passato si torna avanti fino a quello corrente`() {
+        assertTrue(calendario(Period.MONTH, offset = -1).canGoForward(oggi), "da luglio ad agosto")
+        assertTrue(calendario(Period.MONTH, offset = -12).canGoForward(oggi))
+        assertFalse(calendario(Period.MONTH).canGoForward(oggi), "e li' ci si ferma")
+    }
+
+    @Test
+    fun `avanzare oltre oggi non fa niente invece di portare a settembre`() {
+        val agosto = calendario(Period.MONTH)
+
+        assertEquals(agosto, agosto.shifted(1, oggi), "resta dov'era")
+        assertEquals(
+            LocalDate(2026, 7, 1),
+            agosto.shifted(-1, oggi).range(oggi).from,
+            "indietro invece si va sempre",
+        )
+    }
+
+    @Test
+    fun `l'ultimo giorno del mese si puo' ancora guardare il mese`() {
+        // Il 31 agosto, settembre comincia domani: avanti no, ma il mese
+        // corrente deve restare guardabile senza sorprese.
+        val ultimoGiorno = LocalDate(2026, 8, 31)
+        val agosto = calendario(Period.MONTH)
+
+        assertFalse(agosto.canGoForward(ultimoGiorno))
+        assertTrue(agosto.isCurrent(ultimoGiorno))
+        assertEquals(ultimoGiorno, agosto.suggestedDate(ultimoGiorno))
+    }
+
+    @Test
+    fun `il primo giorno di un mese si puo' tornare indietro e poi riavanti`() {
+        val primoSettembre = LocalDate(2026, 9, 1)
+        val agosto = calendario(Period.MONTH).shifted(-1, primoSettembre)
+
+        assertEquals(LocalDate(2026, 8, 1), agosto.range(primoSettembre).from)
+        assertTrue(agosto.canGoForward(primoSettembre), "settembre e' gia' cominciato")
+        assertEquals(0, agosto.shifted(1, primoSettembre).offset)
+    }
+
+    @Test
+    fun `su un intervallo a mano non c'e' un avanti`() {
+        assertFalse(PeriodSelection.Custom(LocalDate(2026, 1, 1), LocalDate(2026, 1, 31)).canGoForward(oggi))
+    }
+
+    @Test
+    fun `su tutti i tempi non c'e' un avanti`() {
+        assertFalse(calendario(Period.ALL).canGoForward(oggi))
+    }
+
     @Test
     fun `scorrere un periodo cambia lo scostamento e non il periodo`() {
         val agosto = calendario(Period.MONTH)
-        val luglio = agosto.shifted(-1)
+        val luglio = agosto.shifted(-1, oggi)
 
         assertEquals(Period.MONTH, luglio.period)
         assertEquals(LocalDate(2026, 7, 1), luglio.range(oggi).from)
