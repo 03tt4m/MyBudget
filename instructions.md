@@ -1,6 +1,6 @@
 # MyBudget — cosa resta da fare
 
-Stato al 26 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
+Stato al 27 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
 fra Android, Windows e la parte condivisa. È pensato per essere aggiornato:
 quando una voce è fatta, si sposta nella sezione "Fatto" in fondo con una riga
 che dice cosa è cambiato.
@@ -22,10 +22,11 @@ che cambiano davvero l'uso quotidiano.
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
-| Crediti verso persone | quasi | **manca** | fatto |
+| Crediti verso persone | fatto | **manca** | fatto |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
 | Notifiche | **manca** | non previsto | solo tabella |
+| Split multi-riga nell'editor | **manca** | **manca** | fatto |
 | Ricorrenti | **manca** | **manca** | solo tabella |
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
 | Investimenti | **manca** | **manca** | solo tabella |
@@ -44,7 +45,54 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 ⭐ Migrazione dei rimborsi storici — M
+### 1.1 ⭐⭐ Split multi-riga nell'editor — M
+
+**Sale in cima e diventa urgente**, perché adesso l'app crea da sola delle
+transazioni a più righe e l'editor non le sa aprire senza romperle.
+
+L'entrata di un rimborso nasce con una riga per ogni spesa rimborsata più una
+per l'eventuale extra. L'editor invece legge solo `lines.first()` e al
+salvataggio riscrive **una riga sola**: aprire quell'entrata e premere Salva
+fa sparire tutte le righe dopo la prima, e con loro dei soldi che erano
+entrati davvero. La schermata Crediti invita pure a farlo — "tocca per aprire
+l'entrata" — e lo stesso vale per gli split ricostruiti dall'import.
+
+Il modello dati regge già tutto: serve l'interfaccia. Righe aggiungibili a
+mano con conti e categorie diversi, totale che si aggiorna, e le righe
+esistenti mostrate tutte invece che solo la prima.
+
+Finché non c'è, serve almeno un riparo: una transazione a più righe non deve
+poter essere salvata da un editor che ne conosce una sola.
+
+### 1.2 ⭐ Riferimenti alle spese dentro l'entrata di rimborso — S
+
+L'entrata unica c'è già: un rimborso di più crediti scrive una sola entrata
+con dentro una riga per spesa più l'extra in fondo. Quello che manca è che
+quelle righe siano **riferimenti** e non solo testo: adesso la nota dice
+"Cena del 3 marzo 2026", ma da lì non si arriva alla spesa.
+
+Dipende da 1.1: le righe si possono mostrare solo quando l'editor le mostra.
+
+### 1.3 ⭐ Ricerca della categoria in fase di inserimento — S
+
+Con settanta categorie il selettore è una lista da scorrere. Una casella in
+cima che filtra per nome, che cerchi anche nelle sottocategorie e mostri la
+famiglia di appartenenza del risultato, così "farmacia" porta a Salute ›
+Farmacia senza doverla cercare sotto la lettera giusta.
+
+### 1.4 Cancellare le categorie vuote — S
+
+Oggi le categorie si archiviano e basta, ed è giusto per quelle usate: una
+spesa del 2021 rimasta senza categoria sarebbe un buco nello storico. Ma una
+categoria **con zero movimenti** non ha niente da lasciare orfano, e tenerla
+in giro archiviata è solo un modo di sporcare l'elenco.
+
+Va concesso il tasto elimina quando `movements` è zero — per una famiglia,
+contando anche le figlie — e negato con la frase che dice perché quando non lo
+è. Cancellazione logica come tutto il resto, così la sincronizzazione la
+propaga invece di veder ricomparire la categoria dall'altro dispositivo.
+
+### 1.5 ⭐ Migrazione dei rimborsi storici — M
 
 Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
 saldature anche parziali. Manca la conversione dello storico.
@@ -60,17 +108,20 @@ Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
 un'anteprima che mostri gli abbinamenti proposti con il loro grado di
 certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
 
-### 1.2 Import dello storico su Android — S
+### 1.6 Import dello storico su Android — S
 
 Il motore è condiviso e funziona. Manca solo il selettore file
 (`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.3 Impostazioni — S
+### 1.7 Impostazioni — S
 
-La schermata esiste e contiene già l'accesso all'account e la scelta di quali
-conti entrano nel saldo della home. Restano da aggiungere:
+La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
+erano una voce di menu a sé pur essendo esattamente questo, un elenco di
+interruttori. La scelta di quali conti entrano nel saldo della home invece non
+sta più qui: la spunta è dentro il conto, ed era la stessa. Restano da
+aggiungere:
 
 - Tema chiaro, scuro o automatico.
 - **Colore principale scelto a mano** oppure preso dal sistema (Material You),
@@ -83,7 +134,7 @@ conti entrano nel saldo della home. Restano da aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.4 Notifiche — M
+### 1.8 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -102,14 +153,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.5 Widget e inserimento rapido — M
+### 1.9 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.6 Rifiniture della home — S
+### 1.10 Rifiniture della home — S
 
 - Grafico a torta o a barre sopra l'elenco delle categorie.
 - Confronto col periodo precedente ("−12% rispetto a luglio").
@@ -117,12 +168,6 @@ Da implementare con `WorkManager`, senza server:
 - Filtri avanzati: intervallo di importo, tag, persona. Il filtro per conto
   c'è già ed è a tendina, con i saldi dentro.
 - Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo.
-
-### 1.7 Split multi-riga nell'editor — M
-
-Il modello dati regge già gli split e l'import li ricostruisce, ma
-l'interfaccia crea sempre una riga sola. Serve poter aggiungere righe a mano,
-con conti e categorie diversi, e vedere il totale aggiornarsi.
 
 ---
 
@@ -281,14 +326,23 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
   telefono con dentro dati veri: da quel momento ogni modifica alle tabelle
   richiede un `.sqm`. Se ci si dimentica, il primo aggiornamento cancella
   cinque anni di movimenti.
-- **Test su Android.** Il core è coperto da 102 test ma girano solo su JVM.
-  Le due interfacce non hanno test automatici: finora sono state verificate a
-  mano sull'emulatore.
+- **Test su Android.** Il core è coperto da 224 test che girano solo su JVM.
+  Le due interfacce non hanno test automatici, e **non si provano più
+  sull'emulatore**: le build le installa e le prova Matteo sul telefono. Vedi
+  la sezione 5. Questo significa che un difetto di sola interfaccia — un testo
+  che rimanda dove non c'è più niente, un ordinamento rovesciato — non lo trova
+  nessuna verifica automatica: va cercato rileggendo il codice che si è
+  toccato, e chiedendosi da quali altre schermate ci si arriva.
 - **Righe di transazione e chiavi esterne.** Le righe non si cancellano più per
   ricrearle a ogni modifica: si aggiornano al loro posto, e quelle che spariscono
   vengono cancellate in modo logico. È stato necessario per i crediti, che
   puntano a una riga, e varrà anche per gli allegati quando arriveranno. Con le
   chiavi esterne attive il vecchio modo non falliva in silenzio: falliva e basta.
+- **Transazioni a più righe aperte da un editor a una riga.** L'editor legge
+  `lines.first()` e al salvataggio riscrive una riga sola. Riguarda gli split
+  ricostruiti dall'import e adesso anche le entrate di rimborso, che nascono
+  con una riga per spesa. Aprire e salvare fa sparire il resto **senza dire
+  niente**. È la voce 1.1 ed è la prima cosa da sistemare.
 - **Query sul thread principale.** La home, l'editor e i conti leggono il
   database in modo sincrono dentro `remember`. Con 2.400 movimenti regge, ma va
   spostato su un ViewModel con coroutine prima che l'archivio cresca.
@@ -320,14 +374,26 @@ python tools/genera_mappatura.py   # le regole di import dalle regole Python
 
 Se una di queste va cambiata, si corregge la fonte e si rigenera.
 
-**Comandi utili:**
+**Si verifica staticamente, non sull'emulatore.** Dal 27 agosto 2026 la
+divisione del lavoro è questa: qui si scrive il codice, si compila e si fanno
+girare i test del dominio; le build le installa e le prova Matteo sul
+telefono, e riporta cosa non va. L'emulatore Android non si avvia — è lento,
+e soprattutto ha dentro lo storico vero, che ogni prova a mano sporca.
+
+Prima di dire che una cosa è fatta, quindi:
 
 ```
 gradlew :core:jvmTest              # i test del dominio
-gradlew :androidApp:assembleDebug  # APK di debug
+gradlew :androidApp:assembleDebug  # APK di debug, da consegnare
+gradlew build -x lint              # tutto, comprese le due interfacce
 gradlew :desktopApp:run            # app Windows
 gradlew :desktopApp:packageMsi     # installer Windows
 ```
+
+Quello che i test non coprono va coperto leggendo: cambiando un testo o un
+comportamento, cercare **tutti** i punti che ci rimandano. Le voci 1.1 e le
+tre correzioni del 27 agosto sono nate tutte così, da una schermata che
+parlava di una cosa spostata altrove.
 
 Non serve impostare `JAVA_HOME`: il progetto sceglie da sé la JVM tramite
 `gradle/gradle-daemon-jvm.properties`.
@@ -366,9 +432,10 @@ tranne il campione di test, che è inventato riga per riga.
   Liquidità e patrimonio netto tenuti distinti, con i conti in valuta diversa
   elencati a parte invece che sommati senza tassi. Provata sui venti conti veri:
   Intesa passa da −2.970 € al saldo giusto e i totali si muovono di conseguenza.
-- **Menu laterale** — le otto sezioni concordate dietro il pulsante a tre
-  linee: Home, Conti, Categorie, Tag, Pagamenti regolari, Promemoria, Grafici e
-  statistiche, Impostazioni. Quelle non ancora costruite ci sono lo stesso e
+- **Menu laterale** — le sezioni concordate dietro il pulsante a tre linee:
+  Home, Conti, Categorie, Tag, Crediti, Pagamenti regolari, Grafici e
+  statistiche, Impostazioni. I promemoria non hanno una voce loro: sono un
+  elenco di interruttori, e gli interruttori stanno nelle impostazioni. Quelle non ancora costruite ci sono lo stesso e
   aprono una pagina che dice cosa conterranno, invece di comparire dal nulla fra
   sei mesi. L'accesso con Google non è più in cima alla home: sta nelle
   impostazioni, che è dove si tocca una volta e poi mai più.
@@ -382,9 +449,9 @@ tranne il campione di test, che è inventato riga per riga.
 - **Filtro conti a tendina** — tutti i conti, quelli di un tipo, o uno solo, con
   il saldo di ognuno accanto mentre si sceglie. Con venti conti la fila di
   pastiglie era diventata un nastro da scorrere. Il saldo dei conti scelti è in
-  cima alla home, e nelle impostazioni si decide conto per conto chi entra nel
-  totale di "tutti i conti": scegliendo invece un conto preciso il suo saldo si
-  vede comunque, perché l'hai chiesto tu.
+  cima alla home, e chi entra nel totale di "tutti i conti" si decide dentro il
+  conto: scegliendo invece un conto preciso il suo saldo si vede comunque,
+  perché l'hai chiesto tu.
 - **Inserimento riordinato** — conto, categoria e data non sono più pastiglie in
   fila ma tre righe incolonnate, ognuna con quello che chiede a sinistra e la
   risposta a destra. Conto e categoria partono vuoti e vanno scelti: prima
@@ -406,7 +473,7 @@ tranne il campione di test, che è inventato riga per riga.
   Cancellando l'entrata che aveva saldato, il credito si riapre: quei soldi non
   sono più rientrati.
 - **Categorie e tag** — l'albero a due livelli con creazione, rinomina,
-  spostamento fra famiglie, colore, icona e riordino a mano. I due livelli sono
+  spostamento fra famiglie, colore e icona, sempre in ordine alfabetico. I due livelli sono
   tenuti dal core e non dall'interfaccia: mettere una categoria dentro una
   sottocategoria, o una di uscita fra le entrate, viene rifiutato con la frase
   che dice perché. Le categorie non si cancellano, si archiviano, e archiviando
@@ -418,6 +485,30 @@ tranne il campione di test, che è inventato riga per riga.
   acquisti online finiti in "Da categorizzare". Lavora sulle righe e non sulle
   transazioni: una spesa divisa ha righe in categorie diverse, e spostarle tutte
   insieme rovinerebbe proprio i casi per cui lo split esiste.
+- **I rimborsi sono entrate** (27 agosto) — saldare un credito scrive
+  un'entrata sul conto scelto, perché dei soldi che rientrano sono soldi che
+  entrano: senza il movimento il saldo restava indietro di quanto ti avevano
+  restituito, e 316 delle 596 entrate storiche sono rimborsi. L'entrata è
+  **una sola** anche quando i crediti saldati sono cinque, e nasce divisa in
+  righe, una per spesa rimborsata con dentro la sua nota. Quello che arriva in
+  più del dovuto — ne aspettavi 11,99 e te ne danno 12 — prende una riga a sé
+  in fondo invece di gonfiare un credito. Il rimborso si distribuisce dal
+  debito più vecchio, che è quello che aspetta da più tempo. Nella schermata
+  Crediti i chiusi si vedono raggruppati sotto l'entrata che li ha chiusi, e da
+  lì la si apre; quelli senza entrata dietro — i rinunciati, i contanti passati
+  di mano — restano in fondo. Modificando a mano l'entrata, le saldature la
+  seguono: un credito saldato per 50 sotto un movimento che ne dice 40 sono due
+  verità diverse per la stessa cosa.
+- **Riordino dei conti** (27 agosto) — si tiene premuto un conto e lo si
+  trascina dentro il suo gruppo. Non oltre: l'ordine conta fra pari, e un conto
+  che scavalcasse l'intestazione finirebbe in una sezione dove il suo posto non
+  vuol dire niente. Il trascinamento lavora sulle chiavi e non sugli indici,
+  perché in mezzo all'elenco ci sono intestazioni, avvisi e totali.
+- **Ordine alfabetico** (27 agosto) — categorie e tag ovunque, dall'albero al
+  selettore dell'editor. L'ordine non si sceglie più: con settanta categorie si
+  cerca la lettera, e un ordine disposto a mano invecchia male perché ogni voce
+  nuova finisce in fondo. Sta nella query e non nel codice di una schermata,
+  così vale da qualunque porta si entri.
 - **Rettifica di cassa** — "ho contato, ci sono X euro" dalla scheda del conto,
   che scrive la differenza come movimento `adjustment` sulla categoria di
   sistema invece di correggere il saldo iniziale: i soldi non erano sbagliati

@@ -27,11 +27,13 @@ dati finanziari a terzi non necessari.
 | 02 · Nucleo transazioni | **fatto su Android** — inserimento, modifica, calcolatrice |
 | 03 · Sincronizzazione | da fare |
 | 04 · Consultazione | **fatto su Android** — home, periodi, drill-down |
-| 05 · Crediti verso persone | da fare |
+| 05 · Crediti verso persone | **fatto su Android** — il rimborso è un'entrata vera |
 | 06 · Export | da fare |
 | 07 · Comfort | da fare |
 | 08 · Estensioni | da fare |
 | 09 · Condivisione | da fare |
+
+Cosa resta, in ordine, sta in [`instructions.md`](instructions.md).
 
 ## Architettura in breve
 
@@ -57,6 +59,10 @@ gradlew :desktopApp:packageMsi     # installer Windows
 
 Prima serve `local.properties` con `sdk.dir` che punta all'SDK Android;
 non e' versionato perche' dipende dalla macchina.
+
+Le interfacce non hanno test automatici e non si provano sull'emulatore: si
+compila, girano i test del dominio, e l'APK di debug si installa sul telefono
+per la prova vera.
 
 Non serve impostare `JAVA_HOME`: `gradle/gradle-daemon-jvm.properties` chiede
 un JDK 25 e `gradle.properties` dice dove cercarlo, cosi' Gradle usa quello di
