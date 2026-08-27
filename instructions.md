@@ -45,14 +45,7 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 ⭐ Ricerca della categoria in fase di inserimento — S
-
-Con settanta categorie il selettore è una lista da scorrere. Una casella in
-cima che filtra per nome, che cerchi anche nelle sottocategorie e mostri la
-famiglia di appartenenza del risultato, così "farmacia" porta a Salute ›
-Farmacia senza doverla cercare sotto la lettera giusta.
-
-### 1.2 Cancellare le categorie vuote — S
+### 1.1 Cancellare le categorie vuote — S
 
 Oggi le categorie si archiviano e basta, ed è giusto per quelle usate: una
 spesa del 2021 rimasta senza categoria sarebbe un buco nello storico. Ma una
@@ -64,7 +57,7 @@ contando anche le figlie — e negato con la frase che dice perché quando non l
 è. Cancellazione logica come tutto il resto, così la sincronizzazione la
 propaga invece di veder ricomparire la categoria dall'altro dispositivo.
 
-### 1.3 ⭐ Migrazione dei rimborsi storici — M
+### 1.2 ⭐ Migrazione dei rimborsi storici — M
 
 Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
 saldature anche parziali. Manca la conversione dello storico.
@@ -80,14 +73,14 @@ Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
 un'anteprima che mostri gli abbinamenti proposti con il loro grado di
 certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
 
-### 1.4 Import dello storico su Android — S
+### 1.3 Import dello storico su Android — S
 
 Il motore è condiviso e funziona. Manca solo il selettore file
 (`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.5 Impostazioni — S
+### 1.4 Impostazioni — S
 
 La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
 erano una voce di menu a sé pur essendo esattamente questo, un elenco di
@@ -106,7 +99,7 @@ aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.6 Notifiche — M
+### 1.5 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -125,15 +118,18 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.7 Widget e inserimento rapido — M
+### 1.6 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.8 Rifiniture della home — S
+### 1.7 Rifiniture della home — S
 
+- La casella di ricerca anche dove si sceglie la categoria per lo spostamento
+  in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
+  hanno lo stesso elenco lungo.
 - Grafico a torta o a barre sopra l'elenco delle categorie.
 - Confronto col periodo precedente ("−12% rispetto a luglio").
 - Ricerca testuale su tutto lo storico.
@@ -483,6 +479,15 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **Cercare la categoria** (27 agosto) — una casella in cima al selettore
+  dell'inserimento: settanta categorie sono una lista lunga, e chi sta
+  scrivendo una spesa sa già come si chiama quella che vuole. Non guarda
+  accenti né maiuscole — sul telefono l'accento è un tasto tenuto premuto, e
+  pretenderlo vorrebbe dire non trovare niente proprio quando si ha fretta — e
+  dice a quale famiglia appartiene ogni risultato, perché "Farmacia" da solo
+  non direbbe se è quella di Salute. Prima escono quelle che cominciano così.
+  Senza scriverci niente resta l'albero, che è il modo giusto quando la
+  categoria non la si ricorda ma la si riconosce.
 - **Il dettaglio prima della modifica** (27 agosto) — aprendo un movimento lo
   si guarda, non lo si modifica: importo, conto, categoria, data, nota, le voci
   se e' diviso, e cosa sta rimborsando se e' un rimborso. Per cambiarlo c'e' un

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.mybudget.core.account.AccountView
+import it.mybudget.core.perCercare
 import it.mybudget.core.claim.ClaimResult
 import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.db.Category
@@ -706,6 +707,18 @@ private fun Tastierino(
  * Le categorie con le loro icone, famiglia per famiglia.
  * Le sottocategorie ereditano icona e colore di chi le contiene.
  */
+/**
+ * La categoria, cercandola o scorrendola.
+ *
+ * Settanta categorie sono una lista lunga, e chi sta inserendo una spesa sa
+ * gia' come si chiama quella che vuole: la casella in cima ci arriva in tre
+ * lettere. Senza scriverci niente resta l'albero di prima, che e' il modo giusto
+ * quando la categoria non la si ricorda ma la si riconosce.
+ *
+ * La ricerca non guarda accenti ne' maiuscole, e dice a quale famiglia
+ * appartiene ogni risultato: "farmacia" da solo non direbbe se e' quella di
+ * Salute o di un'altra parte.
+ */
 @Composable
 private fun SelettoreCategorie(
     categorie: List<Category>,
@@ -713,10 +726,91 @@ private fun SelettoreCategorie(
     onScegli: (String) -> Unit,
     onChiudi: () -> Unit,
 ) {
+    var cerca by remember { mutableStateOf("") }
     val famiglie = categorie.filter { it.parent_id == null }
+    val perId = remember(categorie) { categorie.associateBy { it.id } }
+
+    val trovate = remember(cerca, categorie) {
+        val chiave = perCercare(cerca.trim())
+        if (chiave.isEmpty()) emptyList()
+        else categorie
+            .filter { perCercare(it.name).contains(chiave) }
+            // Prima quelle che cominciano cosi': cercando "casa" si vuole
+            // Casa, non "Prodotti per la pulizia della casa".
+            .sortedWith(
+                compareBy(
+                    { !perCercare(it.name).startsWith(chiave) },
+                    { perCercare(it.name) },
+                )
+            )
+    }
+
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            item { IntestazioneSelettore("Categoria", onChiudi) }
+            item {
+                IntestazioneSelettore("Categoria", onChiudi)
+                OutlinedTextField(
+                    value = cerca,
+                    onValueChange = { cerca = it },
+                    label = { Text("Cerca") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    trailingIcon = {
+                        if (cerca.isNotEmpty()) {
+                            TextButton(onClick = { cerca = "" }) { Text("✕") }
+                        }
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+
+            if (cerca.isNotBlank()) {
+                if (trovate.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) {
+                            Text(
+                                "Nessuna categoria si chiama così.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                items(trovate, key = { it.id }) { trovata ->
+                    val famiglia = trovata.parent_id?.let { perId[it] }
+                    val tinta = coloreDaHex(trovata.color ?: famiglia?.color)
+                        ?: MaterialTheme.colorScheme.primary
+                    Card(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            .clickable { onScegli(trovata.id) }
+                    ) {
+                        Row(
+                            Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconaCategoria(trovata.icon ?: famiglia?.icon, tinta)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    trovata.name,
+                                    fontWeight = if (trovata.id == selezionata) FontWeight.Bold
+                                    else FontWeight.Medium,
+                                )
+                                famiglia?.let {
+                                    Text(
+                                        "in ${it.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                return@LazyColumn
+            }
+
             items(famiglie, key = { it.id }) { famiglia ->
                 val figli = categorie.filter { it.parent_id == famiglia.id }
                 val tinta = coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary
@@ -758,11 +852,6 @@ private fun SelettoreCategorie(
     }
 }
 
-/**
- * I conti nello stesso ordine e con le stesse icone della sezione Conti:
- * ritrovarli disposti diversamente in due schermate costringe a rileggerli
- * ogni volta invece di andare a colpo sicuro.
- */
 @Composable
 private fun SelettoreConti(
     gruppi: List<it.mybudget.core.account.AccountGroup>,
