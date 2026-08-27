@@ -70,10 +70,17 @@ SET name = :name, parent_id = :parentId, icon = :icon, color = :color,
     updated_at = :updatedAt
 WHERE id = :id;
 
--- Le categorie non si cancellano, si archiviano: i movimenti che le usano
+-- Le categorie usate non si cancellano, si archiviano: i movimenti che le usano
 -- restano, e una spesa del 2021 senza categoria sarebbe un buco nello storico.
 setCategoryArchived:
 UPDATE category SET archived = :archived, updated_at = :updatedAt WHERE id = :id;
+
+-- Quelle che non ha mai usato nessuno invece si cancellano: non c'e' niente da
+-- lasciare orfano, e tenerle archiviate sporca l'elenco e basta. Cancellazione
+-- logica come tutto il resto, altrimenti l'altro dispositivo non saprebbe che
+-- sono sparite e le rimanderebbe indietro alla prima sincronizzazione.
+softDeleteCategory:
+UPDATE category SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 
 setCategorySortOrder:
 UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;

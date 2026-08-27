@@ -5,6 +5,7 @@ import it.mybudget.core.db.Category
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Tag
 import it.mybudget.core.model.CategoryKind
+import it.mybudget.core.setup.DefaultCategories
 
 /** Una categoria con quello che l'interfaccia deve saperne. */
 data class CategoryNode(
@@ -73,9 +74,10 @@ sealed interface CategoryResult {
 /**
  * L'albero delle categorie e l'elenco dei tag.
  *
- * Le categorie non si cancellano mai, si archiviano: i movimenti che le usano
+ * Una categoria usata non si cancella, si archivia: i movimenti che la usano
  * restano dove sono, e una spesa del 2021 rimasta senza categoria sarebbe un
- * buco nello storico che nessuno sa piu' ricostruire.
+ * buco nello storico che nessuno sa piu' ricostruire. Quelle che non ha mai
+ * usato nessuno invece si cancellano: non c'e' niente da lasciare orfano.
  *
  * L'albero e' fermo a due livelli per scelta, non per pigrizia: tre livelli
  * rendono ambiguo dove mettere una spesa e trasformano ogni riepilogo in una
@@ -231,6 +233,71 @@ class CategoryService(
                 db.categoryQueries.setCategoryArchived(if (archived) 1L else 0L, istante, it.id)
             }
         }
+    }
+
+    /**
+     * Cancella una categoria che non ha mai usato nessuno.
+     *
+     * L'archiviazione resta la regola per quelle usate: i movimenti che le
+     * usano restano dove sono, e una spesa del 2021 rimasta senza categoria
+     * sarebbe un buco nello storico. Ma una categoria con zero movimenti non ha
+     * niente da lasciare orfano, e tenerla archiviata sporca l'elenco e basta.
+     *
+     * Una famiglia se ne va con le sue figlie, ma solo se sono vuote anche
+     * loro: cancellare la madre lasciando in giro delle figlie usate le
+     * renderebbe irraggiungibili senza cancellarle davvero. Il conteggio si
+     * rifa' qui invece di chiederlo a [node], che di una famiglia riporta i
+     * soli movimenti suoi e direbbe zero anche quando le figlie sono piene.
+     *
+     * Cancellazione **logica**: la riga resta con la data. E' l'unico modo
+     * perche' la sparizione arrivi anche all'altro dispositivo, invece di
+     * vedersi rimandare indietro la categoria alla prima sincronizzazione.
+     */
+    fun deleteCategory(id: String): CategoryResult {
+        val riga = db.categoryQueries.selectCategoryById(id).executeAsOneOrNull()
+            ?.takeIf { it.deleted_at == null }
+            ?: return CategoryResult.Invalid(listOf("La categoria non esiste più."))
+
+        val figlie = db.categoryQueries.selectChildCategories(ledgerId, id).executeAsList()
+
+        // Le categorie di sistema stanno dentro "Altro", quindi non basta
+        // guardare quella che si sta cancellando: portandosi via la famiglia si
+        // porterebbe via anche la rettifica di cassa.
+        val sistema = DefaultCategories.systemIds(ledgerId)
+        val intoccabile = (figlie.map { it.id } + id).firstOrNull { it in sistema }
+        if (intoccabile != null) {
+            val nome =
+                if (intoccabile == id) riga.name
+                else figlie.first { it.id == intoccabile }.name
+            return CategoryResult.Invalid(
+                listOf("“$nome” serve all'app: si può archiviare, non cancellare.")
+            )
+        }
+
+        val usi = db.categoryQueries.usageByCategory(ledgerId).executeAsList()
+            .associate { it.categoryId to it.movements.toInt() }
+        val proprie = usi[id] ?: 0
+        val delleFiglie = figlie.sumOf { usi[it.id] ?: 0 }
+
+        if (proprie + delleFiglie > 0) {
+            return CategoryResult.Invalid(
+                listOf(
+                    if (proprie == 0)
+                        "Le sottocategorie di “${riga.name}” sono usate da $delleFiglie " +
+                            "movimenti: si può archiviare, non cancellare."
+                    else
+                        "“${riga.name}” è usata da ${proprie + delleFiglie} movimenti: " +
+                            "si può archiviare, non cancellare."
+                )
+            )
+        }
+
+        val istante = now()
+        db.transaction {
+            figlie.forEach { db.categoryQueries.softDeleteCategory(istante, it.id) }
+            db.categoryQueries.softDeleteCategory(istante, id)
+        }
+        return CategoryResult.Saved(id)
     }
 
     /**

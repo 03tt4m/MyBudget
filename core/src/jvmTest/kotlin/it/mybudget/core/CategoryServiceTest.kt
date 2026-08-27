@@ -291,6 +291,80 @@ class CategoryServiceTest {
         assertEquals(nomi.sortedBy { it.lowercase() }, nomi)
     }
 
+    // ---------------------------------------------------------- cancellazione
+
+    @Test
+    fun `una categoria che non ha mai usato nessuno si cancella`() {
+        val nuova = (categorie.createCategory(
+            CategoryDraft(name = "Provvisoria", kind = CategoryKind.EXPENSE)
+        ) as CategoryResult.Saved).id
+
+        val esito = categorie.deleteCategory(nuova)
+
+        assertTrue(esito is CategoryResult.Saved, "$esito")
+        assertNull(categorie.node(nuova), "non esiste piu'")
+        assertTrue(categorie.tree(CategoryKind.EXPENSE).none { it.id == nuova })
+    }
+
+    @Test
+    fun `una famiglia vuota se ne va con le sue figlie vuote`() {
+        val famiglia = (categorie.createCategory(
+            CategoryDraft(name = "Provvisoria", kind = CategoryKind.EXPENSE)
+        ) as CategoryResult.Saved).id
+        val figlia = (categorie.createCategory(
+            CategoryDraft(name = "Sotto", kind = CategoryKind.EXPENSE, parentId = famiglia)
+        ) as CategoryResult.Saved).id
+
+        assertTrue(categorie.deleteCategory(famiglia) is CategoryResult.Saved)
+
+        assertNull(categorie.node(famiglia))
+        assertNull(categorie.node(figlia), "una figlia orfana sarebbe irraggiungibile")
+    }
+
+    @Test
+    fun `una categoria usata non si cancella`() {
+        spesa(slug("alimentari"), 3_000)
+
+        val esito = categorie.deleteCategory(slug("alimentari"))
+
+        assertTrue(esito is CategoryResult.Invalid)
+        assertTrue(esito.problems.single().contains("archiviare"), esito.problems.single())
+        assertNotNull(categorie.node(slug("alimentari")), "e' rimasta dov'era")
+    }
+
+    @Test
+    fun `una famiglia vuota con una figlia usata non si cancella`() {
+        // Il conteggio di una famiglia va fatto con le figlie dentro: guardando
+        // solo i suoi, "Alimentari" risulterebbe vuota e se ne porterebbe via
+        // la spesa al supermercato.
+        spesa(slug("alimentari-spesa-supermercato"), 3_000)
+
+        val esito = categorie.deleteCategory(slug("alimentari"))
+
+        assertTrue(esito is CategoryResult.Invalid, "$esito")
+        assertNotNull(categorie.node(slug("alimentari-spesa-supermercato")))
+    }
+
+    @Test
+    fun `le categorie che servono all'app non si cancellano`() {
+        // Sparendo, la prima rettifica di cassa scriverebbe una riga che punta
+        // a una categoria che non c'e' piu'.
+        val esito = categorie.deleteCategory(slug("altro-rettifiche-di-cassa"))
+
+        assertTrue(esito is CategoryResult.Invalid, "$esito")
+        assertNotNull(categorie.node(slug("altro-rettifiche-di-cassa")))
+    }
+
+    @Test
+    fun `cancellare la famiglia non si porta via le categorie di sistema`() {
+        // "Rettifiche di cassa" e "Non categorizzato" stanno dentro "Altro":
+        // senza guardare le figlie, cancellare Altro le portarebbe con se'.
+        val esito = categorie.deleteCategory(slug("altro"))
+
+        assertTrue(esito is CategoryResult.Invalid, "$esito")
+        assertNotNull(categorie.node(slug("altro-rettifiche-di-cassa")))
+    }
+
     // ------------------------------------------------------------ archiviazione
 
     @Test

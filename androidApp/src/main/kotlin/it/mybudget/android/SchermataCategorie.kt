@@ -62,9 +62,10 @@ import it.mybudget.core.model.CategoryKind
  * disporre a mano: con settanta categorie si cerca la lettera, non il posto in
  * cui le si era messe sei mesi fa.
  *
- * Non c'e' un pulsante per cancellare. Le categorie si archiviano: i movimenti
- * che le usano restano, e una spesa del 2021 rimasta senza categoria sarebbe un
- * buco nello storico che nessuno sa piu' ricostruire.
+ * Una categoria usata non si cancella, si archivia: i movimenti che la usano
+ * restano, e una spesa del 2021 rimasta senza categoria sarebbe un buco nello
+ * storico che nessuno sa piu' ricostruire. Quelle che non ha mai usato nessuno
+ * invece si eliminano, perche' non c'e' niente da lasciare orfano.
  */
 @Composable
 fun SchermataCategorie(
@@ -76,6 +77,7 @@ fun SchermataCategorie(
     var genere by remember { mutableStateOf(CategoryKind.EXPENSE) }
     var mostraArchiviate by remember { mutableStateOf(false) }
     var inModifica by remember { mutableStateOf<CategoryDraft?>(null) }
+    var problema by remember { mutableStateOf<String?>(null) }
 
     val albero = remember(genere, revisione, mostraArchiviate) {
         categorie.tree(genere, includeArchived = mostraArchiviate)
@@ -134,12 +136,12 @@ fun SchermataCategorie(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = genere == CategoryKind.EXPENSE,
-                            onClick = { genere = CategoryKind.EXPENSE },
+                            onClick = { genere = CategoryKind.EXPENSE; problema = null },
                             label = { Text("Uscite") },
                         )
                         FilterChip(
                             selected = genere == CategoryKind.INCOME,
-                            onClick = { genere = CategoryKind.INCOME },
+                            onClick = { genere = CategoryKind.INCOME; problema = null },
                             label = { Text("Entrate") },
                         )
                     }
@@ -166,6 +168,23 @@ fun SchermataCategorie(
                     }
                 }
 
+                problema?.let { testo ->
+                    item {
+                        Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .clickable { problema = null }
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                testo,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+
                 items(albero, key = { it.id }) { famiglia ->
                     Famiglia(
                         famiglia = famiglia,
@@ -173,6 +192,17 @@ fun SchermataCategorie(
                         onArchivia = { nodo, archivia ->
                             categorie.setCategoryArchived(nodo.id, archivia)
                             aggiornato()
+                        },
+                        onElimina = { nodo ->
+                            when (val esito = categorie.deleteCategory(nodo.id)) {
+                                is CategoryResult.Saved -> { problema = null; aggiornato() }
+                                // Il controllo vero sta nel core, e puo' dire di
+                                // no anche quando il menu aveva detto di si':
+                                // la spesa potrebbe essere arrivata nel
+                                // frattempo dall'altro dispositivo.
+                                is CategoryResult.Invalid ->
+                                    problema = esito.problems.joinToString("\n")
+                            }
                         },
                         onNuovaFiglia = {
                             inModifica = CategoryDraft(name = "", kind = genere, parentId = it.id)
@@ -201,6 +231,7 @@ private fun Famiglia(
     famiglia: CategoryNode,
     onModifica: (CategoryNode) -> Unit,
     onArchivia: (CategoryNode, Boolean) -> Unit,
+    onElimina: (CategoryNode) -> Unit,
     onNuovaFiglia: (CategoryNode) -> Unit,
 ) {
     var aperta by remember { mutableStateOf(false) }
@@ -244,6 +275,7 @@ private fun Famiglia(
                     nodo = famiglia,
                     onModifica = onModifica,
                     onArchivia = onArchivia,
+                    onElimina = onElimina,
                     onNuovaFiglia = onNuovaFiglia,
                 )
             }
@@ -274,6 +306,7 @@ private fun Famiglia(
                         nodo = figlia,
                         onModifica = onModifica,
                         onArchivia = onArchivia,
+                        onElimina = onElimina,
                         onNuovaFiglia = null,
                     )
                 }
@@ -291,10 +324,45 @@ private fun MenuCategoria(
     nodo: CategoryNode,
     onModifica: (CategoryNode) -> Unit,
     onArchivia: (CategoryNode, Boolean) -> Unit,
+    onElimina: (CategoryNode) -> Unit,
     onNuovaFiglia: ((CategoryNode) -> Unit)?,
 ) {
     var aperto by remember { mutableStateOf(false) }
     var confermaArchiviazione by remember { mutableStateOf(false) }
+    var confermaCancellazione by remember { mutableStateOf(false) }
+
+    // Il conteggio di una famiglia comprende gia' quello delle figlie, quindi
+    // basta guardare quello: se e' zero non c'e' niente da lasciare orfano.
+    val vuota = nodo.movements == 0
+
+    if (confermaCancellazione) {
+        val figlie = nodo.children.size
+        AlertDialog(
+            onDismissRequest = { confermaCancellazione = false },
+            title = { Text("Eliminare “${nodo.name}”?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Non la usa nessun movimento, quindi non lascia buchi. ")
+                        append("L'operazione non si annulla.")
+                        if (figlie > 0) {
+                            append("\n\nSe ne vanno anche le sue $figlie sottocategorie, ")
+                            append("vuote anche loro.")
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confermaCancellazione = false
+                    onElimina(nodo)
+                }) { Text("Elimina") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaCancellazione = false }) { Text("Annulla") }
+            },
+        )
+    }
 
     if (confermaArchiviazione) {
         val figlie = nodo.children.size
@@ -347,6 +415,23 @@ private fun MenuCategoria(
                     aperto = false
                     if (nodo.archived) onArchivia(nodo, false) else confermaArchiviazione = true
                 },
+            )
+            // Elimina c'e' sempre, spento quando non si puo': sparendo del
+            // tutto lascerebbe a chiedersi se esiste da qualche altra parte.
+            DropdownMenuItem(
+                enabled = vuota,
+                text = {
+                    Column {
+                        Text("Elimina")
+                        if (!vuota) {
+                            Text(
+                                "la usano ${movimenti(nodo.movements)}",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                },
+                onClick = { aperto = false; confermaCancellazione = true },
             )
         }
     }

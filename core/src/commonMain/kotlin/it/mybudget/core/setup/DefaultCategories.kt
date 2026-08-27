@@ -146,6 +146,19 @@ object DefaultCategories {
     fun refundId(ledgerId: String): String =
         it.mybudget.core.Ids.scoped(ledgerId, REFUND_SLUG)
 
+    /**
+     * Le categorie su cui l'app fa affidamento per scrivere da sola: la
+     * rettifica di cassa, il rimborso, e dove atterrano gli acquisti importati
+     * senza dettaglio. Si archiviano come le altre, ma non si cancellano:
+     * sparendo, la prima rettifica di cassa scriverebbe una riga che punta a
+     * una categoria che non c'e' piu'.
+     */
+    fun systemIds(ledgerId: String): Set<String> = setOf(
+        cashAdjustmentId(ledgerId),
+        uncategorisedId(ledgerId),
+        refundId(ledgerId),
+    )
+
     /** Dove finiscono gli acquisti importati senza dettaglio sufficiente. */
     fun uncategorisedId(ledgerId: String): String =
         it.mybudget.core.Ids.scoped(ledgerId, UNCATEGORISED_SLUG)

@@ -45,19 +45,7 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 Cancellare le categorie vuote — S
-
-Oggi le categorie si archiviano e basta, ed è giusto per quelle usate: una
-spesa del 2021 rimasta senza categoria sarebbe un buco nello storico. Ma una
-categoria **con zero movimenti** non ha niente da lasciare orfano, e tenerla
-in giro archiviata è solo un modo di sporcare l'elenco.
-
-Va concesso il tasto elimina quando `movements` è zero — per una famiglia,
-contando anche le figlie — e negato con la frase che dice perché quando non lo
-è. Cancellazione logica come tutto il resto, così la sincronizzazione la
-propaga invece di veder ricomparire la categoria dall'altro dispositivo.
-
-### 1.2 ⭐ Migrazione dei rimborsi storici — M
+### 1.1 ⭐ Migrazione dei rimborsi storici — M
 
 Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
 saldature anche parziali. Manca la conversione dello storico.
@@ -73,14 +61,14 @@ Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
 un'anteprima che mostri gli abbinamenti proposti con il loro grado di
 certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
 
-### 1.3 Import dello storico su Android — S
+### 1.2 Import dello storico su Android — S
 
 Il motore è condiviso e funziona. Manca solo il selettore file
 (`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.4 Impostazioni — S
+### 1.3 Impostazioni — S
 
 La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
 erano una voce di menu a sé pur essendo esattamente questo, un elenco di
@@ -99,7 +87,7 @@ aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.5 Notifiche — M
+### 1.4 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -118,14 +106,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.6 Widget e inserimento rapido — M
+### 1.5 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.7 Rifiniture della home — S
+### 1.6 Rifiniture della home — S
 
 - La casella di ricerca anche dove si sceglie la categoria per lo spostamento
   in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
@@ -479,6 +467,18 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **Eliminare le categorie vuote** (27 agosto) — una categoria che non ha mai
+  usato nessuno si cancella, perché non ha niente da lasciare orfano e tenerla
+  archiviata sporca l'elenco e basta. Quelle usate restano archiviabili e non
+  cancellabili: una spesa del 2021 senza categoria sarebbe un buco nello
+  storico. Una famiglia se ne va con le sue figlie, ma solo se sono vuote anche
+  loro — cancellare la madre lasciando in giro delle figlie usate le renderebbe
+  irraggiungibili senza cancellarle davvero. Le tre categorie su cui l'app fa
+  affidamento per scrivere da sola (rettifica di cassa, rimborso, dove atterrano
+  gli acquisti importati senza dettaglio) non si cancellano nemmeno da vuote, e
+  nemmeno portandosi via la famiglia che le contiene: stanno tutte dentro
+  "Altro". Cancellazione logica, così la sparizione arriva anche all'altro
+  dispositivo invece di vedersi rimandare indietro la categoria.
 - **Cercare la categoria** (27 agosto) — una casella in cima al selettore
   dell'inserimento: settanta categorie sono una lista lunga, e chi sta
   scrivendo una spesa sa già come si chiama quella che vuole. Non guarda
