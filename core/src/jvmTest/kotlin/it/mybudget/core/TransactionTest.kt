@@ -369,6 +369,71 @@ class TransactionTest {
 
     // ------------------------------------------------------- impalcatura
 
+    // -------------------------------------------------------------- i tag
+
+    @Test
+    fun `i tag si attaccano a un movimento e si ritrovano`() {
+        val tag = tag("viaggio-usa", "Viaggio USA 2022")
+
+        val esito = service.save(
+            spesa(3_000, "Benzina", "trasporti").copy(tagIds = setOf(tag))
+        )
+        assertTrue(esito is SaveResult.Saved)
+
+        assertEquals(setOf(tag), service.load(esito.id)?.tagIds)
+    }
+
+    @Test
+    fun `un tag tolto e salvato se ne va davvero`() {
+        // Prima non lo faceva nessuno: al salvataggio si scrivevano solo i tag
+        // spuntati, e quelli tolti restavano attaccati. Riaprendo il movimento
+        // tornavano spuntati, e sembrava che il salvataggio non funzionasse.
+        val viaggio = tag("viaggio", "Viaggio")
+        val famiglia = tag("famiglia", "Famiglia")
+        val id = (service.save(
+            spesa(3_000, "Benzina", "trasporti").copy(tagIds = setOf(viaggio, famiglia))
+        ) as SaveResult.Saved).id
+
+        val ricaricata = service.load(id)!!
+        service.save(ricaricata.copy(tagIds = setOf(famiglia)))
+
+        assertEquals(setOf(famiglia), service.load(id)?.tagIds)
+    }
+
+    @Test
+    fun `un tag tolto e rimesso torna vivo`() {
+        // La cancellazione e' logica: la riga resta con la data di
+        // cancellazione, e rimettendo il tag va rimessa a nullo invece di
+        // lasciare il tag sepolto sotto una riga che dice che non c'e' piu'.
+        val viaggio = tag("viaggio", "Viaggio")
+        val id = (service.save(
+            spesa(3_000, "Benzina", "trasporti").copy(tagIds = setOf(viaggio))
+        ) as SaveResult.Saved).id
+
+        service.save(service.load(id)!!.copy(tagIds = emptySet()))
+        assertTrue(service.load(id)!!.tagIds.isEmpty())
+
+        service.save(service.load(id)!!.copy(tagIds = setOf(viaggio)))
+        assertEquals(setOf(viaggio), service.load(id)?.tagIds)
+    }
+
+    @Test
+    fun `un movimento senza tag non ne inventa`() {
+        val esito = service.save(spesa(3_000, "Benzina", "trasporti"))
+        assertTrue(service.load((esito as SaveResult.Saved).id)!!.tagIds.isEmpty())
+    }
+
+    private fun tag(slug: String, nome: String): String {
+        val id = Ids.scoped(ledgerId, slug)
+        db.categoryQueries.insertTag(
+            it.mybudget.core.db.Tag(
+                id = id, ledger_id = ledgerId, name = nome, color = null,
+                archived = 0, updated_at = now, deleted_at = null, modified_by = null,
+            )
+        )
+        return id
+    }
+
     private fun spesa(
         centesimi: Long, nota: String, categoria: String, conto: String = "A_BANCA",
     ) = TransactionDraft(

@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -21,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -37,12 +40,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.AccountView
 import it.mybudget.core.home.Period
+import it.mybudget.core.notify.GIORNI_DELLA_SETTIMANA
+import it.mybudget.core.notify.NotificationFrequency
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.notify.NotificationSetting
 
@@ -52,6 +60,11 @@ import it.mybudget.core.notify.NotificationSetting
  * Quello che si tocca una volta e poi mai piu': l'account Google, che sta qui e
  * non in cima alla home, e i promemoria, che erano una voce del menu a se' pur
  * essendo esattamente questo - un elenco di interruttori.
+ *
+ * Le scelte sono menu a tendina e non file di righe o di pastiglie: sono tutte
+ * "una fra queste", e in un menu la risposta corrente si legge sulla riga
+ * chiusa invece di doverla cercare fra otto alternative aperte. La pagina
+ * intera si scorre in uno schermo, che era il punto.
  *
  * Quali conti entrano nel saldo della home invece non sta piu' qui: la spunta
  * e' dentro il conto, ed era la stessa. Due interruttori per la stessa cosa
@@ -88,6 +101,25 @@ fun SchermataImpostazioni(
     }
     val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
     val simbolo = simboli[elenco.baseCurrency] ?: elenco.baseCurrency
+
+    // Gli avvisi si rileggono **qui**, e non dentro `items` della lista.
+    // Dentro, la rilettura non e' un valore osservato: la lista pigra si tiene
+    // gli elementi che le sono stati dati e non ha modo di sapere che il
+    // database e' cambiato, cosi' l'interruttore restava disegnato dov'era e si
+    // spostava solo uscendo e rientrando nell'app - l'animazione non partiva
+    // perche' non c'era niente da animare.
+    val impostazioni = remember(revisione) { avvisi.settings() }
+    var avvisiAperti by remember { mutableStateOf(false) }
+
+    fun aggiorna(nuova: NotificationSetting) {
+        avvisi.update(nuova)
+        // Il controllo periodico esiste solo se serve: spegnere l'ultimo
+        // avviso deve spegnere anche lui, altrimenti resta un risveglio ogni
+        // ora per non dire niente.
+        if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
+        else AvvisiWorker.spegni(contesto)
+        revisione++
+    }
 
     Column(Modifier.fillMaxSize()) {
         BarraSuperiore(titolo = "Impostazioni", onApriMenu = onApriMenu)
@@ -145,52 +177,54 @@ fun SchermataImpostazioni(
                 }
             }
 
+            // Aspetto e colore erano due sezioni con lo stesso oggetto - come si
+            // vede l'app - e la seconda cambiava altezza da sola quando si
+            // passava al colore scelto a mano, facendo saltare la pagina.
             item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Aspetto")
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(vertical = 6.dp)) {
-                        Tema.entries.forEach { scelta ->
-                            RigaScelta(
-                                titolo = scelta.etichetta,
-                                nota = scelta.descrizione,
-                                scelta = remember(revisione) { preferenze.tema } == scelta,
-                                onClick = { preferenze.tema = scelta; cambiata() },
-                            )
-                        }
-                    }
-                }
-            }
+                    Column {
+                        val tema = remember(revisione) { preferenze.tema }
+                        RigaTendina(
+                            etichetta = "Tema",
+                            nota = tema.descrizione,
+                            scelto = tema,
+                            voci = Tema.entries,
+                            nome = { it.etichetta },
+                            onScegli = { preferenze.tema = it; cambiata() },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
 
-            item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Colore principale")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(vertical = 6.dp)) {
+                        // Il colore di sistema e i colori scelti a mano erano
+                        // due domande - "quale dei due modi" e poi "quale dei
+                        // otto" - e sono una sola: quella che si vede in cima
+                        // all'app. Qui e' una tendina di nove voci.
                         val diSistema = remember(revisione) { preferenze.coloreDiSistema }
-                        RigaScelta(
-                            titolo = "Quello del sistema",
-                            nota =
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
-                                    "Segue lo sfondo del telefono"
-                                else "Il tuo Android è troppo vecchio per averlo",
-                            scelta = diSistema,
-                            onClick = { preferenze.coloreDiSistema = true; cambiata() },
+                        val scelto = remember(revisione) { preferenze.colore }
+                        val vecchio =
+                            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
+                        RigaTendina(
+                            etichetta = "Colore principale",
+                            nota = when {
+                                !diSistema -> "Uno degli otto che si leggono sul chiaro e sullo scuro"
+                                vecchio -> "Il tuo Android è troppo vecchio: vale il colore scelto a mano"
+                                else -> "Segue lo sfondo del telefono"
+                            },
+                            scelto = if (diSistema) null else Preferenze.COLORI.firstOrNull { it.hex == scelto },
+                            voci = listOf<ColorePreferito?>(null) + Preferenze.COLORI,
+                            nome = { it?.nome ?: "Quello del sistema" },
+                            tinta = { it?.let { c -> coloreDaHex(c.hex) } },
+                            onScegli = { colore ->
+                                if (colore == null) {
+                                    preferenze.coloreDiSistema = true
+                                } else {
+                                    preferenze.coloreDiSistema = false
+                                    preferenze.colore = colore.hex
+                                }
+                                cambiata()
+                            },
                         )
-                        RigaScelta(
-                            titolo = "Scelto da te",
-                            nota = "Uno di questi otto",
-                            scelta = !diSistema,
-                            onClick = { preferenze.coloreDiSistema = false; cambiata() },
-                        )
-                        if (!diSistema) {
-                            Spacer(Modifier.height(4.dp))
-                            TavolozzaPreferita(
-                                scelto = remember(revisione) { preferenze.colore },
-                                onScegli = { preferenze.colore = it; cambiata() },
-                            )
-                            Spacer(Modifier.height(10.dp))
-                        }
                     }
                 }
             }
@@ -199,31 +233,19 @@ fun SchermataImpostazioni(
                 Spacer(Modifier.height(10.dp))
                 Sezione("Da cosa si parte")
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Periodo della home", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Su cosa si apre l'app. Prima ripartiva da “Mese” tutte le volte.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Column {
+                        RigaTendina(
+                            etichetta = "Periodo della home",
+                            nota = "Su cosa si apre l'app. Prima ripartiva da “Mese” tutte le volte.",
+                            scelto = remember(revisione) { preferenze.periodo },
+                            // Tutti, non piu' i soli quattro sempre in vista:
+                            // in una tendina ci stanno, e chi guarda sempre il
+                            // trimestre non aveva modo di dirlo.
+                            voci = Period.entries.toList(),
+                            nome = { it.label },
+                            onScegli = { preferenze.periodo = it; cambiata() },
                         )
-                        Spacer(Modifier.height(8.dp))
-                        ScelteInFila(
-                            voci = PERIODI.map { it.label },
-                            scelta = PERIODI.indexOf(remember(revisione) { preferenze.periodo }),
-                            onScegli = { preferenze.periodo = PERIODI[it]; cambiata() },
-                        )
-
-                        Spacer(Modifier.height(18.dp))
-                        Text("Conto di un movimento nuovo", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Proposto aprendo il +, e si può sempre cambiare. La categoria " +
-                                "resta vuota comunque: quella cambia a ogni spesa, ed è così " +
-                                "che nello storico sono finiti sessanta acquisti nella " +
-                                "categoria sbagliata.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         SceltaConto(
                             conti = elenco.active.flatMap { it.accounts },
                             scelto = remember(revisione) { preferenze.contoPredefinito },
@@ -253,21 +275,24 @@ fun SchermataImpostazioni(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+
+                // Dieci schede aperte occupavano tre schermate e spingevano i
+                // conti fuori dalla pagina. Chiuse dentro una riga che dice
+                // quante ne sono accese, le impostazioni tornano lunghe quanto
+                // uno schermo, e chi cerca "il tema" non deve piu' scorrere
+                // dieci interruttori per arrivarci.
+                CartellaAvvisi(
+                    accesi = impostazioni.count { it.enabled },
+                    totale = impostazioni.size,
+                    aperta = avvisiAperti,
+                    onApri = { avvisiAperti = !avvisiAperti },
+                )
             }
 
-            items(avvisi.settings(), key = { it.kind.code }) { impostazione ->
-                RigaAvviso(
-                    impostazione = impostazione,
-                    onCambia = { nuova ->
-                        avvisi.update(nuova)
-                        // Il controllo periodico esiste solo se serve: spegnere
-                        // l'ultimo avviso deve spegnere anche lui, altrimenti
-                        // resta un risveglio ogni ora per non dire niente.
-                        if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
-                        else AvvisiWorker.spegni(contesto)
-                        cambiata()
-                    },
-                )
+            if (avvisiAperti) {
+                items(impostazioni, key = { it.kind.code }) { impostazione ->
+                    RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
+                }
             }
 
             item {
@@ -314,11 +339,50 @@ fun SchermataImpostazioni(
     }
 }
 
+/** La riga che apre e chiude l'elenco degli avvisi, e intanto dice come sta. */
+@Composable
+private fun CartellaAvvisi(
+    accesi: Int,
+    totale: Int,
+    aperta: Boolean,
+    onApri: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onApri).padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Gli avvisi, uno per uno", fontWeight = FontWeight.Medium)
+                Text(
+                    when (accesi) {
+                        0 -> "Nessuno acceso, su $totale"
+                        1 -> "Uno acceso su $totale"
+                        else -> "$accesi accesi su $totale"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (aperta) "▴" else "▾",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /**
  * Un avviso con il suo interruttore, e sotto quello che si puo' regolare.
  *
  * I due che aspettano il loro modulo restano elencati e spenti: una voce che
  * compare dal nulla fra sei mesi e' peggio di una voce che dice cosa aspetta.
+ *
+ * Le regolazioni compaiono solo quando l'avviso e' acceso, con l'animazione di
+ * apertura: sono cinque righe per dieci avvisi, e mostrarle sempre vorrebbe
+ * dire cinquanta righe di cui quarantacinque non contano niente.
  */
 @Composable
 private fun RigaAvviso(
@@ -340,6 +404,13 @@ private fun RigaAvviso(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (impostazione.enabled && impostazione.kind.pronto) {
+                        Text(
+                            impostazione.riassunto(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Switch(
@@ -349,26 +420,95 @@ private fun RigaAvviso(
                 )
             }
 
-            if (impostazione.enabled && impostazione.kind.pronto) {
-                impostazione.kind.soglia?.let { cosa ->
-                    Spacer(Modifier.height(8.dp))
-                    Regolatore(
-                        etichetta = cosa,
-                        valore = impostazione.threshold,
-                        onCambia = { onCambia(impostazione.copy(threshold = it)) },
-                    )
+            AnimatedVisibility(visible = impostazione.enabled && impostazione.kind.pronto) {
+                Column {
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider()
+                    Quando(impostazione, onCambia)
+
+                    impostazione.kind.soglia?.let { cosa ->
+                        Spacer(Modifier.height(4.dp))
+                        Regolatore(
+                            etichetta = cosa,
+                            valore = impostazione.threshold,
+                            onCambia = { onCambia(impostazione.copy(threshold = it)) },
+                        )
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
-                Regolatore(
-                    etichetta = "non prima delle",
-                    valore = impostazione.timeOfDay / 60L,
-                    minimo = 0, massimo = 23,
-                    formato = { "${it}:00" },
-                    onCambia = { onCambia(impostazione.copy(timeOfDay = (it * 60).toInt())) },
-                )
             }
         }
     }
+}
+
+/**
+ * Quando esce l'avviso: la cadenza, il giorno che la cadenza richiede, e l'ora.
+ *
+ * La cadenza si sceglie per ogni avviso e non e' piu' decisa dal tipo: "il
+ * credito fermo, tutte le domeniche" e "il credito fermo, ogni tre giorni" sono
+ * entrambe risposte sensate, e quale sia la propria non poteva saperlo il
+ * codice.
+ */
+@Composable
+private fun Quando(
+    impostazione: NotificationSetting,
+    onCambia: (NotificationSetting) -> Unit,
+) {
+    RigaTendina(
+        etichetta = "Ogni quanto",
+        scelto = impostazione.frequency,
+        voci = NotificationFrequency.entries,
+        nome = { it.etichetta },
+        compatta = true,
+        onScegli = { onCambia(impostazione.copy(frequency = it)) },
+    )
+
+    when (impostazione.frequency) {
+        NotificationFrequency.DAILY ->
+            Regolatore(
+                etichetta = "ogni quanti giorni",
+                valore = impostazione.intervalDays.toLong(),
+                minimo = 1, massimo = 365,
+                formato = { if (it == 1L) "tutti i giorni" else "$it" },
+                onCambia = { onCambia(impostazione.copy(intervalDays = it.toInt())) },
+            )
+
+        NotificationFrequency.WEEKLY ->
+            RigaTendina(
+                etichetta = "Il giorno",
+                scelto = impostazione.dayOfWeek,
+                voci = listOf<Int?>(null) + (1..7).toList(),
+                nome = { it?.let { g -> GIORNI_DELLA_SETTIMANA[g - 1] } ?: "Il primo giorno utile" },
+                compatta = true,
+                onScegli = { onCambia(impostazione.copy(dayOfWeek = it)) },
+            )
+
+        NotificationFrequency.MONTHLY ->
+            RigaTendina(
+                etichetta = "Il giorno",
+                scelto = impostazione.dayOfMonth,
+                voci = listOf<Int?>(null, NotificationSetting.ULTIMO_DEL_MESE) + (1..31).toList(),
+                nome = { giorno ->
+                    when (giorno) {
+                        null -> "Il primo giorno utile"
+                        NotificationSetting.ULTIMO_DEL_MESE -> "L'ultimo del mese"
+                        else -> "Il $giorno"
+                    }
+                },
+                compatta = true,
+                onScegli = { onCambia(impostazione.copy(dayOfMonth = it)) },
+            )
+    }
+
+    // A mezz'ora per volta: al quarto d'ora nessuno regola un promemoria, e
+    // ventiquattro tocchi per attraversare la giornata sono gia' tanti.
+    Regolatore(
+        etichetta = "non prima delle",
+        valore = impostazione.timeOfDay.toLong(),
+        minimo = 0L, massimo = 23L * 60 + 30,
+        passo = { 30L },
+        formato = { NotificationSetting.ora(it.toInt()) },
+        onCambia = { onCambia(impostazione.copy(timeOfDay = it.toInt())) },
+    )
 }
 
 /**
@@ -383,6 +523,7 @@ private fun Regolatore(
     valore: Long,
     minimo: Long = 1,
     massimo: Long = 365,
+    passo: (Long) -> Long = ::passo,
     formato: (Long) -> String = { it.toString() },
     onCambia: (Long) -> Unit,
 ) {
@@ -417,71 +558,102 @@ private fun Regolatore(
 /** A cinque giorni si va di uno, a novanta di cinque: sotto e' fastidioso. */
 private fun passo(valore: Long): Long = if (valore >= 30) 5 else 1
 
-/** I periodi che si possono tenere come predefiniti: i quattro di tutti i giorni. */
-private val PERIODI = listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.YEAR)
-
-/** Una riga che si sceglie, con il segno di spunta a destra quando e' quella. */
+/**
+ * Una scelta fra tante: a sinistra la domanda, a destra la risposta di adesso,
+ * e il resto in un menu che si apre solo se serve.
+ *
+ * [compatta] la rimpicciolisce per quando sta dentro un'altra scheda - le
+ * regolazioni di un avviso - dove una riga alta come le altre farebbe sembrare
+ * la sotto-domanda importante quanto la domanda.
+ */
 @Composable
-private fun RigaScelta(titolo: String, nota: String, scelta: Boolean, onClick: () -> Unit) {
+private fun <T> RigaTendina(
+    etichetta: String,
+    scelto: T,
+    voci: List<T>,
+    nome: (T) -> String,
+    onScegli: (T) -> Unit,
+    nota: String? = null,
+    tinta: (T) -> Color? = { null },
+    compatta: Boolean = false,
+) {
+    var aperto by remember { mutableStateOf(false) }
+
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable { aperto = true }.padding(
+            horizontal = if (compatta) 0.dp else 14.dp,
+            vertical = if (compatta) 6.dp else 14.dp,
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                titolo,
-                fontWeight = if (scelta) FontWeight.SemiBold else FontWeight.Normal,
-            )
-            Text(
-                nota,
-                style = MaterialTheme.typography.bodySmall,
+                etichetta,
+                style = if (compatta) MaterialTheme.typography.bodySmall
+                else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (nota != null) {
+                Text(
+                    nota,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        if (scelta) {
-            Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-        }
-    }
-}
+        Spacer(Modifier.width(10.dp))
 
-/** Poche voci in fila, quando stanno tutte su una riga. */
-@Composable
-private fun ScelteInFila(voci: List<String>, scelta: Int, onScegli: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        voci.forEachIndexed { indice, voce ->
-            FilterChip(
-                selected = indice == scelta,
-                onClick = { onScegli(indice) },
-                label = { Text(voce) },
-            )
-        }
-    }
-}
-
-/**
- * Gli otto colori fra cui scegliere.
- *
- * Otto e non una ruota da sedici milioni: da una ruota esce quasi sempre
- * qualcosa che sul chiaro o sullo scuro non si legge, e toccherebbe
- * correggerlo di nascosto - cioe' non dare il colore che si e' scelto.
- */
-@Composable
-private fun TavolozzaPreferita(scelto: String, onScegli: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Preferenze.COLORI.forEach { hex ->
-            val tinta = coloreDaHex(hex) ?: MaterialTheme.colorScheme.primary
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(tinta)
-                    .clickable { onScegli(hex) },
-                contentAlignment = Alignment.Center,
+        Box {
+            // La risposta si ferma prima di mangiarsi la domanda: senza un
+            // limite, una voce lunga schiaccia l'etichetta a sinistra in una
+            // colonna di una lettera per riga.
+            Row(
+                Modifier.widthIn(max = 180.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (hex == scelto) {
-                    Text("✓", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                tinta(scelto)?.let { colore ->
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(colore))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    nome(scelto),
+                    Modifier.weight(1f, fill = false),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Il menu si limita in altezza: con trentatre giorni del mese
+            // dentro, aperto tutto coprirebbe lo schermo e non si vedrebbe piu'
+            // a quale domanda sta rispondendo.
+            DropdownMenu(
+                expanded = aperto,
+                onDismissRequest = { aperto = false },
+                modifier = Modifier.heightIn(max = 320.dp),
+            ) {
+                voci.forEach { voce ->
+                    val attiva = voce == scelto
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                tinta(voce)?.let { colore ->
+                                    Box(Modifier.size(16.dp).clip(CircleShape).background(colore))
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Text(
+                                    nome(voce),
+                                    fontWeight = if (attiva) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (attiva) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        onClick = { aperto = false; onScegli(voce) },
+                    )
                 }
             }
         }
@@ -491,28 +663,17 @@ private fun TavolozzaPreferita(scelto: String, onScegli: (String) -> Unit) {
 /** Il conto proposto sui movimenti nuovi, oppure nessuno. */
 @Composable
 private fun SceltaConto(conti: List<AccountView>, scelto: String?, onScegli: (String?) -> Unit) {
-    var aperto by remember { mutableStateOf(false) }
-    val nome = conti.firstOrNull { it.id == scelto }?.name ?: "Nessuno, lo scelgo ogni volta"
-
-    Box {
-        OutlinedButton(onClick = { aperto = true }) {
-            Text(nome)
-            Spacer(Modifier.width(6.dp))
-            Text("▾")
-        }
-        DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
-            DropdownMenuItem(
-                text = { Text("Nessuno, lo scelgo ogni volta") },
-                onClick = { onScegli(null); aperto = false },
-            )
-            conti.forEach { conto ->
-                DropdownMenuItem(
-                    text = { Text(conto.name) },
-                    onClick = { onScegli(conto.id); aperto = false },
-                )
-            }
-        }
-    }
+    RigaTendina(
+        etichetta = "Conto di un movimento nuovo",
+        nota = "Proposto aprendo il +, e si può sempre cambiare; su “Nessuno” lo " +
+            "scegli ogni volta. La categoria resta vuota comunque: quella cambia a " +
+            "ogni spesa, ed è così che nello storico sono finiti sessanta acquisti " +
+            "nella categoria sbagliata.",
+        scelto = conti.firstOrNull { it.id == scelto }?.id,
+        voci = listOf<String?>(null) + conti.map { it.id },
+        nome = { id -> conti.firstOrNull { it.id == id }?.name ?: "Nessuno" },
+        onScegli = onScegli,
+    )
 }
 
 @Composable

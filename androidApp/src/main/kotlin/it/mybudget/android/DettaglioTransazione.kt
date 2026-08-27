@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.mybudget.core.home.TagLabel
 import it.mybudget.core.model.TxnKind
 import kotlin.math.abs
 
@@ -62,6 +64,13 @@ fun DettaglioTransazione(
     val categorie = remember {
         container.db.categoryQueries.selectAllCategories(container.ledgerId).executeAsList()
             .associate { it.id to it.name }
+    }
+    // Anche gli archiviati: un movimento del 2022 taggato "viaggio USA 2022"
+    // deve continuare a dirlo dopo che quel tag e' stato messo via.
+    val etichette = remember(txnId) {
+        container.categories.tags(includeArchived = true)
+            .filter { it.id in movimento?.tagIds.orEmpty() }
+            .map { TagLabel(it.id, it.name, it.color) }
     }
     val rimborsate = remember(txnId) { container.claims.reimbursedBy(txnId) }
     val credito = remember(txnId) {
@@ -177,6 +186,24 @@ fun DettaglioTransazione(
                         if (movimento.note.isNotBlank()) {
                             HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                             VoceLetta("Nota", movimento.note)
+                        }
+                        // I tag non sono una riga di testo come le altre: sono
+                        // pastiglie colorate, e messi in fila con una virgola
+                        // in mezzo si leggerebbero come una nota lunga.
+                        if (etichette.isNotEmpty()) {
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "Tag",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                FilaTag(etichette, modifier = Modifier.weight(1f, fill = false))
+                            }
                         }
                     }
                 }

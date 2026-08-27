@@ -45,4 +45,37 @@ class TestoTest {
         val attese = "aaaaaaeeeeiiiiooooouuuucn"
         assertEquals(attese, perCercare(accentate))
     }
+
+    // ------------------------------------------------------------- la ricerca
+
+    private val categorie = listOf(
+        "Casa", "Prodotti per la pulizia della casa", "Attività sportive",
+        "Bar e ristoranti", "Farmacia",
+    )
+
+    @Test
+    fun `prima quelle che cominciano cosi'`() {
+        // Cercando "casa" si vuole Casa, non un nome lungo che la contiene.
+        assertEquals(
+            listOf("Casa", "Prodotti per la pulizia della casa"),
+            cercando(categorie, "casa") { it },
+        )
+    }
+
+    @Test
+    fun `si trova anche scrivendo senza accenti`() {
+        assertEquals(listOf("Attività sportive"), cercando(categorie, "attivita") { it })
+    }
+
+    @Test
+    fun `senza niente scritto non torna niente`() {
+        // L'elenco intero e' una cosa diversa da un risultato di ricerca, e
+        // sta a chi chiama mostrarlo.
+        assertTrue(cercando(categorie, "   ") { it }.isEmpty())
+    }
+
+    @Test
+    fun `quello che non c'e' non si inventa`() {
+        assertTrue(cercando(categorie, "zzz") { it }.isEmpty())
+    }
 }

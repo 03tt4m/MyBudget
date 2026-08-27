@@ -2,10 +2,12 @@ package it.mybudget.core
 
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.PeriodSelection
+import it.mybudget.core.home.variazione
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PeriodSelectionTest {
@@ -187,5 +189,76 @@ class PeriodSelectionTest {
         assertEquals(LocalDate(2026, 7, 1), luglio.range(oggi).from)
         assertTrue(agosto.isCurrent(oggi))
         assertFalse(luglio.isCurrent(oggi))
+    }
+
+    // -------------------------------------------------- il periodo di prima
+
+    @Test
+    fun `il mese prima e' il mese prima`() {
+        val prima = calendario(Period.MONTH).previous(oggi)
+
+        assertEquals(PeriodSelection.Calendar(Period.MONTH, -1), prima)
+        assertEquals(LocalDate(2026, 7, 1), prima!!.range(oggi).from)
+        assertEquals(LocalDate(2026, 7, 31), prima.range(oggi).to)
+        assertEquals("Luglio 2026", prima.describe(oggi))
+    }
+
+    @Test
+    fun `guardando gia' indietro, il prima e' ancora piu' indietro`() {
+        // Guardando luglio, il confronto deve essere con giugno e non con
+        // luglio stesso: lo scostamento conta.
+        val prima = calendario(Period.MONTH, offset = -1).previous(oggi)
+
+        assertEquals(LocalDate(2026, 6, 1), prima!!.range(oggi).from)
+    }
+
+    @Test
+    fun `tutti i tempi non hanno un prima`() {
+        // Contengono gia' tutto: un confronto con "quello che c'era prima di
+        // tutto" non vuol dire niente.
+        assertNull(calendario(Period.ALL).previous(oggi))
+    }
+
+    @Test
+    fun `l'anno prima attraversa il capodanno senza inciampare`() {
+        val prima = calendario(Period.YEAR).previous(oggi)
+
+        assertEquals(LocalDate(2025, 1, 1), prima!!.range(oggi).from)
+        assertEquals(LocalDate(2025, 12, 31), prima.range(oggi).to)
+    }
+
+    @Test
+    fun `di un intervallo a mano il prima sono gli stessi giorni, subito prima`() {
+        // Due date scelte non hanno un precedente di calendario, ma "i quindici
+        // giorni prima di questi quindici" e' un confronto che ha senso.
+        val prima = PeriodSelection
+            .Custom(LocalDate(2026, 1, 10), LocalDate(2026, 1, 19))
+            .previous(oggi)!!
+
+        assertEquals(LocalDate(2025, 12, 31), prima.range(oggi).from)
+        assertEquals(LocalDate(2026, 1, 9), prima.range(oggi).to)
+    }
+
+    // ------------------------------------------------ di quanto e' cambiato
+
+    @Test
+    fun `la variazione dice di quanto si e' speso di piu' o di meno`() {
+        assertEquals(-12, variazione(adesso = 8_800, prima = 10_000))
+        assertEquals(25, variazione(adesso = 12_500, prima = 10_000))
+        assertEquals(0, variazione(adesso = 10_000, prima = 10_000))
+    }
+
+    @Test
+    fun `se prima non c'era niente la variazione non esiste`() {
+        // Qualunque cifra sarebbe un aumento infinito, e "+∞%" non dice niente
+        // a nessuno: la frase giusta la compone chi mostra il numero.
+        assertNull(variazione(adesso = 5_000, prima = 0))
+        assertNull(variazione(adesso = 0, prima = 0))
+    }
+
+    @Test
+    fun `una differenza minima si legge zero in tutti e due i versi`() {
+        assertEquals(0, variazione(adesso = 10_040, prima = 10_000))
+        assertEquals(0, variazione(adesso = 9_960, prima = 10_000))
     }
 }

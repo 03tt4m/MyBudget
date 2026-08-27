@@ -1,0 +1,17 @@
+-- MyBudget - migrazione 1 -> 2
+--
+-- La prima migrazione vera. Fino a qui lo schema si e' potuto cambiare
+-- riscrivendo il CREATE, perche' nessun database con dentro dati veri era mai
+-- stato aperto; adesso invece sul telefono ci sono cinque anni di movimenti, e
+-- una colonna aggiunta al CREATE non comparirebbe mai in un registro che
+-- esiste gia': l'applicazione morirebbe alla prima query.
+--
+-- Che cosa aggiunge: ogni quanti giorni si ripete un avviso a cadenza
+-- giornaliera. La settimana e il mese avevano gia' la loro colonna
+-- (day_of_week, day_of_month), i giorni no: c'era solo "tutti i giorni".
+--
+-- Nulla vuol dire uno, cioe' tutti i giorni, che e' come si comportavano prima
+-- le righe gia' scritte. Non si riempie con un UPDATE apposta: un valore che
+-- manca e che ha un significato preciso e' meno bugiardo di un valore inventato
+-- il giorno dell'aggiornamento.
+ALTER TABLE notification_setting ADD COLUMN interval_days INTEGER;

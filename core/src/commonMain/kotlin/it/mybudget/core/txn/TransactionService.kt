@@ -136,6 +136,21 @@ class TransactionService(
                 db.txnQueries.softDeleteLine(istante, it)
             }
 
+            // I tag: prima si toglievano quelli che non ci sono piu', e non lo
+            // faceva nessuno - si scrivevano solo quelli spuntati. Togliere un
+            // tag e salvare lo lasciava attaccato, e riaprendo il movimento
+            // tornava spuntato: sembrava che il salvataggio non funzionasse.
+            //
+            // Cancellazione logica come tutto il resto, e l'inserimento con
+            // REPLACE rimette a nullo la data di cancellazione, cosi' un tag
+            // tolto e rimesso torna vivo invece di restare sepolto.
+            val tagPrima =
+                if (draft.id == null) emptySet()
+                else db.txnQueries.tagsOfTxn(id).executeAsList().map { it.id }.toSet()
+
+            (tagPrima - draft.tagIds).forEach { tagId ->
+                db.txnQueries.softDeleteTxnTag(istante, id, tagId)
+            }
             draft.tagIds.forEach { tagId ->
                 db.txnQueries.insertTxnTag(Txn_tag(id, tagId, istante, null, null))
             }

@@ -32,23 +32,24 @@ actual class DriverFactory {
      */
     private fun preparaSchema(driver: SqlDriver) {
         val schema = MyBudgetDb.Schema
-        val attuale = versioneCorrente(driver)
+        val annotata = versioneCorrente(driver)
 
-        when {
-            attuale == 0L && !schemaGiaPresente(driver) -> {
-                schema.create(driver).value
-                impostaVersione(driver, schema.version)
-            }
-
-            // Database creato prima che la versione venisse annotata: le
-            // tabelle ci sono gia', manca solo il numero.
-            attuale == 0L -> impostaVersione(driver, schema.version)
-
-            attuale < schema.version -> {
-                schema.migrate(driver, attuale, schema.version).value
-                impostaVersione(driver, schema.version)
-            }
+        if (annotata == 0L && !schemaGiaPresente(driver)) {
+            schema.create(driver).value
+            impostaVersione(driver, schema.version)
+            return
         }
+
+        // Le tabelle ci sono gia'. Se manca il numero e' un database creato
+        // prima che la versione venisse annotata, e quello e' lo schema della
+        // prima versione: va migrato come tutti gli altri, non solo timbrato.
+        // Timbrarlo e basta gli farebbe saltare ogni ALTER TABLE, e la colonna
+        // mancante si scoprirebbe alla prima query.
+        val attuale = if (annotata == 0L) 1L else annotata
+        if (attuale < schema.version) {
+            schema.migrate(driver, attuale, schema.version).value
+        }
+        impostaVersione(driver, schema.version)
     }
 
     private fun versioneCorrente(driver: SqlDriver): Long =

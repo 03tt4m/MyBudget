@@ -47,7 +47,7 @@ class Preferenze(context: Context) {
 
     /** Quello scelto a mano, quando non si vuole quello di sistema. */
     var colore: String
-        get() = prefs.getString(COLORE, COLORI.first()) ?: COLORI.first()
+        get() = prefs.getString(COLORE, COLORI.first().hex) ?: COLORI.first().hex
         set(valore) = prefs.edit().putString(COLORE, valore).apply()
 
     /**
@@ -90,16 +90,27 @@ class Preferenze(context: Context) {
          * Pochi e gia' decisi invece di una ruota con sedici milioni di
          * possibilita': da una ruota esce quasi sempre qualcosa che sul chiaro
          * o sullo scuro non si legge, e toccherebbe correggerlo di nascosto.
+         *
+         * Il nome non e' un commento ma un dato: da quando la scelta sta in un
+         * menu a tendina, la riga chiusa deve poter dire quale colore e' senza
+         * mostrarlo, e "#B4762B" non lo dice a nessuno.
          */
         val COLORI = listOf(
-            "#3F5BA9", // blu
-            "#2F7A4F", // verde
-            "#B03A47", // rosso
-            "#7A5A3A", // marrone
-            "#6B4E8F", // viola
-            "#B4762B", // ambra
-            "#2C6E8F", // petrolio
-            "#4A5D75", // ardesia
+            ColorePreferito("#3F5BA9", "Blu"),
+            ColorePreferito("#2F7A4F", "Verde"),
+            ColorePreferito("#B03A47", "Rosso"),
+            ColorePreferito("#7A5A3A", "Marrone"),
+            ColorePreferito("#6B4E8F", "Viola"),
+            ColorePreferito("#B4762B", "Ambra"),
+            ColorePreferito("#2C6E8F", "Petrolio"),
+            ColorePreferito("#4A5D75", "Ardesia"),
         )
+
+        /** Come si chiama il colore scelto, o il primo se e' uno che non c'e' piu'. */
+        fun nomeColore(hex: String): String =
+            COLORI.firstOrNull { it.hex == hex }?.nome ?: COLORI.first().nome
     }
 }
+
+/** Un colore della tavolozza, con il nome con cui si chiama nel menu. */
+data class ColorePreferito(val hex: String, val nome: String)

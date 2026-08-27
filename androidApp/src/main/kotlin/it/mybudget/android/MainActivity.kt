@@ -35,6 +35,7 @@ import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
 import it.mybudget.core.home.oggi
+import it.mybudget.core.model.TxnKind
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -134,6 +135,8 @@ private fun Root(
                     container = container,
                     transazioneDaModificare = daModificare,
                     dataProposta = apertura.data,
+                    tipoProposto = apertura.tipo,
+                    contoPredefinito = preferenze.contoPredefinito,
                     // Chiudendo l'editor si torna da dove si era arrivati: sul
                     // dettaglio se si stava guardando quel movimento, fuori se
                     // lo si stava creando adesso.
@@ -182,7 +185,7 @@ private fun Root(
                 revisione = revisione,
                 periodoIniziale = preferenze.periodo,
                 onApriMenu = apriMenu,
-                onNuovaTransazione = { data -> editor = Editor(null, data) },
+                onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onRicategorizzate = { revisione++ },
             )
@@ -287,6 +290,10 @@ private fun schemaDa(seed: Color, scuro: Boolean) =
  * settembre, un movimento che si aggiunge appartiene quasi certamente ad
  * agosto. Su un movimento esistente non serve, perche' la sua data ce l'ha gia'.
  *
+ * [tipo] arriva da cosa si stava guardando nella home: dalle entrate nasce
+ * un'entrata, dai giroconti un giroconto. Su un movimento che esiste gia' non
+ * conta, perche' il tipo ce l'ha gia' scritto.
+ *
  * [inModifica] parte falso su un movimento che esiste gia': aprendolo lo si
  * vuole rileggere, e trovarsi dentro il modulo con i campi pronti a essere
  * toccati e' il modo in cui una spesa di due anni fa cambia per sbaglio. Un
@@ -296,6 +303,7 @@ private fun schemaDa(seed: Color, scuro: Boolean) =
 private data class Editor(
     val txnId: String?,
     val data: LocalDate,
+    val tipo: TxnKind = TxnKind.EXPENSE,
     val inModifica: Boolean = txnId == null,
 )
 

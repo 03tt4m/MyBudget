@@ -11,8 +11,10 @@ import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.notify.NotificationFrequency
 import it.mybudget.core.notify.NotificationKind
 import it.mybudget.core.notify.NotificationService
+import it.mybudget.core.notify.NotificationSetting
 import it.mybudget.core.recurrence.Frequenza
 import it.mybudget.core.recurrence.RecurrenceDraft
 import it.mybudget.core.recurrence.RecurrenceRule
@@ -23,8 +25,10 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
 import it.mybudget.core.txn.TransactionService
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -98,6 +102,25 @@ class NotificationServiceTest {
                 enabled = true,
                 timeOfDay = ora,
                 threshold = soglia ?: impostazione.threshold,
+            )
+        )
+    }
+
+    /** Accende il promemoria e gli mette la cadenza da provare. */
+    private fun cadenza(
+        frequenza: NotificationFrequency,
+        ogniQuantiGiorni: Int = 1,
+        giornoDellaSettimana: Int? = null,
+        giornoDelMese: Int? = null,
+    ) {
+        accendi(NotificationKind.DAILY_REMINDER)
+        val impostazione = avvisi.settings().first { it.kind == NotificationKind.DAILY_REMINDER }
+        avvisi.update(
+            impostazione.copy(
+                frequency = frequenza,
+                intervalDays = ogniQuantiGiorni,
+                dayOfWeek = giornoDellaSettimana,
+                dayOfMonth = giornoDelMese,
             )
         )
     }
@@ -187,6 +210,81 @@ class NotificationServiceTest {
         assertEquals(NotificationKind.RECURRENCE_DUE, scattato.kind)
         assertTrue(scattato.title.contains("fra 2 giorni"), scattato.title)
         assertTrue(scattato.text.contains("600,00"), scattato.text)
+    }
+
+    // ------------------------------------------------------------- la cadenza
+
+    @Test
+    fun `ogni tre giorni vuol dire zitti per due`() {
+        cadenza(NotificationFrequency.DAILY, ogniQuantiGiorni = 3)
+
+        assertEquals(1, avvisi.due(giornoDiNow, 12 * 60).size, "la prima volta parla")
+        avvisi.markFired(NotificationKind.DAILY_REMINDER)
+
+        assertTrue(
+            avvisi.due(giornoDiNow.plus(DatePeriod(days = 1)), 12 * 60).isEmpty(),
+            "il giorno dopo no",
+        )
+        assertTrue(
+            avvisi.due(giornoDiNow.plus(DatePeriod(days = 2)), 12 * 60).isEmpty(),
+            "nemmeno quello dopo ancora",
+        )
+        assertEquals(
+            1, avvisi.due(giornoDiNow.plus(DatePeriod(days = 3)), 12 * 60).size,
+            "al terzo ritorna",
+        )
+    }
+
+    @Test
+    fun `tutte le domeniche vuol dire la domenica e basta`() {
+        cadenza(NotificationFrequency.WEEKLY, giornoDellaSettimana = 7)
+
+        assertTrue(avvisi.due(LocalDate(2026, 8, 29), 12 * 60).isEmpty(), "il sabato no")
+        assertEquals(1, avvisi.due(LocalDate(2026, 8, 30), 12 * 60).size, "la domenica si'")
+    }
+
+    @Test
+    fun `senza un giorno scelto la settimana parte dalla prima occasione`() {
+        // E' il comportamento di prima, ed e' anche quello che non fa saltare
+        // una settimana intera se il telefono era spento proprio quel giorno.
+        cadenza(NotificationFrequency.WEEKLY)
+
+        assertEquals(1, avvisi.due(LocalDate(2026, 8, 26), 12 * 60).size)
+    }
+
+    @Test
+    fun `l'ultimo del mese si trova anche a febbraio`() {
+        cadenza(
+            NotificationFrequency.MONTHLY,
+            giornoDelMese = NotificationSetting.ULTIMO_DEL_MESE,
+        )
+
+        assertTrue(avvisi.due(LocalDate(2027, 2, 27), 12 * 60).isEmpty(), "il 27 non e' l'ultimo")
+        assertEquals(1, avvisi.due(LocalDate(2027, 2, 28), 12 * 60).size)
+        assertEquals(
+            1, avvisi.due(LocalDate(2028, 2, 29), 12 * 60).size,
+            "e negli anni bisestili e' il 29",
+        )
+    }
+
+    @Test
+    fun `il trentuno in un mese che non ce l'ha diventa l'ultimo giorno`() {
+        // Preso alla lettera vorrebbe dire un avviso che a febbraio, aprile,
+        // giugno, settembre e novembre non arriva mai.
+        cadenza(NotificationFrequency.MONTHLY, giornoDelMese = 31)
+
+        assertEquals(1, avvisi.due(LocalDate(2027, 4, 30), 12 * 60).size)
+        assertTrue(avvisi.due(LocalDate(2027, 4, 29), 12 * 60).isEmpty())
+    }
+
+    @Test
+    fun `la cadenza si ritrova come la si e' lasciata`() {
+        cadenza(NotificationFrequency.WEEKLY, giornoDellaSettimana = 3)
+
+        val salvata = avvisi.settings().first { it.kind == NotificationKind.DAILY_REMINDER }
+        assertEquals(NotificationFrequency.WEEKLY, salvata.frequency)
+        assertEquals(3, salvata.dayOfWeek)
+        assertTrue(salvata.riassunto().contains("mercoledì"), salvata.riassunto())
     }
 
     // ------------------------------------------------------- i singoli avvisi

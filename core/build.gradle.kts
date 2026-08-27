@@ -74,10 +74,14 @@ sqldelight {
             packageName.set("it.mybudget.core.db")
             srcDirs.setFrom("src/commonMain/sqldelight")
 
-            // Da riaccendere quando lo schema viene congelato, cioe' alla prima
-            // build che finisce sul telefono con dentro dati veri. Da quel
-            // momento ogni modifica alle tabelle richiede un .sqm e questa
-            // verifica controlla che migrazione e CREATE restino allineati.
+            // Lo schema e' congelato: sul telefono ci sono dati veri, e da
+            // `1.sqm` in avanti ogni modifica alle tabelle richiede una
+            // migrazione. Questa verifica controllerebbe che migrazione e
+            // CREATE restino allineati, ma per farlo vuole l'istantanea `.db`
+            // di ogni versione precedente, e della 1 non ne e' mai stata
+            // generata una. A tenere il punto intanto ci sono le prove in
+            // DatabaseReopenTest, che aprono davvero un registro vecchio e ci
+            // scrivono dentro.
             verifyMigrations.set(false)
         }
     }

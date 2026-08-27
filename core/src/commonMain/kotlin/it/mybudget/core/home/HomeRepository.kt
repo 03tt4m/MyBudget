@@ -3,6 +3,9 @@ package it.mybudget.core.home
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.model.TxnKind
 
+/** Un tag come lo mostra un elenco: il nome e il suo colore, niente altro. */
+data class TagLabel(val id: String, val name: String, val color: String?)
+
 /** Una voce del riepilogo per categoria. */
 data class CategorySlice(
     val categoryId: String?,
@@ -47,6 +50,12 @@ data class TxnRow(
     val currency: String,
     val amountBase: Long,
     val kind: TxnKind,
+    /**
+     * I tag del movimento. Vuoto finche' non li si chiede: li attacca
+     * [HomeRepository.transactions] dopo aver rimesso insieme le voci, perche'
+     * il tag sta sulla transazione e non sulla riga.
+     */
+    val tags: List<TagLabel> = emptyList(),
 ) {
     /** Di quante voci e' fatto, dentro cio' che si sta guardando. */
     val voci: Int get() = lineIds.size
@@ -85,6 +94,26 @@ data class HomeSummary(
     val movements: Int,
 ) {
     val balance: Long get() = income - expense
+}
+
+/**
+ * Di quanto e' cambiato un totale rispetto al periodo prima, in percentuale.
+ *
+ * Nullo quando la domanda non ha risposta: se prima era zero, qualunque cifra
+ * di adesso e' un aumento infinito, e "+∞%" non dice niente a nessuno - la
+ * frase giusta in quel caso e' "prima non c'era niente", e la compone chi
+ * mostra il numero.
+ *
+ * Arrotonda all'intero: la seconda cifra decimale di un confronto fra due mesi
+ * di spesa e' rumore che sembra precisione.
+ */
+fun variazione(adesso: Long, prima: Long): Int? {
+    if (prima == 0L) return null
+    val scarto = (adesso - prima).toDouble() / prima * 100
+    // Arrotondamento verso lo zero a parita' di distanza, e non verso l'alto:
+    // -0,5 deve dare 0 come +0,5, altrimenti una differenza inesistente si
+    // legge in un verso solo.
+    return (if (scarto < 0) -kotlin.math.round(-scarto) else kotlin.math.round(scarto)).toInt()
 }
 
 class HomeRepository(
@@ -147,6 +176,7 @@ class HomeRepository(
         includeTransfers: Boolean = false,
     ): List<TxnRow> {
         val categorie = alberoCategorie()
+        val tagPerMovimento = tagsNelPeriodo(range)
         return righeNelPeriodo(range, accountIds)
             .filter { includeTransfers || it.kind != TxnKind.TRANSFER }
             .filter { categoryId == null || categorie.radiceDi(it.categoryId) == categoryId ||
@@ -155,8 +185,20 @@ class HomeRepository(
             // successo una volta si vede una volta.
             .groupBy { it.txnId }
             .map { (_, voci) -> unisci(voci) }
+            .map { it.copy(tags = tagPerMovimento[it.txnId].orEmpty()) }
             .sortedByDescending { it.date }
     }
+
+    /**
+     * I tag di tutti i movimenti del periodo, chiesti in una volta sola.
+     *
+     * Un elenco di duecento righe che chiedesse i propri tag una alla volta
+     * farebbe duecento interrogazioni, e si sentirebbe scorrendo.
+     */
+    private fun tagsNelPeriodo(range: DateRange): Map<String, List<TagLabel>> =
+        db.txnQueries.tagsOfTxnsBetween(ledgerId, range.fromEpochDay, range.toEpochDay)
+            .executeAsList()
+            .groupBy({ it.txnId }, { TagLabel(it.tagId, it.name, it.color) })
 
     /**
      * Le voci di una transazione rimesse in una riga sola.

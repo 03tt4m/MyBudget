@@ -78,10 +78,12 @@ fun SchermataCategorie(
     var mostraArchiviate by remember { mutableStateOf(false) }
     var inModifica by remember { mutableStateOf<CategoryDraft?>(null) }
     var problema by remember { mutableStateOf<String?>(null) }
+    var cerca by remember { mutableStateOf("") }
 
     val albero = remember(genere, revisione, mostraArchiviate) {
         categorie.tree(genere, includeArchived = mostraArchiviate)
     }
+    val trovate = remember(albero, cerca) { cercaNellAlbero(albero, cerca) }
     val archiviate = remember(genere, revisione) {
         categorie.tree(genere).count { it.archived } +
             categorie.tree(genere).sumOf { f -> f.children.count { it.archived } }
@@ -145,6 +147,8 @@ fun SchermataCategorie(
                             label = { Text("Entrate") },
                         )
                     }
+                    Spacer(Modifier.height(8.dp))
+                    CasellaRicerca(cerca, etichetta = "Cerca una categoria") { cerca = it }
                     if (archiviate > 0) {
                         Row(
                             Modifier.fillMaxWidth().clickable { mostraArchiviate = !mostraArchiviate }
@@ -183,6 +187,22 @@ fun SchermataCategorie(
                             )
                         }
                     }
+                }
+
+                // Cercando si mostra un elenco piatto e non l'albero potato:
+                // tolte le figlie che non c'entrano, il conteggio dei movimenti
+                // di una famiglia direbbe una cifra che non e' la sua. Toccando
+                // un risultato si apre la scheda, che e' quello per cui la si
+                // stava cercando; per archiviare o eliminare si torna
+                // all'albero, dove ogni voce ha il suo menu.
+                if (cerca.isNotBlank()) {
+                    if (trovate.isEmpty()) {
+                        item { NessunRisultato("Nessuna categoria si chiama così.") }
+                    }
+                    items(trovate, key = { it.categoria.id }) { trovata ->
+                        RigaCategoriaTrovata(trovata) { inModifica = trovata.categoria.asDraft() }
+                    }
+                    return@LazyColumn
                 }
 
                 items(albero, key = { it.id }) { famiglia ->

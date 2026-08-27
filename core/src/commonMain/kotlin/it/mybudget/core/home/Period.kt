@@ -110,6 +110,17 @@ sealed interface PeriodSelection {
     /** Come si chiama, per l'intestazione. */
     fun describe(today: LocalDate): String
 
+    /**
+     * Quello prima, per il confronto: "-12% rispetto a luglio".
+     *
+     * Torna una selezione e non un intervallo perche' il confronto ha bisogno
+     * anche del nome - "rispetto a" cosa - e chi sa comporre il nome di un
+     * periodo e' il periodo stesso.
+     *
+     * Nullo quando un prima non esiste: "tutti i tempi" contiene gia' tutto.
+     */
+    fun previous(today: LocalDate): PeriodSelection?
+
     val supportsNavigation: Boolean
 
     /** Sta guardando il periodo che contiene oggi. */
@@ -149,6 +160,9 @@ sealed interface PeriodSelection {
         override fun canGoForward(today: LocalDate) =
             supportsNavigation && period.range(today, offset + 1).from <= today
 
+        override fun previous(today: LocalDate) =
+            if (period == Period.ALL) null else copy(offset = offset - 1)
+
         /** Ferma da sola quando andrebbe oltre oggi, invece di fidarsi di chi chiama. */
         fun shifted(by: Int, today: LocalDate): PeriodSelection.Calendar =
             if (by > 0 && !canGoForward(today)) this else copy(offset = offset + by)
@@ -171,6 +185,18 @@ sealed interface PeriodSelection {
         override val supportsNavigation get() = false
         override fun isCurrent(today: LocalDate) = today in range(today)
         override fun canGoForward(today: LocalDate) = false
+
+        // Lo stesso numero di giorni, subito prima: due date scelte a mano non
+        // hanno un precedente di calendario, ma "i quindici giorni prima di
+        // questi quindici" e' un confronto che ha senso comunque.
+        override fun previous(today: LocalDate): PeriodSelection {
+            val corrente = range(today)
+            val giorni = corrente.to.toEpochDays() - corrente.from.toEpochDays() + 1
+            return Custom(
+                corrente.from.minusDays(giorni.toLong()),
+                corrente.from.minusDays(1),
+            )
+        }
     }
 }
 

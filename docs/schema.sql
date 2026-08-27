@@ -420,9 +420,14 @@ CREATE TABLE savings_goal (
 --
 --   frequency       daily | weekly | monthly | quarterly | yearly | event
 --   time_of_day     minuti dalla mezzanotte, ora locale
+--   interval_days   ogni quanti giorni, 1 = tutti i giorni (frequenza daily)
 --   day_of_week     1=lunedi .. 7=domenica    (frequenze settimanali)
 --   day_of_month    1..31, -1 = ultimo giorno (frequenze mensili)
 --   threshold       giorni, importo o percentuale secondo il tipo
+--
+-- day_of_week e day_of_month nulli valgono "il primo giorno utile": l'avviso
+-- esce alla prima occasione della settimana o del mese invece che in un giorno
+-- deciso. E' come si comportava prima che il giorno si potesse scegliere.
 -- -----------------------------------------------------------------------------
 CREATE TABLE notification_setting (
     id           TEXT    NOT NULL PRIMARY KEY,
@@ -439,6 +444,11 @@ CREATE TABLE notification_setting (
     updated_at   INTEGER NOT NULL,
     deleted_at   INTEGER,
     modified_by  TEXT,
+    -- In fondo e non accanto a time_of_day: sui telefoni dove il registro esiste
+    -- gia' questa colonna arriva da 1.sqm, e ALTER TABLE la mette per forza in
+    -- coda. L'ordine qui deve essere quello del database vero, altrimenti
+    -- l'INSERT per posizione di upsertSetting scriverebbe nella colonna sbagliata.
+    interval_days INTEGER,
     UNIQUE (ledger_id, kind, scope_id)
 );
 

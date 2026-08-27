@@ -51,7 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.mybudget.core.account.AccountView
-import it.mybudget.core.perCercare
+import it.mybudget.core.cercando
 import it.mybudget.core.claim.ClaimResult
 import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.db.Category
@@ -82,6 +82,12 @@ fun EditorTransazione(
     transazioneDaModificare: String?,
     dataProposta: LocalDate,
     /**
+     * Che movimento nasce toccando il +: quello della sezione che si stava
+     * guardando nella home. Prima era sempre una spesa, e chi stava sulle
+     * entrate doveva correggere il tipo tutte le volte.
+     */
+    tipoProposto: TxnKind = TxnKind.EXPENSE,
+    /**
      * Il conto su cui nasce un movimento nuovo, scelto nelle impostazioni.
      * Nullo per non proporne nessuno, che e' come si comportava prima.
      */
@@ -94,7 +100,7 @@ fun EditorTransazione(
         transazioneDaModificare?.let { container.transactions.load(it) }
     }
 
-    var tipo by remember { mutableStateOf(esistente?.kind ?: TxnKind.EXPENSE) }
+    var tipo by remember { mutableStateOf(esistente?.kind ?: tipoProposto) }
 
     val gruppiConti = remember { container.accounts.overview().active }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
@@ -122,6 +128,15 @@ fun EditorTransazione(
     }
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
     var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
+
+    // I tag. Archiviati esclusi da quelli che si possono mettere, ma non da
+    // quelli gia' messi: un movimento del 2022 taggato "viaggio USA 2022" deve
+    // continuare a mostrarlo - e a portarselo dietro al salvataggio - anche
+    // dopo che quel tag e' stato messo via.
+    val tutteLeEtichette = remember { container.categories.tags(includeArchived = true) }
+    val etichetteVive = remember(tutteLeEtichette) { tutteLeEtichette.filter { !it.archived } }
+    var tagScelti by remember(esistente) { mutableStateOf(esistente?.tagIds.orEmpty()) }
+    var selettoreTag by remember { mutableStateOf(false) }
 
     // Le voci oltre la prima. Quasi sempre vuota - un movimento ha una riga
     // sola - ma non sempre: gli split ricostruiti dall'import ne hanno diverse,
@@ -192,6 +207,7 @@ fun EditorTransazione(
         }
         return TransactionDraft(
             id = esistente?.id, kind = tipo, date = data, note = nota, lines = righe,
+            tagIds = tagScelti,
         )
     }
 
@@ -201,6 +217,7 @@ fun EditorTransazione(
         when {
             selettoreCategorie -> selettoreCategorie = false
             selettoreConti != null -> selettoreConti = null
+            selettoreTag -> selettoreTag = false
             selettoreData -> selettoreData = false
             confermaCancellazione -> confermaCancellazione = false
             voceAperta != null -> voceAperta = null
@@ -230,6 +247,19 @@ fun EditorTransazione(
     if (qualeConto != null) {
         SelettoreConti(
             gruppi = gruppiConti,
+            // Un giroconto sposta dei soldi da un conto a un altro: sullo
+            // stesso non sposta niente, e' una riga che non cambia nessun
+            // saldo. Il conto gia' usato dall'altra parte sparisce dall'elenco
+            // invece di essere rifiutato al salvataggio: un errore che non si
+            // puo' commettere non ha bisogno di un messaggio che lo spieghi.
+            // Le voci di uno split non c'entrano: quelle stanno su un conto
+            // qualunque, anche lo stesso della prima riga.
+            escluso = when {
+                voceAperta != null -> null
+                tipo != TxnKind.TRANSFER -> null
+                qualeConto == 0 -> contoDestinazione
+                else -> contoId
+            },
             selezionato = when {
                 voceAperta != null -> voceAperta?.contoId
                 qualeConto == 0 -> contoId
@@ -250,6 +280,16 @@ fun EditorTransazione(
                 selettoreConti = null
             },
             onChiudi = { selettoreConti = null },
+        )
+        return
+    }
+
+    if (selettoreTag) {
+        SelettoreTag(
+            tutti = etichetteVive,
+            scelti = tagScelti,
+            onConferma = { tagScelti = it; selettoreTag = false },
+            onChiudi = { selettoreTag = false },
         )
         return
     }
@@ -362,7 +402,16 @@ fun EditorTransazione(
                     ).forEach { (k, etichetta) ->
                         FilterChip(
                             selected = tipo == k,
-                            onClick = { tipo = k; categoriaId = null },
+                            onClick = {
+                                tipo = k
+                                categoriaId = null
+                                // Diventando giroconto, un conto di arrivo
+                                // uguale a quello di partenza va tolto: era
+                                // legittimo come conto di una spesa, qui no.
+                                if (k == TxnKind.TRANSFER && contoDestinazione == contoId) {
+                                    contoDestinazione = null
+                                }
+                            },
                             label = { Text(etichetta) },
                             modifier = Modifier.weight(1f),
                         )
@@ -440,6 +489,18 @@ fun EditorTransazione(
                             tinta = null,
                             onClick = { selettoreData = true },
                         )
+                        // Il tag e' l'unica scelta che puo' restare vuota
+                        // apposta, e per questo non e' in rosso quando manca:
+                        // la maggior parte dei movimenti non ne ha nessuno.
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        RigaScelta(
+                            etichetta = "Tag",
+                            valore = riassuntoTag(tagScelti, tutteLeEtichette),
+                            valoreVuoto = "Nessuno",
+                            icona = null,
+                            tinta = null,
+                            onClick = { selettoreTag = true },
+                        )
                     }
                 }
 
@@ -461,7 +522,16 @@ fun EditorTransazione(
                         Modifier.fillMaxWidth().padding(top = 8.dp).clickable {
                             nota = s.note
                             s.categoryId?.let { categoriaId = it }
-                            s.accountId?.let { contoId = it }
+                            s.accountId?.let {
+                                contoId = it
+                                // Su un giroconto il conto della volta scorsa
+                                // puo' essere quello che qui e' gia' l'arrivo:
+                                // resterebbero i due estremi uguali, che non e'
+                                // uno spostamento.
+                                if (tipo == TxnKind.TRANSFER && contoDestinazione == it) {
+                                    contoDestinazione = null
+                                }
+                            }
                         },
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -618,6 +688,12 @@ private fun RigaScelta(
     icona: String?,
     tinta: androidx.compose.ui.graphics.Color?,
     onClick: () -> Unit,
+    /**
+     * Cosa scrivere quando non e' stato scelto niente. Il rosso di "Scegli" e'
+     * un avviso, e va bene per conto e categoria che servono per forza; per il
+     * tag, che quasi sempre non c'e', sarebbe un allarme per una cosa normale.
+     */
+    valoreVuoto: String? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
@@ -635,10 +711,13 @@ private fun RigaScelta(
                 Spacer(Modifier.width(8.dp))
             }
             Text(
-                valore ?: "Scegli",
+                valore ?: valoreVuoto ?: "Scegli",
                 fontWeight = if (valore != null) FontWeight.Medium else FontWeight.Normal,
-                color = if (valore != null) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.error,
+                color = when {
+                    valore != null -> MaterialTheme.colorScheme.onSurface
+                    valoreVuoto != null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.error
+                },
             )
             Spacer(Modifier.width(6.dp))
             Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -741,52 +820,22 @@ fun SelettoreCategorie(
     val famiglie = categorie.filter { it.parent_id == null }
     val perId = remember(categorie) { categorie.associateBy { it.id } }
 
-    val trovate = remember(cerca, categorie) {
-        val chiave = perCercare(cerca.trim())
-        if (chiave.isEmpty()) emptyList()
-        else categorie
-            .filter { perCercare(it.name).contains(chiave) }
-            // Prima quelle che cominciano cosi': cercando "casa" si vuole
-            // Casa, non "Prodotti per la pulizia della casa".
-            .sortedWith(
-                compareBy(
-                    { !perCercare(it.name).startsWith(chiave) },
-                    { perCercare(it.name) },
-                )
-            )
-    }
+    // L'ordine - prima quelle che cominciano cosi' - e la tolleranza agli
+    // accenti stanno nel core: qui era scritto a mano, ed era la stessa regola
+    // che serve allo spostamento in blocco e alla schermata delle categorie.
+    val trovate = remember(cerca, categorie) { cercando(categorie, cerca) { it.name } }
 
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             item {
                 IntestazioneSelettore("Categoria", onChiudi)
-                OutlinedTextField(
-                    value = cerca,
-                    onValueChange = { cerca = it },
-                    label = { Text("Cerca") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    trailingIcon = {
-                        if (cerca.isNotEmpty()) {
-                            TextButton(onClick = { cerca = "" }) { Text("✕") }
-                        }
-                    },
-                )
+                CasellaRicerca(cerca) { cerca = it }
                 Spacer(Modifier.height(6.dp))
             }
 
             if (cerca.isNotBlank()) {
                 if (trovate.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) {
-                            Text(
-                                "Nessuna categoria si chiama così.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    item { NessunRisultato("Nessuna categoria si chiama così.") }
                 }
                 items(trovate, key = { it.id }) { trovata ->
                     val famiglia = trovata.parent_id?.let { perId[it] }
@@ -870,11 +919,21 @@ fun SelettoreConti(
     titolo: String,
     onScegli: (String) -> Unit,
     onChiudi: () -> Unit,
+    /** Un conto da non offrire: l'altra meta' di un giroconto. */
+    escluso: String? = null,
 ) {
+    // I gruppi rimasti senza conti spariscono: un tipo con l'intestazione e
+    // niente sotto sembra un elenco che non ha finito di caricare.
+    val visibili = remember(gruppi, escluso) {
+        if (escluso == null) gruppi
+        else gruppi.map { g -> g.copy(accounts = g.accounts.filterNot { it.id == escluso }) }
+            .filter { it.accounts.isNotEmpty() }
+    }
+
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             item { IntestazioneSelettore(titolo, onChiudi) }
-            gruppi.forEach { gruppo ->
+            visibili.forEach { gruppo ->
                 item(key = "tipo-${gruppo.typeId}") {
                     Text(
                         gruppo.typeName.uppercase(),

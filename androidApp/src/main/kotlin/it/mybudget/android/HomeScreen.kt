@@ -2,6 +2,8 @@ package it.mybudget.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +52,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.category.CategoryNode
@@ -63,6 +69,8 @@ import it.mybudget.core.home.Period
 import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.home.TransferRow
 import it.mybudget.core.home.TxnRow
+import it.mybudget.core.home.variazione
+import it.mybudget.core.model.TxnKind
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
 
@@ -87,7 +95,7 @@ fun HomeScreen(
     /** Su cosa si apre: la scelta fatta nelle impostazioni. */
     periodoIniziale: Period,
     onApriMenu: () -> Unit,
-    onNuovaTransazione: (LocalDate) -> Unit,
+    onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
 ) {
@@ -104,6 +112,14 @@ fun HomeScreen(
     val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
 
     val riepilogo = remember(intervallo, filtro, revisione) { home.summary(intervallo, filtro.ids) }
+    // Il periodo prima, per il confronto. Costa un secondo riepilogo a ogni
+    // cambio di periodo o di filtro: con duemila movimenti non si sente, e
+    // quando si sentira' sara' lo stesso spostamento su coroutine che aspetta
+    // gia' tutto il resto della schermata.
+    val precedente = remember(periodo) { periodo.previous(dataOggi) }
+    val riepilogoPrima = remember(precedente, filtro, revisione) {
+        precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
+    }
     val saldo = remember(filtro, revisione) { conti.balanceFor(filtro.ids) }
     val giroconti = remember(intervallo, filtro, revisione) { home.transfers(intervallo, filtro.ids) }
 
@@ -132,7 +148,9 @@ fun HomeScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { onNuovaTransazione(periodo.suggestedDate(dataOggi)) }) {
+            FloatingActionButton(
+                onClick = { onNuovaTransazione(periodo.suggestedDate(dataOggi), sezione.tipo) },
+            ) {
                 Text("+", style = MaterialTheme.typography.headlineSmall)
             }
         },
@@ -194,6 +212,20 @@ fun HomeScreen(
                     val entrate = sezione == Sezione.ENTRATE
                     val fette = if (entrate) riepilogo.incomeByCategory else riepilogo.expenseByCategory
                     val totale = if (entrate) riepilogo.income else riepilogo.expense
+                    val totalePrima = riepilogoPrima?.let {
+                        if (entrate) it.income else it.expense
+                    }
+
+                    if (precedente != null) {
+                        item {
+                            ConfrontoPeriodo(
+                                adesso = totale,
+                                prima = totalePrima,
+                                nomePrima = precedente.describe(dataOggi),
+                                entrate = entrate,
+                            )
+                        }
+                    }
 
                     if (fette.isEmpty()) {
                         item {
@@ -202,13 +234,15 @@ fun HomeScreen(
                                 else "Nessuna spesa in questo periodo"
                             )
                         }
+                    } else {
+                        item { GraficoTorta(fette, totale) }
                     }
 
-                    items(fette, key = { it.categoryId ?: "senza" }) { fetta ->
+                    itemsIndexed(fette, key = { _, f -> f.categoryId ?: "senza" }) { posto, fetta ->
                         RigaCategoria(
                             fetta = fetta,
+                            posizione = posto,
                             totale = totale,
-                            entrata = entrate,
                             onClick = { categoriaAperta = fetta },
                         )
                     }
@@ -646,10 +680,16 @@ private fun Colonna(etichetta: String, valore: Long, positivo: Boolean, modifier
 }
 
 /** Cosa si sta guardando sotto al riepilogo. */
-enum class Sezione(val etichetta: String) {
-    USCITE("Uscite"),
-    ENTRATE("Entrate"),
-    GIROCONTI("Giroconti"),
+/**
+ * Cosa si sta guardando sotto i totali, e quindi anche che movimento si sta per
+ * aggiungere: chi ha appena guardato le entrate del mese e tocca il +, sta per
+ * segnare un'entrata. Prima nasceva sempre una spesa, e il tipo andava
+ * corretto a mano tutte le volte.
+ */
+enum class Sezione(val etichetta: String, val tipo: TxnKind) {
+    USCITE("Uscite", TxnKind.EXPENSE),
+    ENTRATE("Entrate", TxnKind.INCOME),
+    GIROCONTI("Giroconti", TxnKind.TRANSFER),
 }
 
 @Composable
@@ -719,16 +759,142 @@ private fun RigaGiroconto(g: TransferRow, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Il colore di una fetta, uno solo per tutta la schermata.
+ *
+ * Quello della categoria quando ce l'ha; altrimenti uno preso dalla tavolozza
+ * in base al posto che occupa. Non un colore unico di ripiego per tutte: nella
+ * torta diventerebbero un blocco solo, e la barretta sotto il nome e lo
+ * spicchio sopra devono essere lo stesso colore, altrimenti la torta non ha
+ * legenda e l'elenco non ha significato.
+ */
+@Composable
+private fun tintaFetta(fetta: CategorySlice, posizione: Int): Color =
+    coloreDaHex(fetta.color)
+        ?: coloreDaHex(COLORI[posizione % COLORI.size])
+        ?: MaterialTheme.colorScheme.primary
+
+/**
+ * Com'e' andata rispetto al periodo prima.
+ *
+ * Il segno da solo non basta a dire se e' una buona notizia: spendere il dodici
+ * per cento in meno e incassare il dodici per cento in meno sono due cose
+ * opposte, quindi il colore guarda anche di quale delle due si sta parlando.
+ */
+@Composable
+private fun ConfrontoPeriodo(adesso: Long, prima: Long?, nomePrima: String, entrate: Boolean) {
+    // Prima non c'era niente: qualunque cifra di adesso sarebbe un aumento
+    // infinito, e "+∞%" non lo legge nessuno. Se non c'e' niente nemmeno
+    // adesso, non c'e' proprio niente da dire.
+    val scarto = prima?.let { variazione(adesso, it) }
+    val frase = when {
+        prima == null -> return
+        scarto == null && adesso == 0L -> return
+        scarto == null -> "In $nomePrima non c'era niente"
+        scarto == 0 -> "Come $nomePrima"
+        scarto > 0 -> "+$scarto% rispetto a $nomePrima"
+        else -> "$scarto% rispetto a $nomePrima"
+    }
+
+    val aumenta = (scarto ?: 0) > 0
+    val tinta = when {
+        scarto == null || scarto == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        aumenta == entrate -> verde()
+        else -> MaterialTheme.colorScheme.error
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(frase, style = MaterialTheme.typography.bodySmall, color = tinta)
+        if (prima > 0) {
+            Text(
+                importo(prima),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * La torta delle categorie.
+ *
+ * Senza legenda apposta: gli spicchi sono nello stesso ordine e negli stessi
+ * colori delle righe qui sotto, che dicono gia' nome, importo e quanti
+ * movimenti. Una legenda ripeterebbe l'elenco a mezzo centimetro di distanza.
+ *
+ * Nessuno spicchio viene accorpato in un "Altro": una fetta che nella torta
+ * non ha corrispondenza nell'elenco e' proprio quello che rende un grafico
+ * illeggibile. Le categorie piccole restano schegge, che e' la verita'.
+ */
+@Composable
+private fun GraficoTorta(fette: List<CategorySlice>, totale: Long) {
+    if (totale <= 0 || fette.isEmpty()) return
+
+    val tinte = fette.mapIndexed { posto, fetta -> tintaFetta(fetta, posto) }
+    val sfondo = MaterialTheme.colorScheme.surface
+    // Il disegno entra da fermo: gli spicchi si aprono in senso orario invece
+    // di comparire tutti insieme, come fanno gia' le barrette sotto i nomi.
+    val apertura by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(500),
+        label = "torta",
+    )
+
+    Card(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+            Canvas(Modifier.size(190.dp)) {
+                val lato = minOf(size.width, size.height)
+                val angolo = Size(lato, lato)
+                val origine = Offset((size.width - lato) / 2f, (size.height - lato) / 2f)
+
+                // Si parte dall'alto e si gira in senso orario, come si legge
+                // un orologio: -90 gradi perche' per il disegno lo zero e' a
+                // destra.
+                var inizio = -90f
+                fette.forEachIndexed { posto, fetta ->
+                    val ampiezza = fetta.share(totale) * 360f * apertura
+                    drawArc(
+                        color = tinte[posto],
+                        startAngle = inizio,
+                        sweepAngle = ampiezza,
+                        useCenter = true,
+                        topLeft = origine,
+                        size = angolo,
+                    )
+                    // Un filo del colore della scheda fra uno spicchio e
+                    // l'altro: due categorie di colore vicino, attaccate,
+                    // sembrerebbero una sola.
+                    drawArc(
+                        color = sfondo,
+                        startAngle = inizio,
+                        sweepAngle = ampiezza,
+                        useCenter = true,
+                        topLeft = origine,
+                        size = angolo,
+                        style = Stroke(width = 2f),
+                    )
+                    inizio += ampiezza
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RigaCategoria(
     fetta: CategorySlice,
+    /** Il posto che occupa nell'elenco: da li' esce il colore, quando non ne ha uno. */
+    posizione: Int,
     totale: Long,
-    entrata: Boolean,
     onClick: () -> Unit,
 ) {
     val quota by animateFloatAsState(fetta.share(totale), label = "quota")
-    val tinta = coloreDaHex(fetta.color)
-        ?: if (entrata) verde() else MaterialTheme.colorScheme.primary
+    val tinta = tintaFetta(fetta, posizione)
 
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -954,6 +1120,13 @@ private fun RigaMovimento(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // I tag non entrano nella riga puntata sopra: quella dice dove
+                // e quando, i tag dicono a cosa apparteneva, e mescolarli
+                // renderebbe entrambe le cose piu' difficili da leggere.
+                if (riga.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(5.dp))
+                    FilaTag(riga.tags, piccola = true)
+                }
             }
             Text(
                 importo(kotlin.math.abs(riga.amountBase)),
@@ -972,6 +1145,12 @@ private fun SelettoreDoveSpostare(
     onChiudi: () -> Unit,
     onScegli: (CategoryNode) -> Unit,
 ) {
+    // La stessa casella che c'e' nell'inserimento: e' lo stesso elenco di
+    // settanta categorie, e chi sta spostando sa gia' come si chiama quella
+    // dove vuole andare.
+    var cerca by remember { mutableStateOf("") }
+    val trovate = remember(albero, cerca) { cercaNellAlbero(albero, cerca) }
+
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             item {
@@ -983,7 +1162,20 @@ private fun SelettoreDoveSpostare(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                CasellaRicerca(cerca) { cerca = it }
+                Spacer(Modifier.height(6.dp))
             }
+
+            if (cerca.isNotBlank()) {
+                if (trovate.isEmpty()) {
+                    item { NessunRisultato("Nessuna categoria si chiama così.") }
+                }
+                items(trovate, key = { it.categoria.id }) { trovata ->
+                    RigaCategoriaTrovata(trovata) { onScegli(trovata.categoria) }
+                }
+                return@LazyColumn
+            }
+
             items(albero, key = { it.id }) { famiglia ->
                 val tinta = coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary
                 Column(Modifier.padding(vertical = 4.dp)) {

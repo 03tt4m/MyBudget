@@ -9,6 +9,8 @@ import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.dayOfMonth
+import it.mybudget.core.home.isoDayNumber
+import it.mybudget.core.home.minusDays
 import it.mybudget.core.home.monthNumber
 import it.mybudget.core.model.Money
 import it.mybudget.core.recurrence.RecurrenceService
@@ -22,20 +24,29 @@ import kotlinx.datetime.toLocalDateTime
 /**
  * Ogni quanto si ripete un avviso.
  *
- * `EVENT` non ha una cadenza: si guarda a ogni controllo e scatta quando la
- * condizione c'e', al massimo una volta al giorno. E' il caso del conto sotto
- * soglia, che non ha senso ricordare a data fissa.
+ * La cadenza e' un freno, non un motore: dice ogni quanto al massimo si e'
+ * disposti a sentire una cosa. Se poi ci sia qualcosa da dire lo decide
+ * l'avviso - un conto sotto soglia parla solo se e' davvero sotto - e le due
+ * domande restano separate apposta.
+ *
+ * `event` non c'e' piu' fra le scelte: era "al massimo una volta al giorno,
+ * quando la condizione c'e'", cioe' esattamente [DAILY] ogni un giorno. Le
+ * righe gia' scritte con quel codice ricadono li' e si comportano come prima.
  */
 enum class NotificationFrequency(val code: String, val etichetta: String) {
-    DAILY("daily", "Ogni giorno"),
-    WEEKLY("weekly", "Ogni settimana"),
-    MONTHLY("monthly", "Ogni mese"),
-    EVENT("event", "Quando succede");
+    DAILY("daily", "Ogni tot giorni"),
+    WEEKLY("weekly", "Un giorno alla settimana"),
+    MONTHLY("monthly", "Un giorno al mese");
 
     companion object {
         fun from(code: String) = entries.firstOrNull { it.code == code } ?: DAILY
     }
 }
+
+/** I giorni della settimana come li numera lo schema: 1 lunedi', 7 domenica. */
+val GIORNI_DELLA_SETTIMANA: List<String> = listOf(
+    "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica",
+)
 
 /**
  * I dieci avvisi concordati.
@@ -49,7 +60,8 @@ enum class NotificationKind(
     val code: String,
     val etichetta: String,
     val descrizione: String,
-    val frequenza: NotificationFrequency,
+    /** Da dove parte la cadenza, prima che venga regolata a mano. */
+    val cadenzaPredefinita: NotificationFrequency,
     /** Cosa vuol dire il numero regolabile, o nullo se non ne ha uno. */
     val soglia: String? = null,
     val sogliaPredefinita: Long = 0,
@@ -63,17 +75,17 @@ enum class NotificationKind(
     RECURRENCE_DUE(
         "recurrence_due", "Pagamento in scadenza",
         "Affitto, SIM, abbonamenti: qualche giorno prima.",
-        NotificationFrequency.EVENT, "giorni di anticipo", 3,
+        NotificationFrequency.DAILY, "giorni di anticipo", 3,
     ),
     INACTIVITY(
         "inactivity", "Silenzio prolungato",
         "Quando non segni niente da un po', e di solito vuol dire che ti sei dimenticato.",
-        NotificationFrequency.EVENT, "giorni senza movimenti", 5,
+        NotificationFrequency.DAILY, "giorni senza movimenti", 5,
     ),
     STALE_CLAIM(
         "stale_claim", "Credito fermo",
         "Un rimborso che aspetti da troppo tempo.",
-        NotificationFrequency.EVENT, "giorni di attesa", 30,
+        NotificationFrequency.DAILY, "giorni di attesa", 30,
     ),
     PERIOD_SUMMARY(
         "period_summary", "Riepilogo",
@@ -83,12 +95,12 @@ enum class NotificationKind(
     LOW_BALANCE(
         "low_balance", "Conto sotto soglia",
         "Quando un conto scende sotto la soglia che gli hai messo.",
-        NotificationFrequency.EVENT,
+        NotificationFrequency.DAILY,
     ),
     OUTLIER_AMOUNT(
         "outlier_amount", "Spesa fuori scala",
         "Una spesa molto più alta della media di quella categoria.",
-        NotificationFrequency.EVENT, "volte la media", 4,
+        NotificationFrequency.DAILY, "volte la media", 4,
     ),
     DORMANT_GIFT_CARD(
         "dormant_gift_card", "Buono dimenticato",
@@ -111,15 +123,71 @@ enum class NotificationKind(
     }
 }
 
-/** Un avviso come lo si regola nelle impostazioni. */
+/**
+ * Un avviso come lo si regola nelle impostazioni.
+ *
+ * [dayOfWeek] e [dayOfMonth] nulli valgono "il primo giorno utile": l'avviso
+ * esce alla prima occasione della settimana o del mese, che e' come si
+ * comportava prima che il giorno si potesse scegliere. Sono nulli e non zero
+ * perche' "non l'ho deciso" e "l'ho deciso, ed e' questo" sono due cose
+ * diverse, e un giorno inventato al posto del primo si porterebbe dietro
+ * settimane intere di silenzio senza che si capisca il perche'.
+ */
 data class NotificationSetting(
     val kind: NotificationKind,
     val enabled: Boolean,
-    /** Minuti dalla mezzanotte, per quelli che hanno un'ora. */
+    /** Ogni quanto si ripete. */
+    val frequency: NotificationFrequency,
+    /** Minuti dalla mezzanotte: non prima di quest'ora. */
     val timeOfDay: Int,
+    /** Ogni quanti giorni, quando la cadenza e' a giorni. Uno vuol dire tutti. */
+    val intervalDays: Int,
+    /** 1 lunedi' .. 7 domenica, oppure nullo per il primo giorno utile. */
+    val dayOfWeek: Int?,
+    /** 1..31, [ULTIMO_DEL_MESE], oppure nullo per il primo giorno utile. */
+    val dayOfMonth: Int?,
     val threshold: Long,
     val lastFiredAt: Long?,
-)
+) {
+
+    /**
+     * Come si legge la regolazione in una riga sola.
+     *
+     * Sta qui e non nella schermata perche' e' la stessa frase su telefono e
+     * computer, ed e' l'unica riga che si legge quando l'avviso e' chiuso: se
+     * dice una cosa diversa da quella che poi succede, non se ne accorge
+     * nessuno finche' la notifica non arriva all'ora sbagliata.
+     */
+    fun riassunto(): String {
+        val quando = when (frequency) {
+            NotificationFrequency.DAILY ->
+                if (intervalDays <= 1) "Ogni giorno" else "Ogni $intervalDays giorni"
+
+            NotificationFrequency.WEEKLY ->
+                dayOfWeek?.let { "Ogni ${GIORNI_DELLA_SETTIMANA[it - 1]}" }
+                    ?: "Una volta alla settimana"
+
+            NotificationFrequency.MONTHLY -> when (dayOfMonth) {
+                null -> "Una volta al mese"
+                ULTIMO_DEL_MESE -> "L'ultimo del mese"
+                else -> "Il $dayOfMonth del mese"
+            }
+        }
+        return "$quando, dalle ${ora(timeOfDay)}"
+    }
+
+    companion object {
+        /** Il segnaposto per "l'ultimo giorno del mese", qualunque sia. */
+        const val ULTIMO_DEL_MESE = -1
+
+        /** Minuti dalla mezzanotte come si scrivono su un orologio. */
+        fun ora(minuti: Int): String {
+            val ore = (minuti / 60).coerceIn(0, 23)
+            val resto = (minuti % 60).coerceIn(0, 59)
+            return "$ore:${resto.toString().padStart(2, '0')}"
+        }
+    }
+}
 
 /** Un avviso pronto da mostrare, gia' scritto. */
 data class PendingNotification(
@@ -169,7 +237,14 @@ class NotificationService(
             NotificationSetting(
                 kind = tipo,
                 enabled = riga?.enabled == 1L,
+                frequency = riga?.frequency?.let { NotificationFrequency.from(it) }
+                    ?: tipo.cadenzaPredefinita,
                 timeOfDay = riga?.time_of_day?.toInt() ?: ORA_PREDEFINITA,
+                // Nullo vuol dire uno: e' la colonna arrivata con la
+                // migrazione, e le righe scritte prima non ce l'hanno.
+                intervalDays = riga?.interval_days?.toInt() ?: 1,
+                dayOfWeek = riga?.day_of_week?.toInt(),
+                dayOfMonth = riga?.day_of_month?.toInt(),
                 threshold = riga?.threshold ?: tipo.sogliaPredefinita,
                 lastFiredAt = riga?.last_fired_at,
             )
@@ -184,16 +259,26 @@ class NotificationService(
                 ledger_id = ledgerId,
                 kind = setting.kind.code,
                 enabled = if (setting.enabled) 1L else 0L,
-                frequency = setting.kind.frequenza.code,
+                frequency = setting.frequency.code,
                 time_of_day = setting.timeOfDay.toLong(),
-                day_of_week = null,
-                day_of_month = null,
+                // Il giorno si scrive solo per la cadenza che lo usa: lasciato
+                // dietro da una scelta precedente, tornerebbe fuori da solo
+                // rimettendo quella cadenza mesi dopo.
+                day_of_week =
+                    if (setting.frequency == NotificationFrequency.WEEKLY)
+                        setting.dayOfWeek?.toLong()
+                    else null,
+                day_of_month =
+                    if (setting.frequency == NotificationFrequency.MONTHLY)
+                        setting.dayOfMonth?.toLong()
+                    else null,
                 threshold = setting.threshold,
                 scope_id = null,
                 last_fired_at = setting.lastFiredAt,
                 updated_at = istante,
                 deleted_at = null,
                 modified_by = null,
+                interval_days = setting.intervalDays.coerceAtLeast(1).toLong(),
             )
         )
     }
@@ -206,9 +291,8 @@ class NotificationService(
      */
     fun due(today: LocalDate, minuteOfDay: Int): List<PendingNotification> =
         settings()
-            .filter { it.enabled && it.kind.pronto && !giaDetto(it, today) }
+            .filter { it.enabled && it.kind.pronto && tocca(it, today, minuteOfDay) }
             .mapNotNull { impostazione ->
-                if (minuteOfDay < impostazione.timeOfDay) return@mapNotNull null
                 when (impostazione.kind) {
                     NotificationKind.DAILY_REMINDER -> promemoria()
                     NotificationKind.RECURRENCE_DUE -> inScadenza(impostazione, today)
@@ -396,24 +480,64 @@ class NotificationService(
     // ------------------------------------------------------------------ pezzi
 
     /**
-     * Se l'avviso e' gia' stato dato in questo periodo.
+     * Se e' il momento di guardare se questo avviso ha qualcosa da dire.
      *
-     * Senza, un controllo ogni ora vorrebbe dire ventiquattro notifiche
-     * identiche al giorno, che e' il modo piu' rapido per farsele spegnere
-     * tutte.
+     * Due domande in una: l'ora e' passata, e non lo si e' gia' detto in questo
+     * giro. Il freno serve perche' il controllo gira ogni ora, e senza sarebbero
+     * ventiquattro notifiche identiche al giorno - il modo piu' rapido per
+     * farsele spegnere tutte.
+     *
+     * Con il giorno scelto - "tutte le domeniche", "l'ultimo del mese" - fuori
+     * da quel giorno non si guarda nemmeno. Senza, si guarda alla prima
+     * occasione utile della settimana o del mese: e' il comportamento di prima,
+     * ed e' anche quello che non fa saltare un mese intero se il telefono era
+     * spento proprio quel giorno.
      */
-    private fun giaDetto(impostazione: NotificationSetting, today: LocalDate): Boolean {
-        val ultimo = impostazione.lastFiredAt?.let { data(it) } ?: return false
-        return when (impostazione.kind.frequenza) {
-            NotificationFrequency.WEEKLY -> today.toEpochDays() - ultimo.toEpochDays() < 7
-            NotificationFrequency.MONTHLY ->
-                ultimo.year == today.year && ultimo.month == today.month
-            // Gli altri al massimo una volta al giorno: anche quelli "quando
-            // succede", perche' un conto sotto soglia lo resta finche' non ci
-            // metti dei soldi, e non serve dirlo ogni ora.
-            else -> ultimo == today
+    private fun tocca(
+        impostazione: NotificationSetting,
+        today: LocalDate,
+        minuteOfDay: Int,
+    ): Boolean {
+        if (minuteOfDay < impostazione.timeOfDay) return false
+        val ultimo = impostazione.lastFiredAt?.let { data(it) }
+
+        return when (impostazione.frequency) {
+            NotificationFrequency.DAILY ->
+                ultimo == null ||
+                    today.toEpochDays() - ultimo.toEpochDays() >=
+                    impostazione.intervalDays.coerceAtLeast(1)
+
+            NotificationFrequency.WEEKLY -> {
+                val giorno = impostazione.dayOfWeek
+                if (giorno != null && today.dayOfWeek.isoDayNumber() != giorno) false
+                else ultimo == null || lunediDi(ultimo) != lunediDi(today)
+            }
+
+            NotificationFrequency.MONTHLY -> {
+                val giorno = impostazione.dayOfMonth?.let { giornoDelMese(it, today) }
+                if (giorno != null && today.dayOfMonth() != giorno) false
+                else ultimo == null || ultimo.year != today.year || ultimo.month != today.month
+            }
         }
     }
+
+    /**
+     * Il giorno del mese davvero raggiungibile in questo mese.
+     *
+     * "Il 31" a febbraio non esiste, e preso alla lettera vorrebbe dire un
+     * avviso che a febbraio non arriva mai: diventa l'ultimo giorno, che e'
+     * quello che si intendeva.
+     */
+    private fun giornoDelMese(scelto: Int, mese: LocalDate): Int {
+        val ultimo = LocalDate(mese.year, mese.monthNumber(), 1)
+            .plus(DatePeriod(months = 1)).minusDays(1).dayOfMonth()
+        return if (scelto == NotificationSetting.ULTIMO_DEL_MESE) ultimo
+        else scelto.coerceIn(1, ultimo)
+    }
+
+    /** Il lunedi' della settimana di [data]: due date lo condividono se sono nella stessa. */
+    private fun lunediDi(data: LocalDate) =
+        data.toEpochDays() - (data.dayOfWeek.isoDayNumber() - 1)
 
     private fun ultimoMovimento(accountId: String): Long =
         db.accountQueries.sumLinesOfAccount(accountId).executeAsOne().firstDate ?: 0L

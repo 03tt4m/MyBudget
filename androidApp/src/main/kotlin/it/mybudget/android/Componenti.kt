@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,7 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import it.mybudget.core.category.CategoryNode
+import it.mybudget.core.cercando
 
 /**
  * I pezzi di interfaccia che compaiono in piu' schermate.
@@ -151,6 +157,99 @@ fun SpuntaConNota(titolo: String, nota: String, valore: Boolean, onCambia: (Bool
             )
         }
         Switch(checked = valore, onCheckedChange = onCambia)
+    }
+}
+
+/**
+ * La casella per cercare in un elenco lungo.
+ *
+ * Una sola, condivisa: i posti dove si cerca una categoria sono tre, e tre
+ * caselle scritte a mano diventano tre caselle diverse - una senza la crocetta
+ * per svuotarla, una con il tasto invio sbagliato - alla prima correzione.
+ */
+@Composable
+fun CasellaRicerca(
+    valore: String,
+    etichetta: String = "Cerca",
+    onCambia: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = valore,
+        onValueChange = onCambia,
+        label = { Text(etichetta) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        trailingIcon = {
+            if (valore.isNotEmpty()) {
+                TextButton(onClick = { onCambia("") }) { Text("✕") }
+            }
+        },
+    )
+}
+
+/** Quello che si dice quando una ricerca non trova niente. */
+@Composable
+fun NessunRisultato(testo: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) {
+        Text(
+            testo,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Una categoria trovata cercando, con la famiglia in cui sta. */
+data class CategoriaTrovata(val categoria: CategoryNode, val famiglia: CategoryNode?)
+
+/**
+ * Le categorie che si chiamano cosi', famiglie e figlie insieme.
+ *
+ * L'ordine e la tolleranza agli accenti stanno nel core, dove sono sotto test:
+ * qui resta solo lo srotolamento dell'albero in un elenco piatto, perche' chi
+ * cerca "farmacia" non sta pensando a dove sta dentro l'albero.
+ */
+fun cercaNellAlbero(albero: List<CategoryNode>, cerca: String): List<CategoriaTrovata> {
+    val tutte = albero.flatMap { famiglia ->
+        listOf(CategoriaTrovata(famiglia, null)) +
+            famiglia.children.map { CategoriaTrovata(it, famiglia) }
+    }
+    return cercando(tutte, cerca) { it.categoria.name }
+}
+
+/**
+ * Una riga di risultato: l'icona, il nome, e in quale famiglia sta.
+ *
+ * La famiglia si dice sempre, perche' "Farmacia" da solo non direbbe se e'
+ * quella di Salute o di un'altra parte.
+ */
+@Composable
+fun RigaCategoriaTrovata(
+    trovata: CategoriaTrovata,
+    selezionata: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val famiglia = trovata.famiglia
+    val tinta = coloreDaHex(trovata.categoria.color ?: famiglia?.color)
+        ?: MaterialTheme.colorScheme.primary
+
+    Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable(onClick = onClick)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconaCategoria(trovata.categoria.icon ?: famiglia?.icon, tinta)
+            Spacer(Modifier.size(12.dp))
+            Column {
+                Text(
+                    trovata.categoria.name,
+                    fontWeight = if (selezionata) FontWeight.Bold else FontWeight.Medium,
+                )
+                Text(
+                    if (famiglia != null) "in ${famiglia.name}" else "famiglia",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

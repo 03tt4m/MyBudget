@@ -154,6 +154,14 @@ UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = 
 hardDeleteTagsOfTxn:
 DELETE FROM txn_tag WHERE txn_id = :txnId;
 
+-- Un tag tolto da un movimento non sparisce: resta con la data di
+-- cancellazione, come tutto il resto. Sparendo davvero, la sincronizzazione
+-- successiva non troverebbe niente da propagare e l'altro dispositivo
+-- rimanderebbe indietro il tag che si era appena tolto.
+softDeleteTxnTag:
+UPDATE txn_tag SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE txn_id = :txnId AND tag_id = :tagId;
+
 recentNotes:
 SELECT t.note AS note, l.category_id AS categoryId, l.account_id AS accountId,
        l.amount AS amount, MAX(t.txn_date) AS lastDate, COUNT(*) AS uses
@@ -192,6 +200,19 @@ tagsOfTxn:
 SELECT t.* FROM tag t
 JOIN txn_tag tt ON tt.tag_id = t.id
 WHERE tt.txn_id = :txnId AND tt.deleted_at IS NULL AND t.deleted_at IS NULL;
+
+-- I tag di tutti i movimenti di un periodo in un colpo solo. Un elenco di
+-- duecento righe che chiedesse i propri tag una alla volta farebbe duecento
+-- interrogazioni, e si sentirebbe scorrendo.
+tagsOfTxnsBetween:
+SELECT tt.txn_id AS txnId, t.id AS tagId, t.name AS name, t.color AS color
+FROM txn t2
+JOIN txn_tag tt ON tt.txn_id = t2.id
+JOIN tag t ON t.id = tt.tag_id
+WHERE t2.ledger_id = :ledgerId AND t2.deleted_at IS NULL
+  AND t2.txn_date >= :fromDate AND t2.txn_date <= :toDate
+  AND tt.deleted_at IS NULL AND t.deleted_at IS NULL
+ORDER BY t.name COLLATE NOCASE;
 
 countTxnsOfBatch:
 SELECT COUNT(*) FROM txn WHERE import_batch_id = :batchId AND deleted_at IS NULL;

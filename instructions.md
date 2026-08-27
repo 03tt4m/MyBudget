@@ -81,15 +81,13 @@ va rimesso una volta.
 
 ### 1.3 Rifiniture della home — S
 
-- La casella di ricerca anche dove si sceglie la categoria per lo spostamento
-  in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
-  hanno lo stesso elenco lungo.
-- Grafico a torta o a barre sopra l'elenco delle categorie.
-- Confronto col periodo precedente ("−12% rispetto a luglio").
-- Ricerca testuale su tutto lo storico.
+- Ricerca testuale su tutto lo storico. Il repository sa filtrare per periodo,
+  categoria e conto, non per testo: serve una query in più nel core.
 - Filtri avanzati: intervallo di importo, tag, persona. Il filtro per conto
-  c'è già ed è a tendina, con i saldi dentro.
-- Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo.
+  c'è già ed è a tendina, con i saldi dentro; adesso che i tag stanno sui
+  movimenti, il filtro per tag ha finalmente qualcosa da filtrare.
+- Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo. I primi
+  due sono già calcolati e si vedono dentro Conti; è l'andamento a mancare.
 
 ---
 
@@ -560,3 +558,92 @@ tranne il campione di test, che è inventato riga per riga.
   sistema invece di correggere il saldo iniziale: i soldi non erano sbagliati
   all'inizio, sono spariti per strada. Se il conto torna già, non scrive
   niente.
+- **Aspetto in una tendina sola** (28 agosto) — tema e colore principale erano
+  due sezioni per la stessa domanda, e la seconda cambiava altezza da sola
+  passando dal colore di sistema a quello scelto a mano, facendo saltare la
+  pagina sotto il dito. Adesso sono due menu a tendina in una scheda: la
+  risposta di adesso si legge sulla riga chiusa invece di doverla cercare fra
+  otto alternative aperte. I colori hanno un nome — Blu, Petrolio, Ardesia —
+  perché una riga chiusa non può mostrare un colore dicendo "#B4762B". Stesso
+  trattamento al periodo di partenza della home, che ora offre tutti e otto i
+  periodi e non più i soli quattro sempre in vista: chi guarda sempre il
+  trimestre non aveva modo di dirlo.
+- **Ogni avviso ha la sua cadenza** (28 agosto) — non è più il tipo di avviso a
+  decidere quando parla. Per ognuno si sceglie ogni quanti giorni, oppure un
+  giorno della settimana ("tutte le domeniche"), oppure un giorno del mese
+  compreso l'ultimo, e in tutti i casi l'ora, a mezz'ore. Il giorno lasciato
+  vuoto vale "il primo giorno utile", che è come si comportavano prima e che è
+  anche quello che non fa saltare un mese intero se il telefono era spento
+  proprio quel giorno. Il 31 in un mese che non ce l'ha diventa l'ultimo giorno,
+  altrimenti a febbraio l'avviso non arriverebbe mai. La cadenza è un freno e
+  non un motore: dice ogni quanto al massimo si vuol sentire una cosa, mentre
+  se ci sia qualcosa da dire lo decide l'avviso come prima.
+- **La prima migrazione del database** (28 agosto) — "ogni quanti giorni" aveva
+  bisogno di una colonna che non c'era, e sul telefono ci sono cinque anni di
+  movimenti: una colonna aggiunta al solo `CREATE` non sarebbe mai comparsa lì
+  dentro. `1.sqm` la aggiunge ai registri che esistono già, e lo schema passa
+  alla versione 2. Il driver di Windows adesso migra anche i registri creati
+  prima che la versione venisse annotata, invece di timbrarli e basta: timbrare
+  senza migrare gli avrebbe fatto saltare ogni `ALTER TABLE`, e la colonna
+  mancante si sarebbe scoperta alla prima lettura. Due prove aprono un registro
+  della prima versione e uno senza numero e controllano che regga quello che ci
+  si scrive.
+- **Gli avvisi in una cartella** (28 agosto) — dieci schede aperte occupavano
+  tre schermate e spingevano i conti fuori dalla pagina; adesso stanno dietro
+  una riga che dice quante ne sono accese. E l'interruttore si muove quando lo
+  si tocca: l'elenco veniva letto dentro `items` della lista pigra, che non ha
+  modo di sapere che il database è cambiato, così l'animazione non partiva
+  perché non c'era niente da animare — si vedeva il risultato solo uscendo e
+  rientrando nell'app.
+- **Un giroconto non parte e arriva sullo stesso conto** (28 agosto) — il
+  controllo c'era già al salvataggio, ma arrivava dopo aver compilato tutto.
+  Adesso il conto già usato dall'altra parte sparisce dall'elenco di chi lo
+  sceglie: un errore che non si può commettere non ha bisogno di un messaggio
+  che lo spieghi. Il rifiuto nel core resta come ultima rete, perché la
+  schermata non è l'unico modo di scrivere un movimento.
+- **Il movimento nuovo nasce del tipo che si stava guardando** (28 agosto) —
+  dalle entrate nasce un'entrata, dai giroconti un giroconto. Prima era sempre
+  una spesa e il tipo andava corretto a mano tutte le volte, che è la stessa
+  distrazione da cui nascono i movimenti sul conto sbagliato. Insieme è stato
+  collegato anche il conto predefinito delle impostazioni, che era regolabile
+  ma non arrivava all'editor.
+- **I tag sui movimenti** (28 agosto) — la schermata Tag creava tag che non si
+  potevano attaccare a niente: una sezione del menu che non serviva a nulla. Ora
+  l'inserimento ha la sua riga - l'unica che può restare vuota apposta, quindi
+  non è in rosso quando manca - con una schermata a scelta multipla e la sua
+  ricerca. Si vedono nel dettaglio del movimento e sotto ogni riga del
+  drill-down, come pastiglie colorate e non come testo in fila: due o tre tag
+  separati da una virgola si leggerebbero come una nota lunga. I tag di un
+  elenco si chiedono tutti in una volta, perché duecento righe che chiedono i
+  propri tag una alla volta si sentirebbero scorrendo.
+- **Un tag tolto se ne va davvero** (28 agosto) — al salvataggio si scrivevano
+  solo i tag spuntati e nessuno toglieva gli altri: si toglieva un tag, si
+  salvava, e riaprendo il movimento era ancora lì. Cancellazione logica come
+  tutto il resto, così la rimozione arriva anche all'altro dispositivo invece di
+  vedersi rimandare indietro il tag appena tolto; e rimettendolo torna vivo
+  invece di restare sepolto.
+- **Cercare una categoria, dappertutto** (28 agosto) — c'era solo
+  nell'inserimento; adesso c'è anche nel selettore dello spostamento in blocco e
+  nella schermata Categorie. L'ordine — prima quelle che cominciano con quello
+  che si è scritto — e la tolleranza agli accenti sono passati nel core, dove
+  stanno sotto test: erano scritti a mano in una schermata sola, e tre copie
+  della stessa regola diventano tre regole diverse alla prima correzione. Nella
+  schermata Categorie il risultato è un elenco piatto e non l'albero potato:
+  tolte le figlie che non c'entrano, il conteggio dei movimenti di una famiglia
+  direbbe una cifra che non è la sua.
+- **Confronto col periodo precedente** (28 agosto) — "−12% rispetto a luglio",
+  sotto le pastiglie, con accanto quanto era. Il segno da solo non basta a dire
+  se è una buona notizia: spendere il dodici per cento in meno e incassare il
+  dodici per cento in meno sono cose opposte, quindi il colore guarda anche di
+  quale delle due si sta parlando. Se prima non c'era niente non si scrive
+  "+∞%", si dice che non c'era niente. "Tutti i tempi" non ha un prima; un
+  intervallo scelto a mano sì, ed è lo stesso numero di giorni subito prima.
+- **La torta delle categorie** (28 agosto) — sopra l'elenco, e separata da sola
+  fra entrate e uscite perché lo è già la sezione che si sta guardando. Senza
+  legenda apposta: gli spicchi sono nello stesso ordine e negli stessi colori
+  delle righe sotto, che dicono già nome, importo e movimenti. Nessun "Altro"
+  che accorpi le briciole: una fetta senza corrispondenza nell'elenco è proprio
+  quello che rende un grafico illeggibile. Il colore di una categoria senza
+  colore non è più un ripiego uguale per tutte — nella torta sarebbero diventate
+  un blocco solo — ma uno preso dalla tavolozza in base al posto che occupa,
+  identico fra spicchio e barretta.
