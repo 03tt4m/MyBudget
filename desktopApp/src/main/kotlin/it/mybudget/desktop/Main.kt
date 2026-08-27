@@ -69,6 +69,7 @@ private fun Root(container: AppContainer) {
     var accessoInCorso by remember { mutableStateOf(false) }
     var saltato by remember { mutableStateOf(false) }
     var schermataImport by remember { mutableStateOf(false) }
+    var schermataRimborsi by remember { mutableStateOf(false) }
 
     fun accedi() {
         accessoInCorso = true
@@ -92,12 +93,16 @@ private fun Root(container: AppContainer) {
 
         schermataImport -> ImportScreen(container) { schermataImport = false }
 
+        schermataRimborsi ->
+            MigrazioneRimborsiScreen(container) { schermataRimborsi = false }
+
         stato is AuthState.SignedIn || saltato -> Home(
             container = container,
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
             onEsci = { container.auth.signOut(); saltato = false },
             onAccedi = { accedi() },
             onImporta = { schermataImport = true },
+            onRimborsi = { schermataRimborsi = true },
         )
 
         else -> SchermataAccesso(
@@ -191,6 +196,7 @@ private fun Home(
     onEsci: () -> Unit,
     onAccedi: () -> Unit,
     onImporta: () -> Unit,
+    onRimborsi: () -> Unit,
 ) {
     val db = container.db
     val ledgerId = remember { container.ledgerId }
@@ -229,6 +235,7 @@ private fun Home(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = onImporta) { Text("Importa storico") }
+                    TextButton(onClick = onRimborsi) { Text("Rimborsi dello storico") }
                     if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
                     else TextButton(onClick = onAccedi) { Text("Accedi con Google") }
                 }

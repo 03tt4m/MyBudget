@@ -22,7 +22,7 @@ che cambiano davvero l'uso quotidiano.
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
-| Crediti verso persone | fatto | **manca** | fatto |
+| Crediti verso persone | fatto | migrazione storico | fatto |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
 | Notifiche | **manca** | non previsto | solo tabella |
@@ -51,23 +51,7 @@ la schermata di anteprima con il rilevamento delle anomalie ha bisogno di
 spazio per essere letta davvero prima di scrivere. Il motore resta nel core e
 funziona su entrambe: se un giorno servisse, manca solo il selettore file.
 
-### 1.1 ⭐ Migrazione dei rimborsi storici — M
-
-Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
-saldature anche parziali. Manca la conversione dello storico.
-
-Le 316 entrate che cominciano con "Rimborso" sono saldature travestite da
-entrate. Vanno proposte per la conversione, agganciandole dove possibile alla
-spesa che le ha generate, e applicate **come lotto annullabile** sullo stesso
-meccanismo dell'import: 316 righe riscritte senza poter tornare indietro non è
-un'operazione che si lancia volentieri.
-
-Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
-"Rimborso Sabrina" del 12 marzo a quale delle sue spese si riferisce. Serve
-un'anteprima che mostri gli abbinamenti proposti con il loro grado di
-certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
-
-### 1.2 Impostazioni — S
+### 1.1 Impostazioni — S
 
 La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
 erano una voce di menu a sé pur essendo esattamente questo, un elenco di
@@ -86,7 +70,7 @@ aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.3 Notifiche — M
+### 1.2 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -105,14 +89,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.4 Widget e inserimento rapido — M
+### 1.3 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.5 Rifiniture della home — S
+### 1.4 Rifiniture della home — S
 
 - La casella di ricerca anche dove si sceglie la categoria per lo spostamento
   in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
@@ -130,6 +114,9 @@ Da implementare con `WorkManager`, senza server:
 
 Da cominciare quando Android è chiuso. La logica è già tutta nel core: quello
 che segue è quasi solo interfaccia.
+
+Oltre a quello che segue, su Windows ci sono già l'import dello storico e la
+conversione dei rimborsi storici in crediti.
 
 ### 2.1 ⭐ Home in modalità normale — M
 
@@ -466,6 +453,19 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **I rimborsi dello storico diventano crediti** (27 agosto) — nell'app
+  precedente un anticipo fatto per qualcun altro era un'entrata nella categoria
+  "Rimborso*", e sono 279 delle 596 importate: come entrate sono corrette, ma
+  non dicono per cosa. La conversione sta su **Windows**, come l'import e per lo
+  stesso motivo: è un'operazione una tantum su cinque anni di movimenti, e
+  trecento abbinamenti da rivedere prima di scrivere hanno bisogno di un
+  monitor. Non scrive niente da sola: propone la spesa con il motivo accanto
+  ("stesso importo · 4 giorni prima"), propone chi ha rimborsato prendendo la
+  parola che ricorre fra i rimborsi, e scrive solo le righe spuntate. Quello che
+  non trova una spesa resta l'entrata che è sempre stato. L'operazione si
+  annulla in blocco: gli id di quello che ha scritto stanno in `report_json` del
+  lotto, che era già un campo libero — così non serve una colonna nuova, che
+  ormai richiederebbe una migrazione vera del database.
 - **Eliminare le categorie vuote** (27 agosto) — una categoria che non ha mai
   usato nessuno si cancella, perché non ha niente da lasciare orfano e tenerla
   archiviata sporca l'elenco e basta. Quelle usate restano archiviabili e non
