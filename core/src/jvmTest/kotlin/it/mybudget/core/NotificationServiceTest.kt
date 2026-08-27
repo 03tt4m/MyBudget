@@ -13,6 +13,11 @@ import it.mybudget.core.db.openDatabase
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.notify.NotificationKind
 import it.mybudget.core.notify.NotificationService
+import it.mybudget.core.recurrence.Frequenza
+import it.mybudget.core.recurrence.RecurrenceDraft
+import it.mybudget.core.recurrence.RecurrenceRule
+import it.mybudget.core.recurrence.RecurrenceService
+import it.mybudget.core.recurrence.RecurrenceTemplate
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
@@ -152,10 +157,36 @@ class NotificationServiceTest {
 
     @Test
     fun `un avviso che aspetta il suo modulo non scatta nemmeno se acceso`() {
-        accendi(NotificationKind.RECURRENCE_DUE)
         accendi(NotificationKind.VALUATION_DUE)
 
         assertTrue(avvisi.due(oggi, minuteOfDay = 23 * 60).isEmpty())
+    }
+
+    @Test
+    fun `il pagamento in scadenza avvisa prima, e prima ancora quello scaduto`() {
+        val c = conto()
+        val ricorrenti = RecurrenceService(db, ledgerId) { now }
+        ricorrenti.save(
+            RecurrenceDraft(
+                name = "Affitto",
+                template = RecurrenceTemplate(
+                    accountId = c, categoryId = slug("casa"), amount = 60_000,
+                ),
+                rule = RecurrenceRule(Frequenza.MENSILE, giornoDelMese = 5),
+                startDate = LocalDate(2026, 8, 1),
+            )
+        )
+        accendi(NotificationKind.RECURRENCE_DUE, soglia = 3)
+
+        assertTrue(
+            avvisi.due(LocalDate(2026, 8, 1), 12 * 60).isEmpty(),
+            "a quattro giorni non ancora",
+        )
+
+        val scattato = avvisi.due(LocalDate(2026, 8, 3), 12 * 60).single()
+        assertEquals(NotificationKind.RECURRENCE_DUE, scattato.kind)
+        assertTrue(scattato.title.contains("fra 2 giorni"), scattato.title)
+        assertTrue(scattato.text.contains("600,00"), scattato.text)
     }
 
     // ------------------------------------------------------- i singoli avvisi

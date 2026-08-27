@@ -598,6 +598,37 @@ UPDATE import_batch
 SET row_count = :rowCount, skipped_count = :skippedCount, updated_at = :updatedAt
 WHERE id = :id;
 """,
+    "Recurrence": """
+selectRecurrences:
+SELECT * FROM recurrence
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY next_date, name;
+
+selectRecurrenceById:
+SELECT * FROM recurrence WHERE id = :id;
+
+insertRecurrence:
+INSERT INTO recurrence VALUES ?;
+
+updateRecurrence:
+UPDATE recurrence
+SET name = :name, template_json = :templateJson, rule = :rule, next_date = :nextDate,
+    end_date = :endDate, auto_create = :autoCreate, remind_days = :remindDays,
+    active = :active, updated_at = :updatedAt
+WHERE id = :id;
+
+-- Quando una scadenza e' stata evasa: si segna quando, e si sposta avanti.
+markRecurrenceRun:
+UPDATE recurrence
+SET last_run_date = :lastRunDate, next_date = :nextDate, updated_at = :updatedAt
+WHERE id = :id;
+
+setRecurrenceActive:
+UPDATE recurrence SET active = :active, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteRecurrence:
+UPDATE recurrence SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
+""",
     "Notification": """
 selectSettings:
 SELECT * FROM notification_setting

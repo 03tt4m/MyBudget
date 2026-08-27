@@ -731,7 +731,7 @@ private fun Tastierino(
  * Salute o di un'altra parte.
  */
 @Composable
-private fun SelettoreCategorie(
+fun SelettoreCategorie(
     categorie: List<Category>,
     selezionata: String?,
     onScegli: (String) -> Unit,
@@ -864,7 +864,7 @@ private fun SelettoreCategorie(
 }
 
 @Composable
-private fun SelettoreConti(
+fun SelettoreConti(
     gruppi: List<it.mybudget.core.account.AccountGroup>,
     selezionato: String?,
     titolo: String,

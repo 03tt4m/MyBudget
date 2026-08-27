@@ -8,7 +8,10 @@ import it.mybudget.core.db.Notification_setting
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.Period
+import it.mybudget.core.home.dayOfMonth
+import it.mybudget.core.home.monthNumber
 import it.mybudget.core.model.Money
+import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.setup.DefaultAccountTypes
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -58,9 +61,9 @@ enum class NotificationKind(
         NotificationFrequency.DAILY,
     ),
     RECURRENCE_DUE(
-        "recurrence_due", "Ricorrente in scadenza",
+        "recurrence_due", "Pagamento in scadenza",
         "Affitto, SIM, abbonamenti: qualche giorno prima.",
-        NotificationFrequency.EVENT, "giorni di anticipo", 3, pronto = false,
+        NotificationFrequency.EVENT, "giorni di anticipo", 3,
     ),
     INACTIVITY(
         "inactivity", "Silenzio prolungato",
@@ -148,6 +151,7 @@ class NotificationService(
     private val conti by lazy { AccountService(db, ledgerId) }
     private val crediti by lazy { ClaimService(db, ledgerId, now) }
     private val home by lazy { HomeRepository(db, ledgerId) }
+    private val ricorrenti by lazy { RecurrenceService(db, ledgerId, now) }
 
     /**
      * Tutti e dieci, anche quelli mai toccati.
@@ -207,6 +211,7 @@ class NotificationService(
                 if (minuteOfDay < impostazione.timeOfDay) return@mapNotNull null
                 when (impostazione.kind) {
                     NotificationKind.DAILY_REMINDER -> promemoria()
+                    NotificationKind.RECURRENCE_DUE -> inScadenza(impostazione, today)
                     NotificationKind.INACTIVITY -> silenzio(impostazione, today)
                     NotificationKind.STALE_CLAIM -> creditoFermo(impostazione, today)
                     NotificationKind.PERIOD_SUMMARY -> riepilogo(today)
@@ -231,6 +236,34 @@ class NotificationService(
         "Spese di oggi",
         "Hai segnato tutto? Ci vuole meno di quanto ci metti a ricordartelo domani.",
     )
+
+    /**
+     * I pagamenti che scadono a giorni, e quelli gia' scaduti.
+     *
+     * Gli scaduti per primi: un affitto non segnato di venti giorni fa e' piu'
+     * urgente di un abbonamento che scade domani.
+     */
+    private fun inScadenza(impostazione: NotificationSetting, today: LocalDate): PendingNotification? {
+        val vicine = ricorrenti.upcoming(today, entro = impostazione.threshold.toInt())
+        if (vicine.isEmpty()) return null
+
+        val scadute = vicine.filter { it.scaduta(today) }
+        val prima = scadute.firstOrNull() ?: vicine.first()
+        val giorni = prima.giorniAllaScadenza(today) ?: 0
+
+        return PendingNotification(
+            NotificationKind.RECURRENCE_DUE,
+            when {
+                scadute.size > 1 -> "${scadute.size} pagamenti da segnare"
+                giorni < 0 -> "${prima.name}: era il ${prima.nextDate?.let { giornoEMese(it) }}"
+                giorni == 0L -> "${prima.name} scade oggi"
+                giorni == 1L -> "${prima.name} scade domani"
+                else -> "${prima.name} scade fra $giorni giorni"
+            },
+            "${euro(prima.template.amount)}" +
+                if (vicine.size > 1) ", e non e' l'unico in arrivo." else ".",
+        )
+    }
 
     private fun silenzio(impostazione: NotificationSetting, today: LocalDate): PendingNotification? {
         // La data dell'ultimo movimento inserito, non la piu' recente in
@@ -390,6 +423,9 @@ class NotificationService(
             .toLocalDateTime(TimeZone.currentSystemDefault()).date
 
     private fun euro(minor: Long) = "${Money(minor, "EUR").format()} €"
+
+    private fun giornoEMese(data: LocalDate) =
+        "${data.dayOfMonth()} ${Period.mese(data.monthNumber())}"
 
     private companion object {
         /** Le venti e trenta: dopo cena, prima che sia troppo tardi per segnare. */

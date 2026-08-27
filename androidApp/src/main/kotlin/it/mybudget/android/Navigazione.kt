@@ -45,11 +45,7 @@ enum class Destinazione(
     CATEGORIE("Categorie", "🏷", pronta = true),
     TAG("Tag", "🔖", pronta = true),
     CREDITI("Crediti", "🤝", pronta = true),
-    RICORRENTI(
-        "Pagamenti regolari", "🔁",
-        descrizione = "Affitto, SIM e abbonamenti: un modello di transazione più una " +
-            "regola di ripetizione, con l'elenco delle prossime scadenze.",
-    ),
+    RICORRENTI("Pagamenti regolari", "🔁", pronta = true),
     // I promemoria non hanno una voce loro: sono un elenco di interruttori, e
     // gli interruttori stanno nelle impostazioni insieme agli altri.
     GRAFICI(

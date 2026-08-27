@@ -213,6 +213,12 @@ private fun Root(
                 onModificato = { revisione++ },
             )
 
+            Destinazione.RICORRENTI -> SchermataRicorrenti(
+                container = container,
+                onApriMenu = apriMenu,
+                onModificato = { revisione++ },
+            )
+
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
                 avvisi = container.avvisi,

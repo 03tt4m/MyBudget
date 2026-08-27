@@ -25,9 +25,9 @@ che cambiano davvero l'uso quotidiano.
 | Crediti verso persone | fatto | migrazione storico | fatto |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
-| Notifiche | fatto (8 su 10) | non previsto | fatto |
+| Notifiche | fatto (9 su 10) | non previsto | fatto |
 | Split multi-riga nell'editor | fatto | **manca** | fatto |
-| Ricorrenti | **manca** | **manca** | solo tabella |
+| Ricorrenti | fatto | **manca** | fatto |
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
 | Investimenti | **manca** | **manca** | solo tabella |
 | Allegati su Drive | **manca** | **manca** | **manca** |
@@ -201,13 +201,14 @@ libreria o un generatore minimale come già fatto per l'XLSX.
   proporre la conversione e permettere di correggerla, memorizzando il
   **tasso realmente applicato** accanto a quello di riferimento.
 
-### 3.4 Ricorrenti — M
+### 3.4 Riconoscere i ricorrenti nello storico — M
 
-- Modello di transazione più regola di ripetizione (`RRULE`).
-- Creazione automatica oppure solo promemoria, a scelta.
-- Elenco delle prossime scadenze.
-- Riconoscimento dei ricorrenti nello storico: affitto, SIM Vodafone,
-  abbonamenti. Ce ne sono parecchi già individuabili.
+Il modulo dei pagamenti regolari è fatto; resta la parte che li **trova da
+soli**. Nei cinque anni importati ce ne sono parecchi già individuabili —
+affitto, SIM Vodafone, abbonamenti — riconoscibili da nota e importo che
+tornano a distanza regolare. Come per i rimborsi storici, va proposto e non
+scritto in automatico: una ricorrenza inventata scrive movimenti che non
+esistono.
 
 ### 3.5 Investimenti e patrimonio — M
 
@@ -440,7 +441,28 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
-- **Avvisi** (27 agosto) — otto dei dieci concordati, ognuno con il suo
+- **Pagamenti regolari** (27 agosto) — affitto, SIM, abbonamenti: la parte di
+  bilancio che si dimentica più facilmente proprio perché è sempre uguale.
+  Ognuno sceglie fra due comportamenti, e la differenza conta: **scrivilo da
+  solo** per quello che esce comunque e per l'importo esatto, **ricordamelo**
+  per quello che cambia ogni volta — la bolletta — dove un movimento scritto in
+  automatico sarebbe un numero inventato che poi va corretto, e nel frattempo ha
+  già sporcato i totali.
+
+  Le date sono la parte in cui si sbaglia, e sono sotto test: il 31 in un mese
+  che ne ha 30 diventa l'ultimo giorno e **il mese dopo torna il 31**, invece di
+  restare inchiodato al 28 per sempre; "l'ultimo del mese" è il 28, il 29 nei
+  bisestili, il 30 o il 31 secondo il mese. La regola sta a database in formato
+  `RRULE` standard, di cui si usa il sottoinsieme che serve: un domani le
+  scadenze si esportano in un calendario senza rifare il modello.
+
+  L'arretrato si recupera: se l'app resta chiusa tre settimane, una ricorrenza
+  settimanale ha tre scadenze e vanno scritte tutte e tre, ognuna con la sua
+  data. Una scadenza non evasa **non si sposta avanti da sola**: resta lì a
+  chiedere, perché spostarla cancellerebbe due mesi di affitto non segnati
+  fingendo che sia tutto a posto. Con questo si accende anche la nona notifica,
+  che aspettava proprio questo modulo.
+- **Avvisi** (27 agosto) — otto dei dieci concordati (nove da quando ci sono i pagamenti regolari), ognuno con il suo
   interruttore e i suoi numeri: promemoria di inserimento, silenzio prolungato,
   credito fermo, riepilogo del mese chiuso, conto sotto soglia, spesa fuori
   scala, buono dimenticato, riconteggio contanti. Gli altri due — ricorrente in
