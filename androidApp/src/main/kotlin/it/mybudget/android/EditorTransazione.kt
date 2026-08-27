@@ -613,19 +613,3 @@ private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: (
         }
     }
 }
-
-@Composable
-private fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit) {
-    Column {
-        Spacer(Modifier.height(28.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onChiudi) { Text("Chiudi") }
-        }
-        Spacer(Modifier.height(4.dp))
-    }
-}

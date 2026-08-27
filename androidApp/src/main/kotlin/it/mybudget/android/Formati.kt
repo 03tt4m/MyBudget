@@ -134,10 +134,31 @@ internal val ICONE_CONTO: List<String> = listOf(
 )
 
 /**
+ * I nomi fra cui si sceglie per una categoria: quelli che l'albero predefinito
+ * usa gia', piu' qualcuno per le categorie che si aggiungono a mano.
+ */
+internal val ICONE_CATEGORIA: List<String> = listOf(
+    "cart", "cup", "chip", "car", "scooter", "train", "plane", "home",
+    "health", "cross", "shirt", "book", "play", "ticket", "dumbbell", "trophy",
+    "scissors", "family", "gift", "phone", "percent", "stamp", "sparkle",
+    "refund", "undo", "wallet", "bank", "question", "dots",
+)
+
+/**
  * Il glifo di un'icona, oppure nullo se il nome non e' fra quelli conosciuti:
  * meglio nessuna icona che la parola "banknote" scritta di fianco al conto.
  */
 internal fun glifoIcona(nome: String?): String? = nome?.let { GLIFI[it] }
+
+/**
+ * "1 movimento" e non "1 movimenti".
+ *
+ * Sembra un dettaglio, ma un elenco di tag dove meta' delle righe dicono
+ * "1 movimenti" fa sembrare l'app scritta male, che poi e' l'impressione che
+ * conta quando i numeri sono i tuoi soldi.
+ */
+internal fun movimenti(quanti: Int): String =
+    if (quanti == 1) "1 movimento" else "$quanti movimenti"
 
 /** I colori salvati sono stringhe "#RRGGBB", come quelle delle categorie. */
 internal fun coloreDaHex(hex: String?): Color? = hex

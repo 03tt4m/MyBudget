@@ -233,19 +233,3 @@ private fun Sezione(titolo: String) {
         fontWeight = FontWeight.SemiBold,
     )
 }
-
-/** L'icona del conto nel suo cerchietto, o un pallino del suo colore. */
-@Composable
-fun PallinoConto(icona: String?, tinta: androidx.compose.ui.graphics.Color, dimensione: Int = 30) {
-    val glifo = glifoIcona(icona)
-    if (glifo != null) {
-        Box(
-            Modifier.size(dimensione.dp).clip(CircleShape).background(tinta.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) { Text(glifo) }
-    } else {
-        Box(Modifier.size(dimensione.dp), Alignment.Center) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(tinta))
-        }
-    }
-}

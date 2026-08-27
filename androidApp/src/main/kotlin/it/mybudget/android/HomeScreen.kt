@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -33,6 +35,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,9 +51,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.category.CategoryNode
+import it.mybudget.core.category.CategoryService
 import it.mybudget.core.account.AccountsOverview
 import it.mybudget.core.account.SelectedBalance
 import it.mybudget.core.home.CategorySlice
+import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.home.Period
@@ -75,10 +81,12 @@ import kotlinx.datetime.LocalDate
 fun HomeScreen(
     home: HomeRepository,
     conti: AccountService,
+    categorie: CategoryService,
     revisione: Int,
     onApriMenu: () -> Unit,
     onNuovaTransazione: (LocalDate) -> Unit,
     onApriTransazione: (String) -> Unit,
+    onRicategorizzate: () -> Unit,
 ) {
     var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
     var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
@@ -107,8 +115,11 @@ fun HomeScreen(
             categoria = aperta,
             periodo = periodo.describe(dataOggi),
             righe = righe,
+            categorie = categorie,
+            entrate = mostraEntrate,
             onIndietro = { categoriaAperta = null },
             onApri = onApriTransazione,
+            onRicategorizzate = onRicategorizzate,
         )
         return
     }
@@ -447,7 +458,7 @@ private fun PannelloSaldo(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${riepilogo.movements} movimenti",
+                    movimenti(riepilogo.movements),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -680,22 +691,6 @@ private fun RigaCategoria(
     }
 }
 
-/** L'icona di una categoria nel suo cerchietto, o un pallino del suo colore. */
-@Composable
-fun IconaCategoria(icona: String?, tinta: Color, dimensione: Int = 30) {
-    val glifo = glifoIcona(icona)
-    if (glifo != null) {
-        Box(
-            Modifier.size(dimensione.dp).clip(CircleShape).background(tinta.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) { Text(glifo) }
-    } else {
-        Box(Modifier.size(dimensione.dp), Alignment.Center) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(tinta))
-        }
-    }
-}
-
 /**
  * I movimenti di una categoria, dal piu' recente al piu' vecchio.
  * Le sottocategorie sono comprese: toccando "Alimentari" ci si aspetta di
@@ -706,52 +701,224 @@ private fun DettaglioCategoria(
     categoria: CategorySlice,
     periodo: String,
     righe: List<TxnRow>,
+    categorie: CategoryService,
+    entrate: Boolean,
     onIndietro: () -> Unit,
     onApri: (String) -> Unit,
+    onRicategorizzate: () -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item {
-            Spacer(Modifier.height(16.dp))
-            TextButton(onClick = onIndietro) { Text("‹  Indietro") }
-            Spacer(Modifier.height(4.dp))
-            Text(categoria.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                "$periodo · ${righe.size} movimenti · ${importo(categoria.amount)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        items(righe, key = { it.txnId + it.accountId }) { riga ->
-            Card(Modifier.fillMaxWidth().clickable { onApri(riga.txnId) }) {
-                Row(
-                    Modifier.padding(14.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
+    // La selezione multipla si accende tenendo premuta una riga, come ci si
+    // aspetta da un elenco. Un pulsante fisso "seleziona" starebbe li' a
+    // ingombrare tutte le volte che non serve, che sono quasi tutte.
+    var selezione by remember(righe) { mutableStateOf(emptySet<String>()) }
+    var scegliCategoria by remember { mutableStateOf(false) }
+    var esito by remember { mutableStateOf<String?>(null) }
+    val inSelezione = selezione.isNotEmpty()
+
+    BackHandler(enabled = inSelezione) { selezione = emptySet() }
+
+    if (scegliCategoria) {
+        SelettoreDoveSpostare(
+            albero = categorie.tree(
+                if (entrate) CategoryKind.INCOME else CategoryKind.EXPENSE,
+                includeArchived = false,
+            ),
+            quanti = selezione.size,
+            onChiudi = { scegliCategoria = false },
+            onScegli = { nuova ->
+                val quante = categorie.recategorise(selezione, nuova.id)
+                scegliCategoria = false
+                selezione = emptySet()
+                esito = "$quante " +
+                    (if (quante == 1) "movimento spostato" else "movimenti spostati") +
+                    " in " + nuova.name + "."
+                onRicategorizzate()
+            },
+        )
+        return
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (inSelezione) {
+                Surface(tonalElevation = 3.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
+                            "${selezione.size} selezionati",
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
+                            Spacer(Modifier.width(4.dp))
+                            Button(onClick = { scegliCategoria = true }) { Text("Sposta in…") }
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp, top = 16.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item {
+                Spacer(Modifier.height(16.dp))
+                TextButton(onClick = onIndietro) { Text("‹  Indietro") }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    categoria.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "$periodo · ${movimenti(righe.size)} · ${importo(categoria.amount)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                esito?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer).padding(12.dp)
+                    ) {
                         Text(
-                            listOfNotNull(
-                                dataItaliana(riga.date),
-                                riga.accountName.takeIf { it.isNotBlank() },
-                                riga.categoryName,
-                            ).joinToString(" · "),
+                            it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
+                }
+                if (!inSelezione && righe.isNotEmpty()) {
                     Text(
-                        importo(kotlin.math.abs(riga.amountBase)),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
+                        "Tieni premuto un movimento per sceglierne più di uno.",
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            items(righe, key = { it.lineId }) { riga ->
+                RigaMovimento(
+                    riga = riga,
+                    scelta = riga.lineId in selezione,
+                    inSelezione = inSelezione,
+                    onClick = {
+                        if (inSelezione) {
+                            selezione = if (riga.lineId in selezione) selezione - riga.lineId
+                            else selezione + riga.lineId
+                        } else onApri(riga.txnId)
+                    },
+                    onLungo = { selezione = selezione + riga.lineId },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun RigaMovimento(
+    riga: TxnRow,
+    scelta: Boolean,
+    inSelezione: Boolean,
+    onClick: () -> Unit,
+    onLungo: () -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLungo),
+        colors = CardDefaults.cardColors(
+            containerColor = if (scelta) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+        ),
+    ) {
+        Row(
+            Modifier.padding(14.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (inSelezione) {
+                Text(if (scelta) "☑" else "☐", Modifier.padding(end = 12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    listOfNotNull(
+                        dataItaliana(riga.date),
+                        riga.accountName.takeIf { it.isNotBlank() },
+                        riga.categoryName,
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                importo(kotlin.math.abs(riga.amountBase)),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** L'albero delle categorie, per dire dove vanno quelle selezionate. */
+@Composable
+private fun SelettoreDoveSpostare(
+    albero: List<CategoryNode>,
+    quanti: Int,
+    onChiudi: () -> Unit,
+    onScegli: (CategoryNode) -> Unit,
+) {
+    Surface(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            item {
+                IntestazioneSelettore("Sposta in", onChiudi)
+                Text(
+                    "$quanti " + (if (quanti == 1) "movimento" else "movimenti") +
+                        " da spostare.",
+                    Modifier.padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(albero, key = { it.id }) { famiglia ->
+                val tinta = coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    Card(Modifier.fillMaxWidth().clickable { onScegli(famiglia) }) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconaCategoria(famiglia.icon, tinta)
+                            Spacer(Modifier.width(12.dp))
+                            Text(famiglia.name, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    famiglia.children.forEach { figlia ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onScegli(figlia) }
+                                .padding(start = 26.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconaCategoria(figlia.icon ?: famiglia.icon, tinta, dimensione = 24)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                figlia.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

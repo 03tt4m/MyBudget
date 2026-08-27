@@ -2,6 +2,7 @@ package it.mybudget.android
 
 import android.content.Context
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.category.CategoryService
 import it.mybudget.core.auth.AndroidGoogleSignIn
 import it.mybudget.core.auth.AuthRepository
 import it.mybudget.core.auth.PrefsSessionStore
@@ -41,6 +42,7 @@ class AppContainer(context: Context) {
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
 
     val accounts: AccountService by lazy { AccountService(db, ledgerId) }
+    val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
     val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }

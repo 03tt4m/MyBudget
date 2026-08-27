@@ -21,6 +21,12 @@ data class CategorySlice(
 
 /** Una riga da mostrare nell'elenco dei movimenti. */
 data class TxnRow(
+    /**
+     * La riga, non la transazione. La ricategorizzazione in blocco lavora su
+     * questa: una spesa divisa ha righe in categorie diverse, e spostarle tutte
+     * insieme rovinerebbe proprio i casi per cui lo split esiste.
+     */
+    val lineId: String,
     val txnId: String,
     val date: Long,
     val note: String?,
@@ -128,6 +134,7 @@ class HomeRepository(
             .filter { accountIds.isEmpty() || it.accountId in accountIds }
             .map { r ->
                 TxnRow(
+                    lineId = r.lineId,
                     txnId = r.txnId,
                     date = r.txnDate,
                     note = r.note,

@@ -1,0 +1,172 @@
+package it.mybudget.android
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/**
+ * I pezzi di interfaccia che compaiono in piu' schermate.
+ *
+ * Stanno insieme perche' un pallino colorato disegnato in tre modi diversi in
+ * tre schermate si nota, e perche' la tavolozza dei colori deve essere una
+ * sola: due elenchi di esadecimali che divergono nel tempo sono un modo lento
+ * di rompere l'aspetto dell'app.
+ */
+
+/** I colori fra cui si sceglie per conti, categorie e tag. */
+internal val COLORI = listOf(
+    "#E8544A", "#E88B4A", "#E8C64A", "#7FB84A", "#4AB88F",
+    "#4A9BE8", "#6B5BE8", "#B84AA8", "#8A8F98", "#5A6472",
+)
+
+/** L'icona di un conto nel suo cerchietto, o un pallino del suo colore. */
+@Composable
+fun PallinoConto(icona: String?, tinta: Color, dimensione: Int = 30) {
+    IconaTonda(icona, tinta, dimensione)
+}
+
+/** L'icona di una categoria nel suo cerchietto, o un pallino del suo colore. */
+@Composable
+fun IconaCategoria(icona: String?, tinta: Color, dimensione: Int = 30) {
+    IconaTonda(icona, tinta, dimensione)
+}
+
+@Composable
+private fun IconaTonda(icona: String?, tinta: Color, dimensione: Int) {
+    val glifo = glifoIcona(icona)
+    if (glifo != null) {
+        Box(
+            Modifier.size(dimensione.dp).clip(CircleShape).background(tinta.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) { Text(glifo) }
+    } else {
+        Box(Modifier.size(dimensione.dp), Alignment.Center) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(tinta))
+        }
+    }
+}
+
+/** Un cerchietto di colore da scegliere. Nullo e' "nessun colore". */
+@Composable
+fun Pastiglia(hex: String?, selezionato: Boolean, onClick: () -> Unit) {
+    val tinta = coloreDaHex(hex) ?: MaterialTheme.colorScheme.surfaceVariant
+    Box(
+        Modifier.size(34.dp).clip(CircleShape).background(tinta)
+            .border(
+                width = if (selezionato) 3.dp else 1.dp,
+                color = if (selezionato) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = CircleShape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hex == null) Text("–", style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** La fila dei colori, con "nessuno" davanti. */
+@Composable
+fun TavolozzaColori(scelto: String?, onScegli: (String?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Pastiglia(null, scelto == null) { onScegli(null) }
+        COLORI.forEach { hex -> Pastiglia(hex, scelto == hex) { onScegli(hex) } }
+    }
+}
+
+/** La fila delle icone fra cui scegliere, con "nessuna" davanti. */
+@Composable
+fun SelettoreIcone(nomi: List<String>, scelta: String?, onScegli: (String?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = scelta == null,
+            onClick = { onScegli(null) },
+            label = { Text("Nessuna") },
+        )
+        nomi.forEach { nome ->
+            FilterChip(
+                selected = scelta == nome,
+                onClick = { onScegli(nome) },
+                label = { Text(glifoIcona(nome).orEmpty()) },
+            )
+        }
+    }
+}
+
+/** L'etichetta piccola sopra un gruppo di controlli. */
+@Composable
+fun Etichetta(testo: String) {
+    Text(
+        testo.uppercase(),
+        Modifier.padding(top = 6.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Una spunta con sotto la riga che spiega cosa cambia ad accenderla. */
+@Composable
+fun SpuntaConNota(titolo: String, nota: String, valore: Boolean, onCambia: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onCambia(!valore) }.padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(titolo, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                nota,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = valore, onCheckedChange = onCambia)
+    }
+}
+
+/** L'intestazione di una schermata che si apre sopra un'altra e si chiude. */
+@Composable
+fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit, etichettaChiudi: String = "Chiudi") {
+    Column {
+        Spacer(Modifier.height(28.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onChiudi) { Text(etichettaChiudi) }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}

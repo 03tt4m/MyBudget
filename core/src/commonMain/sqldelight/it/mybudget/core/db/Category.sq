@@ -58,10 +58,65 @@ ORDER BY sort_order, name;
 insertCategory:
 INSERT INTO category VALUES ?;
 
+selectCategoryById:
+SELECT * FROM category WHERE id = :id;
+
+updateCategory:
+UPDATE category
+SET name = :name, parent_id = :parentId, icon = :icon, color = :color,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+-- Le categorie non si cancellano, si archiviano: i movimenti che le usano
+-- restano, e una spesa del 2021 senza categoria sarebbe un buco nello storico.
+setCategoryArchived:
+UPDATE category SET archived = :archived, updated_at = :updatedAt WHERE id = :id;
+
+setCategorySortOrder:
+UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
+
+-- Quanti movimenti usano ogni categoria. Serve prima di archiviarne una:
+-- "questa la usi 143 volte" cambia la decisione.
+usageByCategory:
+SELECT l.category_id AS categoryId, COUNT(*) AS movements
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+GROUP BY l.category_id;
+
+-- La ricategorizzazione in blocco lavora sulle righe e non sulle transazioni:
+-- una spesa divisa ha righe in categorie diverse, e spostarle tutte insieme
+-- rovinerebbe proprio i casi per cui lo split esiste.
+recategoriseLines:
+UPDATE txn_line SET category_id = :categoryId, updated_at = :updatedAt
+WHERE id IN ?;
+
 selectAllTags:
 SELECT * FROM tag
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
 ORDER BY name;
 
+-- Anche quelli archiviati: la schermata dei tag deve poterli riattivare.
+selectEveryTag:
+SELECT * FROM tag
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY archived, name;
+
+selectTagById:
+SELECT * FROM tag WHERE id = :id;
+
 insertTag:
 INSERT INTO tag VALUES ?;
+
+updateTag:
+UPDATE tag SET name = :name, color = :color, updated_at = :updatedAt WHERE id = :id;
+
+setTagArchived:
+UPDATE tag SET archived = :archived, updated_at = :updatedAt WHERE id = :id;
+
+usageByTag:
+SELECT tt.tag_id AS tagId, COUNT(*) AS movements
+FROM txn_tag tt
+JOIN txn t ON t.id = tt.txn_id
+WHERE t.ledger_id = :ledgerId AND tt.deleted_at IS NULL AND t.deleted_at IS NULL
+GROUP BY tt.tag_id;

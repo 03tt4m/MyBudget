@@ -42,15 +42,8 @@ enum class Destinazione(
 ) {
     HOME("Home", "🏠", pronta = true),
     CONTI("Conti", "🏦", pronta = true),
-    CATEGORIE(
-        "Categorie", "🏷",
-        descrizione = "L'albero a due livelli, con colori e icone, il riordino a mano " +
-            "e la ricategorizzazione in blocco dei movimenti.",
-    ),
-    TAG(
-        "Tag", "🔖",
-        descrizione = "Creare, rinominare e archiviare i tag, e dare a ognuno un colore.",
-    ),
+    CATEGORIE("Categorie", "🏷", pronta = true),
+    TAG("Tag", "🔖", pronta = true),
     RICORRENTI(
         "Pagamenti regolari", "🔁",
         descrizione = "Affitto, SIM e abbonamenti: un modello di transazione più una " +

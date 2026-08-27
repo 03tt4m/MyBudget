@@ -21,7 +21,7 @@ che cambiano davvero l'uso quotidiano.
 | Home, periodi, drill-down | fatto | **manca** | fatto |
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
-| Gestione categorie e tag | **manca** | **manca** | parziale |
+| Gestione categorie e tag | fatto | **manca** | fatto |
 | Crediti verso persone | **manca** | **manca** | solo tabelle |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
@@ -44,17 +44,7 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 Gestione categorie e tag — M
-
-- Albero a due livelli: creare, rinominare, spostare fra famiglie, archiviare.
-- Colore e icona per famiglia.
-- Riordino manuale (`sort_order` esiste già).
-- Tag: creare, rinominare, archiviare, colore.
-- **Modifica in blocco**: selezionare più movimenti e ricategorizzarli in una
-  volta. Serve concretamente per smaltire i 60 acquisti online finiti in
-  "Da categorizzare" perché il commento non diceva cosa fosse.
-
-### 1.2 ⭐ Crediti verso persone — L
+### 1.1 ⭐ Crediti verso persone — L
 
 Metà delle entrate storiche (316 su 596) sono rimborsi, quindi è la funzione
 che manca di più rispetto a come usi davvero l'app.
@@ -74,14 +64,14 @@ che manca di più rispetto a come usi davvero l'app.
 
 Tabelle `person`, `claim` e `claim_settlement` esistono e sono testate.
 
-### 1.3 Import dello storico su Android — S
+### 1.2 Import dello storico su Android — S
 
 Il motore è condiviso e funziona. Manca solo il selettore file
 (`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.4 Impostazioni — S
+### 1.3 Impostazioni — S
 
 La schermata esiste e contiene già l'accesso all'account e la scelta di quali
 conti entrano nel saldo della home. Restano da aggiungere:
@@ -97,7 +87,7 @@ conti entrano nel saldo della home. Restano da aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.5 Notifiche — M
+### 1.4 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -116,14 +106,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.6 Widget e inserimento rapido — M
+### 1.5 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.7 Rifiniture della home — S
+### 1.6 Rifiniture della home — S
 
 - Grafico a torta o a barre sopra l'elenco delle categorie.
 - Confronto col periodo precedente ("−12% rispetto a luglio").
@@ -132,7 +122,7 @@ Da implementare con `WorkManager`, senza server:
   c'è già ed è a tendina, con i saldi dentro.
 - Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo.
 
-### 1.8 Split multi-riga nell'editor — M
+### 1.7 Split multi-riga nell'editor — M
 
 Il modello dati regge già gli split e l'import li ricostruisce, ma
 l'interfaccia crea sempre una riga sola. Serve poter aggiungere righe a mano,
@@ -311,7 +301,8 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
   keystore vera, custodita fuori dalla repository, e l'impronta SHA-1
   corrispondente va aggiunta al progetto Firebase accanto a quella di debug.
 - **Le tre categorie mancanti.** Hai detto che ce ne sono, senza specificare
-  quali. Vanno aggiunte all'albero prima o poi.
+  quali. Adesso si aggiungono dalla schermata Categorie senza toccare il codice:
+  resta da dire quali sono.
 
 ---
 
@@ -404,6 +395,19 @@ tranne il campione di test, che è inventato riga per riga.
   d'anno. La data proposta arriva dal periodo che si sta guardando: aprendo il
   + mentre si guarda il 10 agosto, il movimento nasce il 10 agosto; su un
   periodo passato è il suo ultimo giorno, su uno corrente è oggi.
+- **Categorie e tag** — l'albero a due livelli con creazione, rinomina,
+  spostamento fra famiglie, colore, icona e riordino a mano. I due livelli sono
+  tenuti dal core e non dall'interfaccia: mettere una categoria dentro una
+  sottocategoria, o una di uscita fra le entrate, viene rifiutato con la frase
+  che dice perché. Le categorie non si cancellano, si archiviano, e archiviando
+  una famiglia si archiviano anche le sue figlie, che da sole non sarebbero più
+  raggiungibili. I tag hanno il loro elenco piatto — fra due tag non esiste un
+  sopra e un sotto — con colore, archiviazione e il rifiuto dei nomi doppi.
+- **Modifica in blocco** — dal dettaglio di una categoria si tiene premuto un
+  movimento e si scelgono gli altri, poi "Sposta in…". Serviva per i sessanta
+  acquisti online finiti in "Da categorizzare". Lavora sulle righe e non sulle
+  transazioni: una spesa divisa ha righe in categorie diverse, e spostarle tutte
+  insieme rovinerebbe proprio i casi per cui lo split esiste.
 - **Rettifica di cassa** — "ho contato, ci sono X euro" dalla scheda del conto,
   che scrive la differenza come movimento `adjustment` sulla categoria di
   sistema invece di correggere il saldo iniziale: i soldi non erano sbagliati

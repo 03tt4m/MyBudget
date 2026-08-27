@@ -391,10 +391,6 @@ private fun RigaConto(conto: AccountView, simboli: Map<String, String>, onClick:
 //  La scheda di un conto
 // =============================================================================
 
-private val COLORI = listOf(
-    "#E8544A", "#E88B4A", "#E8C64A", "#7FB84A", "#4AB88F",
-    "#4A9BE8", "#6B5BE8", "#B84AA8", "#8A8F98", "#5A6472",
-)
 
 /**
  * Il singolo conto: i campi del modulo in alto, le decisioni con una data in
@@ -584,34 +580,12 @@ private fun SchedaConto(
 
         item {
             Etichetta("Colore")
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Pastiglia(null, colore == null) { colore = null }
-                COLORI.forEach { hex -> Pastiglia(hex, colore == hex) { colore = hex } }
-            }
+            TavolozzaColori(colore) { colore = it }
         }
 
         item {
             Etichetta("Icona")
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = icona == null,
-                    onClick = { icona = null },
-                    label = { Text("Nessuna") },
-                )
-                ICONE_CONTO.forEach { nome ->
-                    FilterChip(
-                        selected = icona == nome,
-                        onClick = { icona = nome },
-                        label = { Text(glifoIcona(nome).orEmpty()) },
-                    )
-                }
-            }
+            SelettoreIcone(ICONE_CONTO, icona) { icona = it }
         }
 
         item {
@@ -775,7 +749,7 @@ private fun SaldoDelConto(conto: AccountView, simbolo: String) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "${conto.movements} movimenti · ${conto.typeName}",
+                "${movimenti(conto.movements)} · ${conto.typeName}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -783,59 +757,6 @@ private fun SaldoDelConto(conto: AccountView, simbolo: String) {
     }
 }
 
-@Composable
-private fun Etichetta(testo: String) {
-    Text(
-        testo.uppercase(),
-        Modifier.padding(top = 6.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun Pastiglia(hex: String?, selezionato: Boolean, onClick: () -> Unit) {
-    val tinta = coloreDaHex(hex) ?: MaterialTheme.colorScheme.surfaceVariant
-    Box(
-        Modifier.size(34.dp).clip(CircleShape).background(tinta)
-            .border(
-                width = if (selezionato) 3.dp else 1.dp,
-                color = if (selezionato) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.outlineVariant,
-                shape = CircleShape,
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (hex == null) {
-            Text("–", style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable
-private fun SpuntaConNota(titolo: String, nota: String, valore: Boolean, onCambia: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onCambia(!valore) }.padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(titolo, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                nota,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = valore, onCheckedChange = onCambia)
-    }
-}
-
-/**
- * I tre modi concordati per dire da dove parte un conto, uno accanto all'altro
- * cosi' si vede subito che sono alternative e non passaggi in sequenza.
- */
 @Composable
 private fun DialogoSaldoIniziale(
     conto: AccountView?,

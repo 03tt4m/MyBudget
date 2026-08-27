@@ -115,14 +115,28 @@ private fun Root(container: AppContainer) {
             Destinazione.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
+                categorie = container.categories,
                 revisione = revisione,
                 onApriMenu = apriMenu,
                 onNuovaTransazione = { data -> editor = Editor(null, data) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
+                onRicategorizzate = { revisione++ },
             )
 
             Destinazione.CONTI -> SchermataConti(
                 conti = container.accounts,
+                onApriMenu = apriMenu,
+                onModificato = { revisione++ },
+            )
+
+            Destinazione.CATEGORIE -> SchermataCategorie(
+                categorie = container.categories,
+                onApriMenu = apriMenu,
+                onModificato = { revisione++ },
+            )
+
+            Destinazione.TAG -> SchermataTag(
+                categorie = container.categories,
                 onApriMenu = apriMenu,
                 onModificato = { revisione++ },
             )
