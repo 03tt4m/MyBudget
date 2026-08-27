@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -24,6 +25,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.AccountView
 import it.mybudget.core.home.Period
+import it.mybudget.core.notify.NotificationService
+import it.mybudget.core.notify.NotificationSetting
 
 /**
  * Le impostazioni.
@@ -55,7 +60,11 @@ import it.mybudget.core.home.Period
 @Composable
 fun SchermataImpostazioni(
     conti: AccountService,
+    avvisi: NotificationService,
     preferenze: Preferenze,
+    /** Se il sistema ci lascia mostrare notifiche, e come chiederglielo. */
+    permesso: Boolean,
+    onChiediPermesso: () -> Unit,
     /** Il tema e il colore vanno riletti da chi disegna tutto, non solo da qui. */
     onPreferenzeCambiate: () -> Unit,
     emailAccount: String?,
@@ -71,6 +80,7 @@ fun SchermataImpostazioni(
     // Le preferenze si rileggono a ogni tocco: sono quattro valori in un file,
     // e tenerne una copia in memoria vorrebbe solo dire poterla disallineare.
     var revisione by remember { mutableIntStateOf(0) }
+    val contesto = androidx.compose.ui.platform.LocalContext.current
 
     fun cambiata() {
         revisione++
@@ -226,20 +236,38 @@ fun SchermataImpostazioni(
             item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Promemoria")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("🔔 Non ci sono ancora", fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Le dieci notifiche concordate - promemoria di inserimento, " +
-                                "ricorrenti in scadenza, crediti fermi da troppo, conti sotto " +
-                                "soglia - arriveranno qui, ognuna attivabile a parte con la sua " +
-                                "frequenza.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                if (!permesso) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Il sistema non ci lascia parlare", fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Da Android 13 le notifiche sono un permesso a parte. Senza, " +
+                                    "gli avvisi si possono accendere ma non arriveranno.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = onChiediPermesso) { Text("Dai il permesso") }
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
+            }
+
+            items(avvisi.settings(), key = { it.kind.code }) { impostazione ->
+                RigaAvviso(
+                    impostazione = impostazione,
+                    onCambia = { nuova ->
+                        avvisi.update(nuova)
+                        // Il controllo periodico esiste solo se serve: spegnere
+                        // l'ultimo avviso deve spegnere anche lui, altrimenti
+                        // resta un risveglio ogni ora per non dire niente.
+                        if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
+                        else AvvisiWorker.spegni(contesto)
+                        cambiata()
+                    },
+                )
             }
 
             item {
@@ -285,6 +313,109 @@ fun SchermataImpostazioni(
         }
     }
 }
+
+/**
+ * Un avviso con il suo interruttore, e sotto quello che si puo' regolare.
+ *
+ * I due che aspettano il loro modulo restano elencati e spenti: una voce che
+ * compare dal nulla fra sei mesi e' peggio di una voce che dice cosa aspetta.
+ */
+@Composable
+private fun RigaAvviso(
+    impostazione: NotificationSetting,
+    onCambia: (NotificationSetting) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(impostazione.kind.etichetta, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (impostazione.kind.pronto) impostazione.kind.descrizione
+                        else "${impostazione.kind.descrizione} Aspetta il suo modulo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = impostazione.enabled,
+                    enabled = impostazione.kind.pronto,
+                    onCheckedChange = { onCambia(impostazione.copy(enabled = it)) },
+                )
+            }
+
+            if (impostazione.enabled && impostazione.kind.pronto) {
+                impostazione.kind.soglia?.let { cosa ->
+                    Spacer(Modifier.height(8.dp))
+                    Regolatore(
+                        etichetta = cosa,
+                        valore = impostazione.threshold,
+                        onCambia = { onCambia(impostazione.copy(threshold = it)) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Regolatore(
+                    etichetta = "non prima delle",
+                    valore = impostazione.timeOfDay / 60L,
+                    minimo = 0, massimo = 23,
+                    formato = { "${it}:00" },
+                    onCambia = { onCambia(impostazione.copy(timeOfDay = (it * 60).toInt())) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Un numero che si alza e si abbassa a passi.
+ *
+ * Un campo di testo per "dopo quanti giorni" farebbe aprire la tastiera per
+ * scrivere una cifra sola, e accetterebbe anche zero o milleduecento.
+ */
+@Composable
+private fun Regolatore(
+    etichetta: String,
+    valore: Long,
+    minimo: Long = 1,
+    massimo: Long = 365,
+    formato: (Long) -> String = { it.toString() },
+    onCambia: (Long) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            etichetta,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { onCambia((valore - passo(valore)).coerceAtLeast(minimo)) },
+                enabled = valore > minimo,
+            ) { Text("−") }
+            Text(
+                formato(valore),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+            )
+            TextButton(
+                onClick = { onCambia((valore + passo(valore)).coerceAtMost(massimo)) },
+                enabled = valore < massimo,
+            ) { Text("+") }
+        }
+    }
+}
+
+/** A cinque giorni si va di uno, a novanta di cinque: sotto e' fastidioso. */
+private fun passo(valore: Long): Long = if (valore >= 30) 5 else 1
 
 /** I periodi che si possono tenere come predefiniti: i quattro di tutti i giorni. */
 private val PERIODI = listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.YEAR)

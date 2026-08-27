@@ -38,5 +38,6 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.google.id)
+    implementation(libs.androidx.work)
     implementation(libs.kotlinx.coroutines.android)
 }

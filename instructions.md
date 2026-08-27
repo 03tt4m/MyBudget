@@ -25,7 +25,7 @@ che cambiano davvero l'uso quotidiano.
 | Crediti verso persone | fatto | migrazione storico | fatto |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
-| Notifiche | **manca** | non previsto | solo tabella |
+| Notifiche | fatto (8 su 10) | non previsto | fatto |
 | Split multi-riga nell'editor | fatto | **manca** | fatto |
 | Ricorrenti | **manca** | **manca** | solo tabella |
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
@@ -72,33 +72,14 @@ database: sono di come si guarda l'app, non dei soldi, e una tabella nuova
 richiederebbe ormai un file di migrazione. Il prezzo è che sul computer il tema
 va rimesso una volta.
 
-### 1.2 Notifiche — M
-
-Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
-propria frequenza. La tabella `notification_setting` ha già i campi.
-Da implementare con `WorkManager`, senza server:
-
-| Notifica | Quando |
-|---|---|
-| Promemoria inserimento | ogni giorno all'ora scelta |
-| Ricorrente in scadenza | N giorni prima |
-| Silenzio prolungato | nessun movimento da N giorni |
-| Credito fermo | rimborso atteso da N giorni |
-| Riepilogo di periodo | fine settimana o fine mese |
-| Conto sotto soglia | saldo sotto `low_balance_alert` |
-| Spesa fuori scala | importo molto sopra la media della categoria |
-| Buono dimenticato | gift card con saldo ferma da mesi |
-| Valutazione investimenti | promemoria periodico |
-| Riconteggio contanti | promemoria mensile |
-
-### 1.3 Widget e inserimento rapido — M
+### 1.2 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.4 Rifiniture della home — S
+### 1.3 Rifiniture della home — S
 
 - La casella di ricerca anche dove si sceglie la categoria per lo spostamento
   in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
@@ -329,6 +310,10 @@ gradlew :desktopApp:run            # app Windows
 gradlew :desktopApp:packageMsi     # installer Windows
 ```
 
+Da quando c'è WorkManager (gli avvisi) la prima compilazione su una macchina
+nuova ha bisogno della rete: si tira dietro `room-common` e `lifecycle-service`,
+che non stanno nella cache di nessun altro modulo.
+
 Quello che i test non coprono va coperto leggendo: cambiando un testo o un
 comportamento, cercare **tutti** i punti che ci rimandano. Le voci 1.1 e le
 tre correzioni del 27 agosto sono nate tutte così, da una schermata che
@@ -455,6 +440,26 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **Avvisi** (27 agosto) — otto dei dieci concordati, ognuno con il suo
+  interruttore e i suoi numeri: promemoria di inserimento, silenzio prolungato,
+  credito fermo, riepilogo del mese chiuso, conto sotto soglia, spesa fuori
+  scala, buono dimenticato, riconteggio contanti. Gli altri due — ricorrente in
+  scadenza e valutazione investimenti — restano elencati e spenti, con scritto
+  che aspettano il loro modulo: una voce che compare dal nulla fra sei mesi è
+  peggio di una voce che dice cosa aspetta.
+
+  **Decidere sta nel core**, dove si può mettere sotto test: "il conto è sotto
+  soglia" e "sono passati cinque giorni" sono domande sui dati. Il telefono
+  chiede "c'è qualcosa da dire?" e disegna quello che esce. Un controllo solo
+  ogni ora, non dieci risvegli da tenere allineati alle impostazioni; a non
+  ripetersi ci pensa `last_fired_at`, senza il quale un controllo orario
+  vorrebbe dire ventiquattro notifiche identiche al giorno.
+
+  Due scelte da ricordare: si segna come "già detto" **solo quello che è uscito
+  davvero**, altrimenti senza il permesso di sistema un avviso verrebbe
+  archiviato senza essere mai comparso; e il permesso si chiede quando si accende
+  il primo avviso, non all'avvio, perché un permesso chiesto prima di aver fatto
+  niente è un permesso negato.
 - **Tema, colore e da cosa si parte** (27 agosto) — chiaro, scuro, automatico e
   AMOLED, che non è un vezzo: su uno schermo di quel tipo il nero vero non
   accende il pixel, e una schermata che si guarda dieci volte al giorno quasi

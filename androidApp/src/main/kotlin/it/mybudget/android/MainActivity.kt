@@ -4,6 +4,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +81,20 @@ private fun Root(
     val drawer = rememberDrawerState(DrawerValue.Closed)
 
     var accessoInCorso by remember { mutableStateOf(false) }
+
+    // Da Android 13 le notifiche sono un permesso a parte. Si chiede quando lo
+    // si vuole usare e non all'avvio: un permesso chiesto prima di aver
+    // acceso niente e' un permesso negato.
+    val contesto = LocalContext.current
+    var permessoNotifiche by remember { mutableStateOf(puoAvvisare(contesto)) }
+    val chiediPermesso = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concesso -> permessoNotifiche = concesso }
+    fun chiediPermessoNotifiche() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            chiediPermesso.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
     // Cambiando questo numero le schermate rileggono i dati dopo un
@@ -199,7 +215,10 @@ private fun Root(
 
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
+                avvisi = container.avvisi,
                 preferenze = preferenze,
+                permesso = permessoNotifiche,
+                onChiediPermesso = { chiediPermessoNotifiche() },
                 onPreferenzeCambiate = onPreferenzeCambiate,
                 emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
                 accessoInCorso = accessoInCorso,
