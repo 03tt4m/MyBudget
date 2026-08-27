@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
@@ -44,9 +46,22 @@ class MainActivity : ComponentActivity() {
         app.container.auth.restore()
 
         setContent {
-            MyBudgetTheme {
+            // Le preferenze si rileggono quando cambiano: il contatore lo alza
+            // la schermata delle impostazioni, e da li' il tema si applica
+            // subito invece che al prossimo avvio.
+            var revisionePreferenze by remember { mutableIntStateOf(0) }
+            val preferenze = remember { Preferenze(this) }
+            val tema = remember(revisionePreferenze) { preferenze.tema }
+            val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
+            val colore = remember(revisionePreferenze) { preferenze.colore }
+
+            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
                 Surface(Modifier.fillMaxSize()) {
-                    Root(app.container)
+                    Root(
+                        container = app.container,
+                        preferenze = preferenze,
+                        onPreferenzeCambiate = { revisionePreferenze++ },
+                    )
                 }
             }
         }
@@ -54,7 +69,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(container: AppContainer) {
+private fun Root(
+    container: AppContainer,
+    preferenze: Preferenze,
+    onPreferenzeCambiate: () -> Unit,
+) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -145,6 +164,7 @@ private fun Root(container: AppContainer) {
                 conti = container.accounts,
                 categorie = container.categories,
                 revisione = revisione,
+                periodoIniziale = preferenze.periodo,
                 onApriMenu = apriMenu,
                 onNuovaTransazione = { data -> editor = Editor(null, data) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
@@ -179,6 +199,8 @@ private fun Root(container: AppContainer) {
 
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
+                preferenze = preferenze,
+                onPreferenzeCambiate = onPreferenzeCambiate,
                 emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
                 accessoInCorso = accessoInCorso,
                 erroreAccesso = (stato as? AuthState.Error)?.message,
@@ -192,6 +214,46 @@ private fun Root(container: AppContainer) {
         }
     }
 }
+
+/**
+ * Una tavolozza costruita attorno al colore scelto.
+ *
+ * Impostare il solo `primary` non basta: Material tiene una dozzina di ruoli -
+ * i contenitori, i secondari - e quelli rimasti al valore di partenza sarebbero
+ * viola accanto a un verde scelto apposta. Qui si ricavano tutti dallo stesso
+ * colore schiarendolo o scurendolo, che non e' la tavolozza tonale completa di
+ * Material You ma tiene insieme quello che si vede.
+ *
+ * Sullo scuro il colore va schiarito prima di usarlo: un blu che sul bianco si
+ * legge benissimo, sul nero diventa una macchia.
+ */
+private fun schemaDa(seed: Color, scuro: Boolean) =
+    if (scuro) {
+        val chiaro = lerp(seed, Color.White, 0.38f)
+        darkColorScheme(
+            primary = chiaro,
+            onPrimary = lerp(seed, Color.Black, 0.72f),
+            primaryContainer = lerp(seed, Color.Black, 0.48f),
+            onPrimaryContainer = lerp(seed, Color.White, 0.78f),
+            secondary = lerp(chiaro, Color.Gray, 0.35f),
+            secondaryContainer = lerp(seed, Color.Black, 0.58f),
+            onSecondaryContainer = lerp(seed, Color.White, 0.74f),
+            tertiary = chiaro,
+            inversePrimary = seed,
+        )
+    } else {
+        lightColorScheme(
+            primary = seed,
+            onPrimary = Color.White,
+            primaryContainer = lerp(seed, Color.White, 0.82f),
+            onPrimaryContainer = lerp(seed, Color.Black, 0.55f),
+            secondary = lerp(seed, Color.Gray, 0.35f),
+            secondaryContainer = lerp(seed, Color.White, 0.86f),
+            onSecondaryContainer = lerp(seed, Color.Black, 0.6f),
+            tertiary = seed,
+            inversePrimary = lerp(seed, Color.White, 0.5f),
+        )
+    }
 
 /**
  * Cosa si sta aprendo, e se lo si sta guardando o cambiando.
@@ -212,15 +274,45 @@ private data class Editor(
     val inModifica: Boolean = txnId == null,
 )
 
+/**
+ * I colori dell'applicazione.
+ *
+ * Tre decisioni indipendenti: se e' chiaro o scuro, se il nero e' pieno, e da
+ * dove arriva il colore principale. Tenerle separate evita la combinazione
+ * assurda - "AMOLED chiaro" - senza doverla vietare a mano.
+ *
+ * Il colore di sistema (Material You) esiste solo da Android 12 in su: sotto,
+ * la spunta non cambierebbe niente e il colore arriva comunque da quello
+ * scelto a mano.
+ */
 @Composable
-private fun MyBudgetTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+private fun MyBudgetTheme(
+    tema: Tema,
+    coloreDiSistema: Boolean,
+    colore: String,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
+    val scuro = when (tema) {
+        Tema.AUTOMATICO -> isSystemInDarkTheme()
+        Tema.CHIARO -> false
+        else -> true
     }
+    val dinamico = coloreDiSistema && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    var colors = when {
+        dinamico && scuro -> dynamicDarkColorScheme(context)
+        dinamico -> dynamicLightColorScheme(context)
+        scuro -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = true)
+        else -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = false)
+    }
+
+    // AMOLED: solo lo sfondo va a nero pieno. Le schede restano il grigio
+    // scuro che erano, altrimenti sparirebbero dentro la pagina e non si
+    // capirebbe piu' dove finisce una e comincia l'altra.
+    if (tema == Tema.AMOLED) {
+        colors = colors.copy(background = Color.Black, surface = Color.Black)
+    }
+
     MaterialTheme(colorScheme = colors, content = content)
 }

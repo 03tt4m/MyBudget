@@ -1,6 +1,7 @@
 package it.mybudget.android
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,14 +15,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +38,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.account.AccountView
+import it.mybudget.core.home.Period
 
 /**
  * Le impostazioni.
@@ -44,6 +55,9 @@ import it.mybudget.core.account.AccountService
 @Composable
 fun SchermataImpostazioni(
     conti: AccountService,
+    preferenze: Preferenze,
+    /** Il tema e il colore vanno riletti da chi disegna tutto, non solo da qui. */
+    onPreferenzeCambiate: () -> Unit,
     emailAccount: String?,
     accessoInCorso: Boolean,
     erroreAccesso: String?,
@@ -54,6 +68,14 @@ fun SchermataImpostazioni(
 ) {
     val elenco = remember { conti.overview() }
     val saldo = remember { conti.balanceFor() }
+    // Le preferenze si rileggono a ogni tocco: sono quattro valori in un file,
+    // e tenerne una copia in memoria vorrebbe solo dire poterla disallineare.
+    var revisione by remember { mutableIntStateOf(0) }
+
+    fun cambiata() {
+        revisione++
+        onPreferenzeCambiate()
+    }
     val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
     val simbolo = simboli[elenco.baseCurrency] ?: elenco.baseCurrency
 
@@ -109,6 +131,94 @@ fun SchermataImpostazioni(
                         } else {
                             OutlinedButton(onClick = onAccedi) { Text("Accedi con Google") }
                         }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Aspetto")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Tema.entries.forEach { scelta ->
+                            RigaScelta(
+                                titolo = scelta.etichetta,
+                                nota = scelta.descrizione,
+                                scelta = remember(revisione) { preferenze.tema } == scelta,
+                                onClick = { preferenze.tema = scelta; cambiata() },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Colore principale")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        val diSistema = remember(revisione) { preferenze.coloreDiSistema }
+                        RigaScelta(
+                            titolo = "Quello del sistema",
+                            nota =
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
+                                    "Segue lo sfondo del telefono"
+                                else "Il tuo Android è troppo vecchio per averlo",
+                            scelta = diSistema,
+                            onClick = { preferenze.coloreDiSistema = true; cambiata() },
+                        )
+                        RigaScelta(
+                            titolo = "Scelto da te",
+                            nota = "Uno di questi otto",
+                            scelta = !diSistema,
+                            onClick = { preferenze.coloreDiSistema = false; cambiata() },
+                        )
+                        if (!diSistema) {
+                            Spacer(Modifier.height(4.dp))
+                            TavolozzaPreferita(
+                                scelto = remember(revisione) { preferenze.colore },
+                                onScegli = { preferenze.colore = it; cambiata() },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Da cosa si parte")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Periodo della home", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Su cosa si apre l'app. Prima ripartiva da “Mese” tutte le volte.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ScelteInFila(
+                            voci = PERIODI.map { it.label },
+                            scelta = PERIODI.indexOf(remember(revisione) { preferenze.periodo }),
+                            onScegli = { preferenze.periodo = PERIODI[it]; cambiata() },
+                        )
+
+                        Spacer(Modifier.height(18.dp))
+                        Text("Conto di un movimento nuovo", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Proposto aprendo il +, e si può sempre cambiare. La categoria " +
+                                "resta vuota comunque: quella cambia a ogni spesa, ed è così " +
+                                "che nello storico sono finiti sessanta acquisti nella " +
+                                "categoria sbagliata.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SceltaConto(
+                            conti = elenco.active.flatMap { it.accounts },
+                            scelto = remember(revisione) { preferenze.contoPredefinito },
+                            onScegli = { preferenze.contoPredefinito = it; cambiata() },
+                        )
                     }
                 }
             }
@@ -171,6 +281,104 @@ fun SchermataImpostazioni(
                         OutlinedButton(onClick = onApriConti) { Text("Vai ai conti") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** I periodi che si possono tenere come predefiniti: i quattro di tutti i giorni. */
+private val PERIODI = listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.YEAR)
+
+/** Una riga che si sceglie, con il segno di spunta a destra quando e' quella. */
+@Composable
+private fun RigaScelta(titolo: String, nota: String, scelta: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                titolo,
+                fontWeight = if (scelta) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(
+                nota,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (scelta) {
+            Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Poche voci in fila, quando stanno tutte su una riga. */
+@Composable
+private fun ScelteInFila(voci: List<String>, scelta: Int, onScegli: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        voci.forEachIndexed { indice, voce ->
+            FilterChip(
+                selected = indice == scelta,
+                onClick = { onScegli(indice) },
+                label = { Text(voce) },
+            )
+        }
+    }
+}
+
+/**
+ * Gli otto colori fra cui scegliere.
+ *
+ * Otto e non una ruota da sedici milioni: da una ruota esce quasi sempre
+ * qualcosa che sul chiaro o sullo scuro non si legge, e toccherebbe
+ * correggerlo di nascosto - cioe' non dare il colore che si e' scelto.
+ */
+@Composable
+private fun TavolozzaPreferita(scelto: String, onScegli: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Preferenze.COLORI.forEach { hex ->
+            val tinta = coloreDaHex(hex) ?: MaterialTheme.colorScheme.primary
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(tinta)
+                    .clickable { onScegli(hex) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (hex == scelto) {
+                    Text("✓", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** Il conto proposto sui movimenti nuovi, oppure nessuno. */
+@Composable
+private fun SceltaConto(conti: List<AccountView>, scelto: String?, onScegli: (String?) -> Unit) {
+    var aperto by remember { mutableStateOf(false) }
+    val nome = conti.firstOrNull { it.id == scelto }?.name ?: "Nessuno, lo scelgo ogni volta"
+
+    Box {
+        OutlinedButton(onClick = { aperto = true }) {
+            Text(nome)
+            Spacer(Modifier.width(6.dp))
+            Text("▾")
+        }
+        DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
+            DropdownMenuItem(
+                text = { Text("Nessuno, lo scelgo ogni volta") },
+                onClick = { onScegli(null); aperto = false },
+            )
+            conti.forEach { conto ->
+                DropdownMenuItem(
+                    text = { Text(conto.name) },
+                    onClick = { onScegli(conto.id); aperto = false },
+                )
             }
         }
     }

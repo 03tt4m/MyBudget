@@ -81,6 +81,11 @@ fun EditorTransazione(
     container: AppContainer,
     transazioneDaModificare: String?,
     dataProposta: LocalDate,
+    /**
+     * Il conto su cui nasce un movimento nuovo, scelto nelle impostazioni.
+     * Nullo per non proporne nessuno, che e' come si comportava prima.
+     */
+    contoPredefinito: String? = null,
     onChiudi: () -> Unit,
     /** Porta su un altro movimento: le spese che questa entrata ha rimborsato. */
     onApriAltro: (String) -> Unit = {},
@@ -108,7 +113,13 @@ fun EditorTransazione(
 
     var data by remember { mutableStateOf(esistente?.date ?: dataProposta) }
     var nota by remember { mutableStateOf(esistente?.note.orEmpty()) }
-    var contoId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.accountId) }
+    // Su un movimento che esiste gia' vince il suo conto; su uno nuovo, quello
+    // predefinito. Non e' l'ultimo usato precompilato in silenzio - quello ha
+    // riempito lo storico di movimenti sul conto sbagliato - ma un conto scelto
+    // una volta apposta, sapendo che verra' proposto sempre.
+    var contoId by remember {
+        mutableStateOf(esistente?.lines?.firstOrNull()?.accountId ?: contoPredefinito)
+    }
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
     var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
 

@@ -31,7 +31,7 @@ che cambiano davvero l'uso quotidiano.
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
 | Investimenti | **manca** | **manca** | solo tabella |
 | Allegati su Drive | **manca** | **manca** | **manca** |
-| Impostazioni e temi | parziale | **manca** | **manca** |
+| Impostazioni e temi | fatto | **manca** | preferenze locali |
 
 Il database prevede già tutto: `claim`, `valuation`, `recurrence`, `budget`,
 `notification_setting`, `sync_outbox` e le altre esistono e sono verificate,
@@ -51,24 +51,26 @@ la schermata di anteprima con il rilevamento delle anomalie ha bisogno di
 spazio per essere letta davvero prima di scrivere. Il motore resta nel core e
 funziona su entrambe: se un giorno servisse, manca solo il selettore file.
 
-### 1.1 Impostazioni — S
+### 1.1 Quello che restava nelle impostazioni — M
 
-La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
-erano una voce di menu a sé pur essendo esattamente questo, un elenco di
-interruttori. La scelta di quali conti entrano nel saldo della home invece non
-sta più qui: la spunta è dentro il conto, ed era la stessa. Restano da
-aggiungere:
+Tema, colore e i due valori predefiniti ci sono. Quello che resta non sono
+righe da aggiungere a una schermata ma lavori a sé, ed è il motivo per cui
+stanno qui separati:
 
-- Tema chiaro, scuro o automatico.
-- **Colore principale scelto a mano** oppure preso dal sistema (Material You),
-  come concordato. Va salvato nelle preferenze e sincronizzato.
-- Periodo predefinito della home (ora è fisso su "Mese" a ogni avvio, e la
-  scelta non sopravvive alla chiusura dell'app).
-- Valuta base.
-- Blocco con impronta digitale.
-- Voce per revocare l'accesso dell'app dall'account Google: adesso c'è "Esci",
-  che chiude la sessione ma non revoca il permesso lato Google.
-- Export dei dati e cancellazione del registro.
+- **Blocco con impronta digitale.** `BiometricPrompt`, più la decisione su cosa
+  succede quando l'impronta non c'è o non funziona.
+- **Revoca dell'accesso Google.** Adesso c'è "Esci", che chiude la sessione ma
+  non toglie il permesso lato Google: per quello serve una chiamata di revoca
+  del token e la gestione di cosa resta sul dispositivo.
+- **Valuta base.** Cambiarla su cinque anni di storico non è un interruttore ma
+  una conversione: da affrontare quando ci saranno i tassi di cambio (3.3).
+- **Export dei dati e cancellazione del registro.** L'export è il modulo 3.2 per
+  intero.
+
+Le preferenze stanno nelle **preferenze locali del dispositivo** e non a
+database: sono di come si guarda l'app, non dei soldi, e una tabella nuova
+richiederebbe ormai un file di migrazione. Il prezzo è che sul computer il tema
+va rimesso una volta.
 
 ### 1.2 Notifiche — M
 
@@ -453,6 +455,22 @@ tranne il campione di test, che è inventato riga per riga.
   non rimborsa niente. I crediti già rimborsati da quell'entrata non ricompaiono
   fra quelli da scegliere: li segue l'importo, e riproporli li conterebbe due
   volte.
+- **Tema, colore e da cosa si parte** (27 agosto) — chiaro, scuro, automatico e
+  AMOLED, che non è un vezzo: su uno schermo di quel tipo il nero vero non
+  accende il pixel, e una schermata che si guarda dieci volte al giorno quasi
+  sempre di sera fa la differenza sulla batteria. È lo scuro con lo sfondo
+  portato a nero pieno, con le schede lasciate grigie perché altrimenti
+  sparirebbero dentro la pagina. Il colore principale è quello del sistema
+  (Material You, da Android 12) oppure uno di otto scelti: otto e non una ruota
+  da sedici milioni, perché da una ruota esce quasi sempre qualcosa che sul
+  chiaro o sullo scuro non si legge, e toccherebbe correggerlo di nascosto —
+  cioè non dare il colore che si è scelto. Dal colore si ricava tutta la
+  tavolozza: impostare il solo `primary` avrebbe lasciato i contenitori viola
+  accanto a un verde scelto apposta. E due valori di partenza: il periodo su cui
+  si apre la home, che prima ripartiva da "Mese" tutte le volte, e il conto
+  proposto sui movimenti nuovi. Quest'ultimo non è l'ultimo usato precompilato
+  in silenzio — quello ha riempito lo storico di movimenti sul conto sbagliato —
+  ma un conto scelto una volta apposta; la categoria resta vuota comunque.
 - **I rimborsi dello storico diventano crediti** (27 agosto) — nell'app
   precedente un anticipo fatto per qualcun altro era un'entrata nella categoria
   "Rimborso*", e sono 279 delle 596 importate: come entrate sono corrette, ma

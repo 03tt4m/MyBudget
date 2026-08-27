@@ -84,12 +84,16 @@ fun HomeScreen(
     conti: AccountService,
     categorie: CategoryService,
     revisione: Int,
+    /** Su cosa si apre: la scelta fatta nelle impostazioni. */
+    periodoIniziale: Period,
     onApriMenu: () -> Unit,
     onNuovaTransazione: (LocalDate) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
 ) {
-    var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
+    var periodo by remember {
+        mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(periodoIniziale))
+    }
     var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
     var categoriaAperta by remember { mutableStateOf<CategorySlice?>(null) }
     var sezione by remember { mutableStateOf(Sezione.USCITE) }
