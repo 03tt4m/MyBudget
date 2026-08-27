@@ -41,6 +41,23 @@ data class TxnRow(
 )
 
 /**
+ * Un giroconto come lo si legge: da un conto a un altro.
+ *
+ * A database sono due righe, una negativa e una positiva. Mostrarle separate
+ * farebbe sembrare che siano successe due cose, mentre ne e' successa una sola.
+ */
+data class TransferRow(
+    val txnId: String,
+    val date: Long,
+    val note: String?,
+    val fromAccount: String,
+    val toAccount: String,
+    /** Sempre positivo: la direzione la raccontano i due conti. */
+    val amount: Long,
+    val currency: String,
+)
+
+/**
  * Quanto e' entrato e quanto e' uscito nel periodo, e da dove.
  *
  * I giroconti non compaiono: spostare denaro fra due conti propri non e' ne'
@@ -118,6 +135,45 @@ class HomeRepository(
             .filter { includeTransfers || it.kind != TxnKind.TRANSFER }
             .filter { categoryId == null || categorie.radiceDi(it.categoryId) == categoryId ||
                 it.categoryId == categoryId }
+    }
+
+    /**
+     * I giroconti del periodo, dal piu' recente al piu' vecchio.
+     *
+     * Stanno a parte dalle spese e dalle entrate perche' non sono ne' l'una ne'
+     * l'altra: spostare denaro fra due conti propri non cambia quanto se ne ha.
+     * Ma restano movimenti che si vogliono rileggere, e prima non c'era nessun
+     * posto in cui vederli.
+     *
+     * @param accountIds quando non vuoto, tiene i giroconti che toccano uno di
+     *   quei conti, da qualunque dei due lati.
+     */
+    fun transfers(range: DateRange, accountIds: Set<String> = emptySet()): List<TransferRow> {
+        val conti = db.accountQueries.selectAllAccounts(ledgerId).executeAsList().associateBy { it.id }
+
+        return righeNelPeriodo(range, emptySet())
+            .filter { it.kind == TxnKind.TRANSFER }
+            .groupBy { it.txnId }
+            .values
+            .filter { righe ->
+                accountIds.isEmpty() || righe.any { it.accountId in accountIds }
+            }
+            .mapNotNull { righe ->
+                // Un giroconto ha una riga che esce e una che entra. Se ne trova
+                // uno malformato lo si salta invece di inventarsi un verso.
+                val uscita = righe.firstOrNull { it.amount < 0 } ?: return@mapNotNull null
+                val entrata = righe.firstOrNull { it.amount > 0 } ?: return@mapNotNull null
+                TransferRow(
+                    txnId = uscita.txnId,
+                    date = uscita.date,
+                    note = uscita.note,
+                    fromAccount = conti[uscita.accountId]?.name.orEmpty(),
+                    toAccount = conti[entrata.accountId]?.name.orEmpty(),
+                    amount = -uscita.amount,
+                    currency = uscita.currency,
+                )
+            }
+            .sortedByDescending { it.date }
     }
 
     /** Conti che si possono usare come filtro, quelli attivi per primi. */

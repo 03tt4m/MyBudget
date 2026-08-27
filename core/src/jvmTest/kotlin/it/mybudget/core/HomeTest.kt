@@ -220,6 +220,58 @@ class HomeTest {
 
     // ------------------------------------------------------------ impalcatura
 
+    // ------------------------------------------------------------ i giroconti
+
+    @Test
+    fun `i giroconti si guardano a parte, uno per movimento e non due righe`() {
+        giroconto("2026-08-10", "Prelievo", 20_000)
+        giroconto("2026-08-20", "Ricarica", 5_000)
+        spesa("2026-08-15", "Spesa", 3_000, "alimentari")
+
+        val elenco = home.transfers(Period.MONTH.range(oggi))
+
+        assertEquals(2, elenco.size, "due giroconti, non quattro righe")
+        assertEquals("Ricarica", elenco.first().note, "dal piu' recente")
+        val prelievo = elenco.first { it.note == "Prelievo" }
+        assertEquals("Conto Principale", prelievo.fromAccount)
+        assertEquals("Contanti", prelievo.toAccount)
+        assertEquals(20_000, prelievo.amount, "positivo: la direzione la dicono i conti")
+    }
+
+    @Test
+    fun `i giroconti restano fuori dai totali di entrate e uscite`() {
+        giroconto("2026-08-10", "Prelievo", 20_000)
+        spesa("2026-08-15", "Spesa", 3_000, "alimentari")
+
+        val riepilogo = home.summary(Period.MONTH.range(oggi))
+
+        assertEquals(3_000, riepilogo.expense, "spostare soldi fra conti propri non e' una spesa")
+        assertEquals(0, riepilogo.income)
+        assertEquals(1, home.transfers(Period.MONTH.range(oggi)).size, "ma il giroconto c'e'")
+    }
+
+    @Test
+    fun `filtrando per conto il giroconto compare da tutti e due i lati`() {
+        giroconto("2026-08-10", "Prelievo", 20_000)
+
+        val intervallo = Period.MONTH.range(oggi)
+        assertEquals(
+            1, home.transfers(intervallo, setOf("A_BANCA")).size,
+            "il conto da cui escono",
+        )
+        assertEquals(
+            1, home.transfers(intervallo, setOf("A_CONTANTI")).size,
+            "e quello in cui entrano: e' lo stesso movimento",
+        )
+    }
+
+    @Test
+    fun `senza giroconti l'elenco e' vuoto e non salta`() {
+        spesa("2026-08-15", "Spesa", 3_000, "alimentari")
+
+        assertTrue(home.transfers(Period.MONTH.range(oggi)).isEmpty())
+    }
+
     private fun creaConti() {
         conto("A_BANCA", "Conto Principale", "bank")
         conto("A_CONTANTI", "Contanti", "cash")

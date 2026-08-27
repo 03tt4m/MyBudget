@@ -61,6 +61,7 @@ import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.PeriodSelection
+import it.mybudget.core.home.TransferRow
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
@@ -91,7 +92,7 @@ fun HomeScreen(
     var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
     var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
     var categoriaAperta by remember { mutableStateOf<CategorySlice?>(null) }
-    var mostraEntrate by remember { mutableStateOf(false) }
+    var sezione by remember { mutableStateOf(Sezione.USCITE) }
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
@@ -100,6 +101,7 @@ fun HomeScreen(
 
     val riepilogo = remember(intervallo, filtro, revisione) { home.summary(intervallo, filtro.ids) }
     val saldo = remember(filtro, revisione) { conti.balanceFor(filtro.ids) }
+    val giroconti = remember(intervallo, filtro, revisione) { home.transfers(intervallo, filtro.ids) }
 
     val aperta = categoriaAperta
     // Dal dettaglio di una categoria il tasto indietro torna al riepilogo.
@@ -107,16 +109,16 @@ fun HomeScreen(
     BackHandler(enabled = aperta != null) { categoriaAperta = null }
 
     if (aperta != null) {
-        val righe = remember(aperta, intervallo, filtro, revisione, mostraEntrate) {
+        val righe = remember(aperta, intervallo, filtro, revisione, sezione) {
             home.transactions(intervallo, aperta.categoryId, filtro.ids)
-                .filter { if (mostraEntrate) it.amountBase > 0 else it.amountBase < 0 }
+                .filter { if (sezione == Sezione.ENTRATE) it.amountBase > 0 else it.amountBase < 0 }
         }
         DettaglioCategoria(
             categoria = aperta,
             periodo = periodo.describe(dataOggi),
             righe = righe,
             categorie = categorie,
-            entrate = mostraEntrate,
+            entrate = sezione == Sezione.ENTRATE,
             onIndietro = { categoriaAperta = null },
             onApri = onApriTransazione,
             onRicategorizzate = onRicategorizzate,
@@ -163,32 +165,49 @@ fun HomeScreen(
 
                 item {
                     Spacer(Modifier.height(4.dp))
-                    SelettoreSezione(mostraEntrate) { mostraEntrate = it }
+                    SelettoreSezione(sezione) { sezione = it }
                 }
 
-                val fette = if (mostraEntrate) riepilogo.incomeByCategory else riepilogo.expenseByCategory
-                val totale = if (mostraEntrate) riepilogo.income else riepilogo.expense
-
-                if (fette.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) {
+                if (sezione == Sezione.GIROCONTI) {
+                    if (giroconti.isEmpty()) {
+                        item { NienteQui("Nessun giroconto in questo periodo") }
+                    } else {
+                        item {
                             Text(
-                                if (mostraEntrate) "Nessuna entrata in questo periodo"
-                                else "Nessuna spesa in questo periodo",
-                                style = MaterialTheme.typography.bodyMedium,
+                                "${movimenti(giroconti.size)} · " +
+                                    "${importo(giroconti.sumOf { it.amount })} spostati fra i conti, " +
+                                    "senza entrare né uscire.",
+                                Modifier.padding(bottom = 4.dp),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        items(giroconti, key = { it.txnId }) { g ->
+                            RigaGiroconto(g) { onApriTransazione(g.txnId) }
+                        }
                     }
-                }
+                } else {
+                    val entrate = sezione == Sezione.ENTRATE
+                    val fette = if (entrate) riepilogo.incomeByCategory else riepilogo.expenseByCategory
+                    val totale = if (entrate) riepilogo.income else riepilogo.expense
 
-                items(fette, key = { it.categoryId ?: "senza" }) { fetta ->
-                    RigaCategoria(
-                        fetta = fetta,
-                        totale = totale,
-                        entrata = mostraEntrate,
-                        onClick = { categoriaAperta = fetta },
-                    )
+                    if (fette.isEmpty()) {
+                        item {
+                            NienteQui(
+                                if (entrate) "Nessuna entrata in questo periodo"
+                                else "Nessuna spesa in questo periodo"
+                            )
+                        }
+                    }
+
+                    items(fette, key = { it.categoryId ?: "senza" }) { fetta ->
+                        RigaCategoria(
+                            fetta = fetta,
+                            totale = totale,
+                            entrata = entrate,
+                            onClick = { categoriaAperta = fetta },
+                        )
+                    }
                 }
             }
         }
@@ -622,19 +641,77 @@ private fun Colonna(etichetta: String, valore: Long, positivo: Boolean, modifier
     }
 }
 
+/** Cosa si sta guardando sotto al riepilogo. */
+enum class Sezione(val etichetta: String) {
+    USCITE("Uscite"),
+    ENTRATE("Entrate"),
+    GIROCONTI("Giroconti"),
+}
+
 @Composable
-private fun SelettoreSezione(mostraEntrate: Boolean, onCambia: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = !mostraEntrate,
-            onClick = { onCambia(false) },
-            label = { Text("Uscite per categoria") },
+private fun SelettoreSezione(sezione: Sezione, onCambia: (Sezione) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Sezione.entries.forEach { s ->
+            FilterChip(
+                selected = s == sezione,
+                onClick = { onCambia(s) },
+                label = { Text(s.etichetta) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NienteQui(testo: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) {
+        Text(
+            testo,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FilterChip(
-            selected = mostraEntrate,
-            onClick = { onCambia(true) },
-            label = { Text("Entrate") },
-        )
+    }
+}
+
+/**
+ * Un giroconto: da dove a dove. L'importo non e' ne' rosso ne' verde, perche'
+ * non e' ne' uscito ne' entrato niente.
+ */
+@Composable
+private fun RigaGiroconto(g: TransferRow, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(
+            Modifier.padding(14.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.fromAccount, fontWeight = FontWeight.Medium)
+                    Text(
+                        "  →  ",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(g.toAccount, fontWeight = FontWeight.Medium)
+                }
+                Text(
+                    listOfNotNull(
+                        dataItaliana(g.date),
+                        g.note?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                importo(g.amount),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
