@@ -75,7 +75,7 @@ import kotlinx.datetime.LocalDate
 @Composable
 fun SchermataConti(
     conti: AccountService,
-    onChiudi: () -> Unit,
+    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     // Ogni scrittura alza il contatore e fa rileggere l'elenco. E' lo stesso
@@ -92,11 +92,10 @@ fun SchermataConti(
         onModificato()
     }
 
-    BackHandler(enabled = true) {
+    BackHandler(enabled = nuovoConto || apertoId != null) {
         when {
             nuovoConto -> nuovoConto = false
-            apertoId != null -> apertoId = null
-            else -> onChiudi()
+            else -> apertoId = null
         }
     }
 
@@ -133,28 +132,16 @@ fun SchermataConti(
             }
         },
     ) { padding ->
+      Column(Modifier.fillMaxSize()) {
+        BarraSuperiore(titolo = "Conti", onApriMenu = onApriMenu)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
-                top = 16.dp, bottom = padding.calculateBottomPadding() + 96.dp,
+                top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onChiudi) { Text("‹  Indietro") }
-                    Text("Conti", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(64.dp))
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
             item { Patrimonio(elenco, simboli) }
 
             if (elenco.needingOpeningBalance.isNotEmpty()) {
@@ -195,6 +182,7 @@ fun SchermataConti(
                 onApri = { apertoId = it },
             )
         }
+      }
     }
 }
 
@@ -370,17 +358,8 @@ private fun RigaConto(conto: AccountView, simboli: Map<String, String>, onClick:
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                val glifo = glifoIcona(conto.icon)
-                if (glifo != null) {
-                    Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(tinta.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(glifo) }
-                    Spacer(Modifier.width(10.dp))
-                } else {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(tinta))
-                    Spacer(Modifier.width(10.dp))
-                }
+                PallinoConto(conto.icon, tinta)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(conto.name, fontWeight = FontWeight.Medium)
                     Text(

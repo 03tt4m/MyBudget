@@ -109,6 +109,28 @@ data class AccountsOverview(
     val isEmpty: Boolean get() = all.isEmpty()
 }
 
+/**
+ * Il saldo da mostrare in home per i conti che si stanno guardando.
+ *
+ * Con nessun conto scelto - cioe' "tutti" - contano solo quelli marcati come
+ * parte della liquidita': e' la scelta fatta nelle impostazioni, dove si decide
+ * che i contanti e le prepagate entrano nel totale e gli investimenti no.
+ * Scegliendo esplicitamente un conto invece si vuole il suo saldo, quella
+ * spunta o no: l'hai chiesto tu, e nasconderlo sarebbe solo confondente.
+ */
+data class SelectedBalance(
+    val total: Long,
+    val currency: String,
+    /** Quanti conti stanno dentro al totale. */
+    val accounts: Int,
+    /** Quanti sono stati lasciati fuori perche' non contano nel saldo. */
+    val excluded: Int,
+    /** Conti scelti in una valuta che non e' quella base, quindi non sommati. */
+    val notConverted: List<AccountView>,
+) {
+    val isFiltered: Boolean get() = excluded > 0
+}
+
 /** I campi di un conto che si compilano in un modulo. */
 data class AccountDraft(
     val id: String? = null,
@@ -134,7 +156,7 @@ data class AccountDraft(
         if (typeId.isBlank()) add("Manca il tipo di conto.")
         if (currency.length != 3) add("Codice valuta non valido: $currency")
         if (lowBalanceAlert != null && lowBalanceAlert < 0) {
-            add("La soglia di avviso non puo' essere negativa.")
+            add("La soglia di avviso non può essere negativa.")
         }
     }
 }
@@ -278,6 +300,47 @@ class AccountService(
     }
 
     /**
+     * Il saldo dei conti che si stanno guardando in home.
+     *
+     * @param selection vuoto significa "tutti", ed e' l'unico caso in cui la
+     *   spunta della liquidita' decide chi entra nel totale.
+     */
+    fun balanceFor(selection: Set<String> = emptySet()): SelectedBalance {
+        val elenco = overview()
+        val vivi = elenco.all.filter { !it.closed }
+        val scelti = if (selection.isEmpty()) vivi else vivi.filter { it.id in selection }
+
+        val dentro = if (selection.isEmpty()) scelti.filter { it.countsLiquidity } else scelti
+        val base = elenco.baseCurrency
+
+        return SelectedBalance(
+            total = dentro.filter { it.currency == base }.sumOf { it.balance },
+            currency = base,
+            accounts = dentro.count { it.currency == base },
+            excluded = scelti.size - dentro.size,
+            notConverted = dentro.filter { it.currency != base },
+        )
+    }
+
+    /** Chi entra e chi no nel saldo della home, per la schermata impostazioni. */
+    fun setCountsInBalance(id: String, counts: Boolean) {
+        val conto = db.accountQueries.selectAccountById(id).executeAsOneOrNull() ?: return
+        db.accountQueries.updateAccount(
+            name = conto.name,
+            typeId = conto.type_id,
+            currency = conto.currency,
+            countsLiquidity = if (counts) 1L else 0L,
+            countsNetWorth = conto.counts_net_worth,
+            lowBalanceAlert = conto.low_balance_alert,
+            color = conto.color,
+            icon = conto.icon,
+            notes = conto.notes,
+            updatedAt = now(),
+            id = id,
+        )
+    }
+
+    /**
      * Le due spunte precompilate dal tipo scelto. Restano modificabili conto per
      * conto: "posso spenderli adesso" e "sono miei" sono due domande diverse, e
      * il tipo sa solo rispondere per il caso normale.
@@ -380,7 +443,7 @@ class AccountService(
         if (opening is OpeningBalance.Undecided) return AccountResult.Saved(id)
 
         db.accountQueries.selectAccountById(id).executeAsOneOrNull()
-            ?: return AccountResult.Invalid(listOf("Il conto non esiste piu'."))
+            ?: return AccountResult.Invalid(listOf("Il conto non esiste più."))
 
         val righe = db.accountQueries.sumLinesOfAccount(id).executeAsOne()
         val primoMovimento = righe.firstDate
@@ -454,7 +517,7 @@ class AccountService(
      */
     fun adjustCash(accountId: String, counted: Long, date: LocalDate = today()): AdjustmentResult {
         val conto = db.accountQueries.selectAccountById(accountId).executeAsOneOrNull()
-            ?: return AdjustmentResult.Invalid(listOf("Il conto non esiste piu'."))
+            ?: return AdjustmentResult.Invalid(listOf("Il conto non esiste più."))
 
         val righe = db.accountQueries.sumLinesOfAccount(accountId).executeAsOne()
         val differenza = counted - (conto.opening_balance + righe.total)

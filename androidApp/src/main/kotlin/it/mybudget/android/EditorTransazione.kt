@@ -3,30 +3,32 @@ package it.mybudget.android
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,18 +43,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
-import it.mybudget.core.db.Account
+import it.mybudget.core.account.AccountView
 import it.mybudget.core.db.Category
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.TxnKind
-import it.mybudget.core.home.oggi
 import it.mybudget.core.txn.Calcolatrice
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
@@ -62,15 +63,20 @@ import kotlinx.datetime.LocalDate
 /**
  * Inserimento e modifica di un movimento.
  *
- * L'obiettivo e' salvare una spesa normale in tre tocchi: importo sul
- * tastierino, eventualmente una categoria diversa da quella proposta, e salva.
- * Tutto il resto - data, conto, nota - arriva gia' compilato con quello che si
- * e' usato l'ultima volta, e si tocca solo quando serve cambiarlo.
+ * Le scelte - conto, categoria, data - stanno in tre righe incolonnate invece
+ * che in una fila di pastiglie da scorrere: sono tre cose diverse, e messe in
+ * riga sembravano la stessa. Ogni riga dice cosa chiede a sinistra e cosa hai
+ * scelto a destra, cosi' si vede a colpo d'occhio cosa manca ancora.
+ *
+ * Conto e categoria partono vuoti e vanno scelti. Prima arrivavano precompilati
+ * con quelli dell'ultima volta, ed e' cosi' che nello storico sono finiti
+ * sessanta acquisti nella categoria sbagliata senza che nessuno se ne accorgesse.
  */
 @Composable
 fun EditorTransazione(
     container: AppContainer,
     transazioneDaModificare: String?,
+    dataProposta: LocalDate,
     onChiudi: () -> Unit,
 ) {
     val esistente = remember(transazioneDaModificare) {
@@ -78,28 +84,30 @@ fun EditorTransazione(
     }
 
     var tipo by remember { mutableStateOf(esistente?.kind ?: TxnKind.EXPENSE) }
-    val predefiniti = remember(tipo) { container.suggestions.defaults(tipo) }
 
-    val conti = remember { container.db.accountQueries.selectActiveAccounts(container.ledgerId).executeAsList() }
+    val gruppiConti = remember { container.accounts.overview().active }
+    val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
     val categorie = remember(tipo) {
         val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
         container.db.categoryQueries.selectAllCategories(container.ledgerId).executeAsList()
             .filter { it.kind == genere.code }
     }
+    val ultimaData = remember { container.suggestions.lastEnteredDate() }
 
     val calc = remember(esistente) {
         Calcolatrice(esistente?.lines?.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0)
     }
     var versioneCalc by remember { mutableIntStateOf(0) }
 
-    var data by remember { mutableStateOf(esistente?.date ?: oggi()) }
+    var data by remember { mutableStateOf(esistente?.date ?: dataProposta) }
     var nota by remember { mutableStateOf(esistente?.note.orEmpty()) }
-    var contoId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.accountId ?: predefiniti.accountId) }
+    var contoId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.accountId) }
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
-    var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId ?: predefiniti.categoryId) }
+    var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
 
     var selettoreCategorie by remember { mutableStateOf(false) }
     var selettoreConti by remember { mutableStateOf<Int?>(null) }
+    var selettoreData by remember { mutableStateOf(false) }
     var confermaCancellazione by remember { mutableStateOf(false) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -128,6 +136,7 @@ fun EditorTransazione(
         when {
             selettoreCategorie -> selettoreCategorie = false
             selettoreConti != null -> selettoreConti = null
+            selettoreData -> selettoreData = false
             confermaCancellazione -> confermaCancellazione = false
             else -> onChiudi()
         }
@@ -143,17 +152,32 @@ fun EditorTransazione(
         return
     }
 
-    selettoreConti?.let { quale ->
+    val qualeConto = selettoreConti
+    if (qualeConto != null) {
         SelettoreConti(
-            conti = conti,
-            selezionato = if (quale == 0) contoId else contoDestinazione,
+            gruppi = gruppiConti,
+            selezionato = if (qualeConto == 0) contoId else contoDestinazione,
+            titolo = when {
+                tipo != TxnKind.TRANSFER -> "Conto"
+                qualeConto == 0 -> "Conto di partenza"
+                else -> "Conto di arrivo"
+            },
             onScegli = {
-                if (quale == 0) contoId = it else contoDestinazione = it
+                if (qualeConto == 0) contoId = it else contoDestinazione = it
                 selettoreConti = null
             },
             onChiudi = { selettoreConti = null },
         )
         return
+    }
+
+    if (selettoreData) {
+        DialogoScegliData(
+            corrente = data,
+            ultimaInserita = ultimaData,
+            onAnnulla = { selettoreData = false },
+            onScelta = { data = it; selettoreData = false },
+        )
     }
 
     if (confermaCancellazione) {
@@ -180,11 +204,15 @@ fun EditorTransazione(
     // il posto al pulsante, che deve restare raggiungibile.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    val contoScelto = conti.firstOrNull { it.id == contoId }
+    val arrivoScelto = conti.firstOrNull { it.id == contoDestinazione }
+    val categoriaScelta = categorie.firstOrNull { it.id == categoriaId }
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 28.dp),
+                Modifier.fillMaxWidth().padding(top = 24.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -196,127 +224,144 @@ fun EditorTransazione(
                 if (esistente != null) {
                     TextButton(onClick = { confermaCancellazione = true }) { Text("Elimina") }
                 } else {
-                    Spacer(Modifier.size(64.dp))
+                    Spacer(Modifier.size(72.dp))
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    TxnKind.EXPENSE to "Spesa",
-                    TxnKind.INCOME to "Entrata",
-                    TxnKind.TRANSFER to "Giroconto",
-                ).forEach { (k, etichetta) ->
-                    FilterChip(
-                        selected = tipo == k,
-                        onClick = { tipo = k; categoriaId = null },
-                        label = { Text(etichetta) },
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        TxnKind.EXPENSE to "Spesa",
+                        TxnKind.INCOME to "Entrata",
+                        TxnKind.TRANSFER to "Giroconto",
+                    ).forEach { (k, etichetta) ->
+                        FilterChip(
+                            selected = tipo == k,
+                            onClick = { tipo = k; categoriaId = null },
+                            label = { Text(etichetta) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // --- l'importo, la cosa piu' grande dello schermo ---
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                    Text(
+                        "${calc.display} €".also { versioneCalc },
+                        fontSize = 44.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when (tipo) {
+                            TxnKind.INCOME -> verde()
+                            TxnKind.TRANSFER -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.error
+                        },
                     )
                 }
-            }
-
-            // --- l'importo, la cosa piu' grande dello schermo ---
-            Spacer(Modifier.height(20.dp))
-            Box(Modifier.fillMaxWidth(), Alignment.Center) {
                 Text(
-                    "${calc.display} €".also { versioneCalc },
-                    fontSize = 44.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when (tipo) {
-                        TxnKind.INCOME -> MaterialTheme.colorScheme.primary
-                        TxnKind.TRANSFER -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.error
-                    },
-                )
-            }
-            if (calc.hasPendingOperation) {
-                Text(
-                    "operazione in corso",
+                    if (calc.hasPendingOperation) "operazione in corso" else " ",
                     Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
 
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AssistChip(
-                    onClick = { selettoreConti = 0 },
-                    label = { Text(conti.firstOrNull { it.id == contoId }?.name ?: "Scegli conto") },
-                )
-                if (tipo == TxnKind.TRANSFER) {
-                    Text("→", Modifier.padding(top = 8.dp))
-                    AssistChip(
-                        onClick = { selettoreConti = 1 },
-                        label = {
-                            Text(conti.firstOrNull { it.id == contoDestinazione }?.name ?: "Conto di arrivo")
-                        },
-                    )
-                } else {
-                    AssistChip(
-                        onClick = { selettoreCategorie = true },
-                        label = {
-                            Text(categorie.firstOrNull { it.id == categoriaId }?.name ?: "Categoria")
-                        },
-                    )
-                }
-                AssistChip(
-                    onClick = { data = data.minusUnGiorno() },
-                    label = { Text(etichettaData(data)) },
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = nota,
-                onValueChange = { nota = it },
-                label = { Text("Nota") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            )
-
-            // Con cinque anni di storico dentro, quasi sempre la nota che si
-            // sta scrivendo esiste gia': accettandola arrivano anche categoria
-            // e conto di quella volta.
-            suggerimenti.forEach { s ->
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clickable {
-                        nota = s.note
-                        s.categoryId?.let { categoriaId = it }
-                        s.accountId?.let { contoId = it }
-                    },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(s.note, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        "usata ${s.uses} volte",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (problemi.isNotEmpty()) {
+                // --- le scelte, una per riga ---
                 Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
-                ) {
-                    Text(
-                        problemi.joinToString("\n"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
+                Card(Modifier.fillMaxWidth()) {
+                    Column {
+                        RigaScelta(
+                            etichetta = if (tipo == TxnKind.TRANSFER) "Da" else "Conto",
+                            valore = contoScelto?.name,
+                            icona = contoScelto?.icon,
+                            tinta = coloreDaHex(contoScelto?.color),
+                            onClick = { selettoreConti = 0 },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        if (tipo == TxnKind.TRANSFER) {
+                            RigaScelta(
+                                etichetta = "A",
+                                valore = arrivoScelto?.name,
+                                icona = arrivoScelto?.icon,
+                                tinta = coloreDaHex(arrivoScelto?.color),
+                                onClick = { selettoreConti = 1 },
+                            )
+                        } else {
+                            RigaScelta(
+                                etichetta = "Categoria",
+                                valore = categoriaScelta?.name,
+                                icona = categoriaScelta?.icon
+                                    ?: iconaDellaFamiglia(categoriaScelta, categorie),
+                                tinta = coloreDaHex(
+                                    categoriaScelta?.color
+                                        ?: coloreDellaFamiglia(categoriaScelta, categorie)
+                                ),
+                                onClick = { selettoreCategorie = true },
+                            )
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        RigaScelta(
+                            etichetta = "Data",
+                            valore = dataEstesa(data),
+                            icona = null,
+                            tinta = null,
+                            onClick = { selettoreData = true },
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = nota,
+                    onValueChange = { nota = it },
+                    label = { Text("Nota") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
+
+                // Con cinque anni di storico dentro, quasi sempre la nota che si
+                // sta scrivendo esiste gia': accettandola arrivano anche categoria
+                // e conto di quella volta.
+                suggerimenti.forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp).clickable {
+                            nota = s.note
+                            s.categoryId?.let { categoriaId = it }
+                            s.accountId?.let { contoId = it }
+                        },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(s.note, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "usata ${s.uses} volte",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (problemi.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
+                    ) {
+                        Text(
+                            problemi.joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (!tastieraAperta) {
                 Tastierino(
@@ -343,6 +388,53 @@ fun EditorTransazione(
         }
     }
 }
+
+/**
+ * Una riga del blocco delle scelte: a sinistra cosa si chiede, a destra cosa si
+ * e' scelto. Quando manca, il posto della risposta lo dice invece di restare
+ * vuoto - una riga vuota si scambia per una riga gia' a posto.
+ */
+@Composable
+private fun RigaScelta(
+    etichetta: String,
+    valore: String?,
+    icona: String?,
+    tinta: androidx.compose.ui.graphics.Color?,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            etichetta,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (valore != null && icona != null) {
+                IconaCategoria(icona, tinta ?: MaterialTheme.colorScheme.primary, dimensione = 26)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                valore ?: "Scegli",
+                fontWeight = if (valore != null) FontWeight.Medium else FontWeight.Normal,
+                color = if (valore != null) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Una sottocategoria non ha icona sua: prende quella della sua famiglia. */
+private fun iconaDellaFamiglia(categoria: Category?, tutte: List<Category>): String? =
+    categoria?.parent_id?.let { padre -> tutte.firstOrNull { it.id == padre }?.icon }
+
+private fun coloreDellaFamiglia(categoria: Category?, tutte: List<Category>): String? =
+    categoria?.parent_id?.let { padre -> tutte.firstOrNull { it.id == padre }?.color }
 
 /**
  * Tastierino numerico con le quattro operazioni.
@@ -372,7 +464,7 @@ private fun Tastierino(
                 riga.forEach { tasto ->
                     val operatore = tasto in listOf("÷", "×", "−", "+", "=")
                     Card(
-                        Modifier.weight(1f).height(56.dp).clickable {
+                        Modifier.weight(1f).height(54.dp).clickable {
                             when (tasto) {
                                 "C" -> onCancella()
                                 "=" -> onUguale()
@@ -383,13 +475,18 @@ private fun Tastierino(
                                 else -> onCifra(tasto.toInt())
                             }
                         },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (operatore)
+                                MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
                     ) {
                         Box(Modifier.fillMaxSize(), Alignment.Center) {
                             Text(
                                 tasto,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = if (operatore) FontWeight.Normal else FontWeight.Medium,
-                                color = if (operatore) MaterialTheme.colorScheme.primary
+                                color = if (operatore) MaterialTheme.colorScheme.onSecondaryContainer
                                 else MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -400,6 +497,10 @@ private fun Tastierino(
     }
 }
 
+/**
+ * Le categorie con le loro icone, famiglia per famiglia.
+ * Le sottocategorie ereditano icona e colore di chi le contiene.
+ */
 @Composable
 private fun SelettoreCategorie(
     categorie: List<Category>,
@@ -410,40 +511,75 @@ private fun SelettoreCategorie(
     val famiglie = categorie.filter { it.parent_id == null }
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            item {
-                Spacer(Modifier.height(28.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Categoria", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onChiudi) { Text("Chiudi") }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
+            item { IntestazioneSelettore("Categoria", onChiudi) }
             items(famiglie, key = { it.id }) { famiglia ->
                 val figli = categorie.filter { it.parent_id == famiglia.id }
+                val tinta = coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    Card(
-                        Modifier.fillMaxWidth().clickable { onScegli(famiglia.id) },
-                    ) {
-                        Text(
-                            famiglia.name,
+                    Card(Modifier.fillMaxWidth().clickable { onScegli(famiglia.id) }) {
+                        Row(
                             Modifier.padding(14.dp),
-                            fontWeight = if (famiglia.id == selezionata) FontWeight.Bold else FontWeight.Medium,
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconaCategoria(famiglia.icon, tinta)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                famiglia.name,
+                                fontWeight = if (famiglia.id == selezionata) FontWeight.Bold
+                                else FontWeight.Medium,
+                            )
+                        }
                     }
                     figli.forEach { figlio ->
-                        Text(
-                            figlio.name,
+                        Row(
                             Modifier.fillMaxWidth().clickable { onScegli(figlio.id) }
                                 .padding(start = 26.dp, top = 10.dp, bottom = 10.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (figlio.id == selezionata) FontWeight.Bold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconaCategoria(figlio.icon ?: famiglia.icon, tinta, dimensione = 24)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                figlio.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (figlio.id == selezionata) FontWeight.Bold
+                                else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * I conti nello stesso ordine e con le stesse icone della sezione Conti:
+ * ritrovarli disposti diversamente in due schermate costringe a rileggerli
+ * ogni volta invece di andare a colpo sicuro.
+ */
+@Composable
+private fun SelettoreConti(
+    gruppi: List<it.mybudget.core.account.AccountGroup>,
+    selezionato: String?,
+    titolo: String,
+    onScegli: (String) -> Unit,
+    onChiudi: () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            item { IntestazioneSelettore(titolo, onChiudi) }
+            gruppi.forEach { gruppo ->
+                item(key = "tipo-${gruppo.typeId}") {
+                    Text(
+                        gruppo.typeName.uppercase(),
+                        Modifier.padding(top = 14.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(gruppo.accounts, key = { it.id }) { conto ->
+                    RigaContoScelta(conto, conto.id == selezionato) { onScegli(conto.id) }
                 }
             }
         }
@@ -451,54 +587,45 @@ private fun SelettoreCategorie(
 }
 
 @Composable
-private fun SelettoreConti(
-    conti: List<Account>,
-    selezionato: String?,
-    onScegli: (String) -> Unit,
-    onChiudi: () -> Unit,
-) {
-    Surface(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            item {
-                Spacer(Modifier.height(28.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Conto", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onChiudi) { Text("Chiudi") }
-                }
-                Spacer(Modifier.height(8.dp))
+private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: () -> Unit) {
+    val tinta = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary
+    Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable(onClick = onClick)) {
+        Row(
+            Modifier.padding(14.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                PallinoConto(conto.icon, tinta)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    conto.name,
+                    fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                )
             }
-            items(conti, key = { it.id }) { conto ->
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onScegli(conto.id) },
-                ) {
-                    Text(
-                        conto.name,
-                        Modifier.padding(14.dp),
-                        fontWeight = if (conto.id == selezionato) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
-            }
+            Text(
+                importo(conto.balance, conto.currency, if (conto.currency == "EUR") "€" else conto.currency),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = if (conto.balance < 0) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
-private fun LocalDate.minusUnGiorno(): LocalDate = LocalDate.fromEpochDays(toEpochDays() - 1)
-
-private fun etichettaData(data: LocalDate): String {
-    val adesso = oggi()
-    return when (data.toEpochDays()) {
-        adesso.toEpochDays() -> "Oggi"
-        adesso.toEpochDays() - 1 -> "Ieri"
-        else -> {
-            val mesi = listOf(
-                "gen", "feb", "mar", "apr", "mag", "giu",
-                "lug", "ago", "set", "ott", "nov", "dic",
-            )
-            "${data.day} ${mesi[data.month.ordinal]}"
+@Composable
+private fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit) {
+    Column {
+        Spacer(Modifier.height(28.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onChiudi) { Text("Chiudi") }
         }
+        Spacer(Modifier.height(4.dp))
     }
 }

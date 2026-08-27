@@ -45,8 +45,15 @@ data class TransactionDraft(
      */
     fun problems(): List<String> = buildList {
         if (lines.isEmpty()) add("Manca l'importo.")
-        if (lines.any { it.amount == 0L }) add("Un importo e' a zero.")
+        if (lines.any { it.amount == 0L }) add("Un importo è a zero.")
         if (lines.any { it.accountId.isBlank() }) add("Manca il conto.")
+
+        // Su spese ed entrate la categoria si sceglie, non si eredita in
+        // silenzio da quello che si era fatto l'ultima volta: sessanta acquisti
+        // finiti in "Da categorizzare" sono nati proprio cosi'.
+        if (kind == TxnKind.EXPENSE || kind == TxnKind.INCOME) {
+            if (lines.any { it.categoryId.isNullOrBlank() }) add("Manca la categoria.")
+        }
 
         when (kind) {
             TxnKind.EXPENSE ->

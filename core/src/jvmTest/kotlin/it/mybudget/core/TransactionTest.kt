@@ -180,19 +180,51 @@ class TransactionTest {
             TransactionDraft(
                 kind = TxnKind.EXPENSE, date = oggi, note = "Acquisto",
                 lines = listOf(
-                    LineDraft("A_BANCA", null, amount = -5_000),
-                    LineDraft("A_CONTANTI", null, amount = -3_000),
+                    LineDraft("A_BANCA", categoria("alimentari"), amount = -5_000),
+                    LineDraft("A_CONTANTI", categoria("alimentari"), amount = -3_000),
                 ),
             )
         ) as SaveResult.Saved).id
 
         service.save(
-            service.load(id)!!.copy(lines = listOf(LineDraft("A_BANCA", null, amount = -8_000)))
+            service.load(id)!!.copy(
+                lines = listOf(LineDraft("A_BANCA", categoria("alimentari"), amount = -8_000))
+            )
         )
 
         assertEquals(1, db.txnQueries.selectLinesOfTxn(id).executeAsList().size)
         assertEquals(-8_000, saldoDi("A_BANCA"))
         assertEquals(0, saldoDi("A_CONTANTI"))
+    }
+
+    @Test
+    fun `una spesa senza categoria viene rifiutata invece di finire in un cassetto`() {
+        // Nello storico ci sono sessanta acquisti online in "Da categorizzare"
+        // proprio perche' la categoria si poteva lasciare vuota.
+        val senza = TransactionDraft(
+            kind = TxnKind.EXPENSE, date = oggi, note = "Qualcosa",
+            lines = listOf(LineDraft("A_BANCA", null, amount = -1_000)),
+        )
+
+        val esito = service.save(senza)
+
+        assertTrue(esito is SaveResult.Invalid)
+        assertTrue(esito.problems.any { it.contains("categoria") }, "${esito.problems}")
+    }
+
+    @Test
+    fun `un giroconto resta senza categoria, perche' non ne ha una`() {
+        val esito = service.save(
+            TransactionDraft(
+                kind = TxnKind.TRANSFER, date = oggi, note = "Prelievo",
+                lines = listOf(
+                    LineDraft("A_BANCA", null, amount = -10_000),
+                    LineDraft("A_CONTANTI", null, amount = 10_000),
+                ),
+            )
+        )
+
+        assertTrue(esito is SaveResult.Saved, "$esito")
     }
 
     @Test

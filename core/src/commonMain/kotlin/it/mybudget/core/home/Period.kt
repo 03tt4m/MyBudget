@@ -21,14 +21,14 @@ data class DateRange(val from: LocalDate, val to: LocalDate) {
  * trenta giorni. E' cosi' che si ragiona guardando le proprie spese, ed e'
  * l'unico modo perche' il confronto col periodo precedente abbia senso.
  */
-enum class Period(val label: String) {
-    DAY("Giorno"),
-    WEEK("Settimana"),
-    MONTH("Mese"),
+enum class Period(val label: String, val primary: Boolean = false) {
+    DAY("Giorno", primary = true),
+    WEEK("Settimana", primary = true),
+    MONTH("Mese", primary = true),
     QUARTER("Trimestre"),
     FOUR_MONTHS("Quadrimestre"),
     HALF_YEAR("Semestre"),
-    YEAR("Anno"),
+    YEAR("Anno", primary = true),
     ALL("Tutti i tempi");
 
     /**
@@ -81,11 +81,78 @@ enum class Period(val label: String) {
 
     val supportsNavigation: Boolean get() = this != ALL
 
-    private companion object {
-        fun mese(numero: Int): String = listOf(
+    companion object {
+        /** Quelli sempre in vista: sono i quattro che si usano ogni giorno. */
+        val primary: List<Period> get() = entries.filter { it.primary }
+
+        /** Gli altri, che stanno dietro alla voce "Periodo". */
+        val secondary: List<Period> get() = entries.filterNot { it.primary }
+
+        internal fun mese(numero: Int): String = listOf(
             "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
             "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
         )[numero - 1]
+    }
+}
+
+/**
+ * Cosa si sta guardando nella home: un periodo di calendario con il suo
+ * scostamento, oppure un intervallo scelto a mano fra due date.
+ *
+ * Sono due cose diverse e non una sola con un caso speciale: un periodo di
+ * calendario si puo' scorrere avanti e indietro e sa dire "il mese prima",
+ * mentre due date scelte a mano non hanno un precedente.
+ */
+sealed interface PeriodSelection {
+
+    fun range(today: LocalDate): DateRange
+
+    /** Come si chiama, per l'intestazione. */
+    fun describe(today: LocalDate): String
+
+    val supportsNavigation: Boolean
+
+    /** Sta guardando il periodo che contiene oggi. */
+    fun isCurrent(today: LocalDate): Boolean
+
+    /**
+     * La data da proporre quando si aggiunge un movimento mentre si guarda
+     * questo periodo.
+     *
+     * Guardando agosto a settembre, un movimento nuovo quasi certamente
+     * appartiene ad agosto, e la data giusta e' l'ultimo giorno di quel mese.
+     * Ma se il periodo contiene oggi, allora oggi e' la risposta migliore.
+     */
+    fun suggestedDate(today: LocalDate): LocalDate {
+        val intervallo = range(today)
+        return if (today in intervallo) today else intervallo.to
+    }
+
+    data class Calendar(val period: Period, val offset: Int = 0) : PeriodSelection {
+        override fun range(today: LocalDate) = period.range(today, offset)
+        override fun describe(today: LocalDate) = period.describe(range(today))
+        override val supportsNavigation get() = period.supportsNavigation
+        override fun isCurrent(today: LocalDate) = offset == 0
+
+        fun shifted(by: Int) = copy(offset = offset + by)
+    }
+
+    data class Custom(val from: LocalDate, val to: LocalDate) : PeriodSelection {
+        // Gli estremi si riordinano invece di rifiutarli: chi sceglie prima la
+        // data di fine non ha sbagliato niente.
+        override fun range(today: LocalDate) =
+            DateRange(minOf(from, to), maxOf(from, to))
+
+        override fun describe(today: LocalDate): String {
+            val r = range(today)
+            val stessoAnno = r.from.year == r.to.year
+            val inizio = "${r.from.dayOfMonth()} ${Period.mese(r.from.monthNumber()).take(3)}" +
+                if (stessoAnno) "" else " ${r.from.year}"
+            return "$inizio - ${r.to.dayOfMonth()} ${Period.mese(r.to.monthNumber()).take(3)} ${r.to.year}"
+        }
+
+        override val supportsNavigation get() = false
+        override fun isCurrent(today: LocalDate) = today in range(today)
     }
 }
 

@@ -252,6 +252,15 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
 ORDER BY t.created_at DESC
 LIMIT 1;
 
+-- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".
+-- L'ordine e' per created_at e non per txn_date: "l'ultima" e' quella che si
+-- e' appena scritta, anche se era datata il mese scorso.
+lastEnteredDate:
+SELECT txn_date FROM txn
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY created_at DESC
+LIMIT 1;
+
 insertTxnTag:
 INSERT OR REPLACE INTO txn_tag VALUES ?;
 

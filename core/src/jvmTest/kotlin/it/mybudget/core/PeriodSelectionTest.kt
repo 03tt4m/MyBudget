@@ -1,0 +1,128 @@
+package it.mybudget.core
+
+import it.mybudget.core.home.Period
+import it.mybudget.core.home.PeriodSelection
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PeriodSelectionTest {
+
+    // Un mercoledi', cosi' la settimana ha giorni prima e dopo.
+    private val oggi = LocalDate(2026, 8, 26)
+
+    private fun calendario(period: Period, offset: Int = 0) =
+        PeriodSelection.Calendar(period, offset)
+
+    // ------------------------------------------------- quali stanno in vista
+
+    @Test
+    fun `i periodi sempre in vista sono i quattro che si usano ogni giorno`() {
+        assertEquals(
+            listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.YEAR),
+            Period.primary,
+        )
+        assertEquals(
+            listOf(Period.QUARTER, Period.FOUR_MONTHS, Period.HALF_YEAR, Period.ALL),
+            Period.secondary,
+            "gli altri stanno dietro alla voce Periodo",
+        )
+    }
+
+    // ------------------------------------------- la data proposta a chi aggiunge
+
+    @Test
+    fun `guardando il periodo corrente la data proposta e' oggi`() {
+        listOf(Period.DAY, Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR).forEach { p ->
+            assertEquals(
+                oggi, calendario(p).suggestedDate(oggi),
+                "con ${p.label} corrente ci si aspetta oggi",
+            )
+        }
+    }
+
+    @Test
+    fun `guardando un periodo passato la data proposta e' il suo ultimo giorno`() {
+        // Guardando luglio a fine agosto, un movimento nuovo appartiene a luglio.
+        assertEquals(
+            LocalDate(2026, 7, 31),
+            calendario(Period.MONTH, offset = -1).suggestedDate(oggi),
+        )
+        // La settimana prima finisce di domenica.
+        assertEquals(
+            LocalDate(2026, 8, 23),
+            calendario(Period.WEEK, offset = -1).suggestedDate(oggi),
+        )
+        assertEquals(
+            LocalDate(2025, 12, 31),
+            calendario(Period.YEAR, offset = -1).suggestedDate(oggi),
+        )
+    }
+
+    @Test
+    fun `guardando un giorno preciso la data proposta e' quel giorno`() {
+        // E' il caso raccontato: sto guardando il 10 agosto e premo il piu'.
+        val dieciAgosto = calendario(Period.DAY, offset = -16)
+        assertEquals(LocalDate(2026, 8, 10), dieciAgosto.range(oggi).from)
+        assertEquals(LocalDate(2026, 8, 10), dieciAgosto.suggestedDate(oggi))
+    }
+
+    @Test
+    fun `su un intervallo scelto a mano vale la stessa regola`() {
+        val passato = PeriodSelection.Custom(LocalDate(2026, 3, 1), LocalDate(2026, 3, 15))
+        assertEquals(LocalDate(2026, 3, 15), passato.suggestedDate(oggi))
+
+        val aCavallo = PeriodSelection.Custom(LocalDate(2026, 8, 1), LocalDate(2026, 9, 30))
+        assertEquals(oggi, aCavallo.suggestedDate(oggi), "contiene oggi, quindi oggi")
+    }
+
+    @Test
+    fun `su tutti i tempi la data proposta resta oggi`() {
+        assertEquals(oggi, calendario(Period.ALL).suggestedDate(oggi))
+    }
+
+    // ------------------------------------------------------ intervallo a mano
+
+    @Test
+    fun `un intervallo con gli estremi al contrario si raddrizza invece di lamentarsi`() {
+        val storto = PeriodSelection.Custom(LocalDate(2026, 5, 20), LocalDate(2026, 5, 1))
+
+        assertEquals(LocalDate(2026, 5, 1), storto.range(oggi).from)
+        assertEquals(LocalDate(2026, 5, 20), storto.range(oggi).to)
+    }
+
+    @Test
+    fun `un intervallo a mano si racconta con le due date`() {
+        assertEquals(
+            "1 mag - 20 mag 2026",
+            PeriodSelection.Custom(LocalDate(2026, 5, 1), LocalDate(2026, 5, 20)).describe(oggi),
+        )
+        assertEquals(
+            "28 dic 2025 - 3 gen 2026",
+            PeriodSelection.Custom(LocalDate(2025, 12, 28), LocalDate(2026, 1, 3)).describe(oggi),
+            "a cavallo d'anno serve anche l'anno di partenza",
+        )
+    }
+
+    @Test
+    fun `un intervallo a mano non si scorre avanti e indietro`() {
+        // Due date scelte a mano non hanno un "precedente": la freccia non ha
+        // niente da mostrare, e va nascosta invece di inventare un intervallo.
+        assertFalse(PeriodSelection.Custom(oggi, oggi).supportsNavigation)
+        assertTrue(calendario(Period.MONTH).supportsNavigation)
+        assertFalse(calendario(Period.ALL).supportsNavigation)
+    }
+
+    @Test
+    fun `scorrere un periodo cambia lo scostamento e non il periodo`() {
+        val agosto = calendario(Period.MONTH)
+        val luglio = agosto.shifted(-1)
+
+        assertEquals(Period.MONTH, luglio.period)
+        assertEquals(LocalDate(2026, 7, 1), luglio.range(oggi).from)
+        assertTrue(agosto.isCurrent(oggi))
+        assertFalse(luglio.isCurrent(oggi))
+    }
+}

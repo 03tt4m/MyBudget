@@ -30,7 +30,7 @@ che cambiano davvero l'uso quotidiano.
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
 | Investimenti | **manca** | **manca** | solo tabella |
 | Allegati su Drive | **manca** | **manca** | **manca** |
-| Impostazioni e temi | **manca** | **manca** | **manca** |
+| Impostazioni e temi | parziale | **manca** | **manca** |
 
 Il database prevede già tutto: `claim`, `valuation`, `recurrence`, `budget`,
 `notification_setting`, `sync_outbox` e le altre esistono e sono verificate,
@@ -81,15 +81,20 @@ Il motore è condiviso e funziona. Manca solo il selettore file
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.4 Impostazioni — M
+### 1.4 Impostazioni — S
+
+La schermata esiste e contiene già l'accesso all'account e la scelta di quali
+conti entrano nel saldo della home. Restano da aggiungere:
 
 - Tema chiaro, scuro o automatico.
 - **Colore principale scelto a mano** oppure preso dal sistema (Material You),
   come concordato. Va salvato nelle preferenze e sincronizzato.
-- Periodo predefinito della home (ora è fisso su "Mese").
+- Periodo predefinito della home (ora è fisso su "Mese" a ogni avvio, e la
+  scelta non sopravvive alla chiusura dell'app).
 - Valuta base.
 - Blocco con impronta digitale.
-- Voce per revocare l'accesso dell'app dall'account Google.
+- Voce per revocare l'accesso dell'app dall'account Google: adesso c'è "Esci",
+  che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
 ### 1.5 Notifiche — M
@@ -123,7 +128,8 @@ Da implementare con `WorkManager`, senza server:
 - Grafico a torta o a barre sopra l'elenco delle categorie.
 - Confronto col periodo precedente ("−12% rispetto a luglio").
 - Ricerca testuale su tutto lo storico.
-- Filtri avanzati: intervallo di importo, tag, persona.
+- Filtri avanzati: intervallo di importo, tag, persona. Il filtro per conto
+  c'è già ed è a tendina, con i saldi dentro.
 - Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo.
 
 ### 1.8 Split multi-riga nell'editor — M
@@ -368,6 +374,34 @@ tranne il campione di test, che è inventato riga per riga.
   Liquidità e patrimonio netto tenuti distinti, con i conti in valuta diversa
   elencati a parte invece che sommati senza tassi. Provata sui venti conti veri:
   Intesa passa da −2.970 € al saldo giusto e i totali si muovono di conseguenza.
+- **Menu laterale** — le otto sezioni concordate dietro il pulsante a tre
+  linee: Home, Conti, Categorie, Tag, Pagamenti regolari, Promemoria, Grafici e
+  statistiche, Impostazioni. Quelle non ancora costruite ci sono lo stesso e
+  aprono una pagina che dice cosa conterranno, invece di comparire dal nulla fra
+  sei mesi. L'accesso con Google non è più in cima alla home: sta nelle
+  impostazioni, che è dove si tocca una volta e poi mai più.
+- **Periodi** — in vista restano i quattro di tutti i giorni (giorno, settimana,
+  mese, anno); trimestre, quadrimestre, semestre e "tutti i tempi" stanno dietro
+  la voce Periodo, insieme all'intervallo fra due date scelte sul calendario.
+  Un intervallo a mano non si scorre avanti e indietro, perché due date scelte
+  non hanno un precedente.
+- **Filtro conti a tendina** — tutti i conti, quelli di un tipo, o uno solo, con
+  il saldo di ognuno accanto mentre si sceglie. Con venti conti la fila di
+  pastiglie era diventata un nastro da scorrere. Il saldo dei conti scelti è in
+  cima alla home, e nelle impostazioni si decide conto per conto chi entra nel
+  totale di "tutti i conti": scegliendo invece un conto preciso il suo saldo si
+  vede comunque, perché l'hai chiesto tu.
+- **Inserimento riordinato** — conto, categoria e data non sono più pastiglie in
+  fila ma tre righe incolonnate, ognuna con quello che chiede a sinistra e la
+  risposta a destra. Conto e categoria partono vuoti e vanno scelti: prima
+  arrivavano precompilati con quelli dell'ultima volta, ed è così che nello
+  storico sono finiti sessanta acquisti nella categoria sbagliata. I due
+  selettori mostrano le icone, e i conti nello stesso ordine della sezione Conti.
+- **Selettore di data** — al posto della pastiglia che toglieva un giorno a ogni
+  tocco: oggi, ieri, come l'ultima inserita, oppure un calendario con il salto
+  d'anno. La data proposta arriva dal periodo che si sta guardando: aprendo il
+  + mentre si guarda il 10 agosto, il movimento nasce il 10 agosto; su un
+  periodo passato è il suo ultimo giorno, su uno corrente è oggi.
 - **Rettifica di cassa** — "ho contato, ci sono X euro" dalla scheda del conto,
   che scrive la differenza come movimento `adjustment` sulla categoria di
   sistema invece di correggere il saldo iniziale: i soldi non erano sbagliati

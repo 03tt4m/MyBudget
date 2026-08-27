@@ -333,6 +333,62 @@ class AccountServiceTest {
         assertFalse(conti.view(id)!!.belowThreshold, "soglia spenta, nessun avviso")
     }
 
+    // --------------------------------------------- il saldo mostrato in home
+
+    @Test
+    fun `con tutti i conti il saldo somma solo quelli scelti nelle impostazioni`() {
+        val contanti = creaConto("Contanti", "cash", OpeningBalance.Declared(10_000, oggi))
+        val hype = creaConto("Hype", "prepaid", OpeningBalance.Declared(5_000, oggi))
+        val intesa = creaConto("Intesa", "bank", OpeningBalance.Declared(100_000, oggi))
+
+        // Intesa e gli investimenti fuori dal saldo, come da esempio.
+        conti.setCountsInBalance(intesa, false)
+
+        val saldo = conti.balanceFor()
+        assertEquals(15_000, saldo.total, "contanti e prepagata, non il conto bancario")
+        assertEquals(2, saldo.accounts)
+        assertEquals(1, saldo.excluded)
+        assertTrue(saldo.isFiltered, "l'interfaccia deve poter dire che non e' tutto")
+        assertEquals(setOf(contanti, hype).size, saldo.accounts)
+    }
+
+    @Test
+    fun `scegliendo un conto preciso il suo saldo si vede comunque`() {
+        val intesa = creaConto("Intesa", "bank", OpeningBalance.Declared(100_000, oggi))
+        conti.setCountsInBalance(intesa, false)
+
+        val saldo = conti.balanceFor(setOf(intesa))
+
+        assertEquals(
+            100_000, saldo.total,
+            "l'hai chiesto tu: nasconderlo perche' non conta nel totale sarebbe solo confondente",
+        )
+        assertEquals(0, saldo.excluded)
+    }
+
+    @Test
+    fun `il saldo della home non conta i conti chiusi`() {
+        creaConto("Vivo", "cash", OpeningBalance.Declared(10_000, oggi))
+        val chiuso = creaConto("Chiuso", "bank", OpeningBalance.Declared(99_900, oggi))
+        conti.setClosed(chiuso, true)
+
+        assertEquals(10_000, conti.balanceFor().total)
+    }
+
+    @Test
+    fun `decidere chi conta nel saldo non tocca il resto del conto`() {
+        val id = creaConto("Hype", "prepaid", OpeningBalance.Declared(5_000, oggi))
+        conti.update(conti.view(id)!!.asDraft().copy(notes = "La carta gialla", lowBalanceAlert = 1_000))
+
+        conti.setCountsInBalance(id, false)
+
+        val dopo = conti.view(id)!!
+        assertFalse(dopo.countsLiquidity)
+        assertEquals("La carta gialla", dopo.notes, "una spunta non azzera le note")
+        assertEquals(1_000, dopo.lowBalanceAlert)
+        assertEquals(5_000, dopo.openingBalance)
+    }
+
     // ------------------------------------------------------------ rettifica di cassa
 
     @Test

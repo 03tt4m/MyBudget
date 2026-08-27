@@ -2,6 +2,7 @@ package it.mybudget.core.txn
 
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.model.TxnKind
+import kotlinx.datetime.LocalDate
 
 /**
  * Una nota gia' usata in passato, con quello che le stava intorno.
@@ -77,6 +78,16 @@ class SuggestionService(
         val primoConto = db.accountQueries.selectActiveAccounts(ledgerId).executeAsList().firstOrNull()
         return Defaults(primoConto?.id, null)
     }
+
+    /**
+     * La data dell'ultimo movimento inserito.
+     *
+     * Serve al tasto "come l'ultima": inserendo a mano una serie di scontrini
+     * vecchi, la data giusta e' quasi sempre quella appena usata.
+     */
+    fun lastEnteredDate(): LocalDate? =
+        db.txnQueries.lastEnteredDate(ledgerId).executeAsOneOrNull()
+            ?.let { LocalDate.fromEpochDays(it.toInt()) }
 
     /** Le categorie piu' usate per questo tipo, per metterle in cima al selettore. */
     fun frequentCategories(kind: TxnKind, limite: Int = 6): List<String> =

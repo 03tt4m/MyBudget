@@ -79,7 +79,8 @@ internal fun leggiImporto(testo: String, valuta: String = "EUR"): Long? =
  * cui si vuole un set di icone disegnate, e allora toccherebbe rileggere ogni
  * riga del database per convertirla.
  */
-private val GLIFI = linkedMapOf(
+private val GLIFI = mapOf(
+    // conti
     "banknote" to "💶",
     "bank" to "🏦",
     "card" to "💳",
@@ -89,13 +90,48 @@ private val GLIFI = linkedMapOf(
     "shop" to "🛒",
     "chart" to "📈",
     "handshake" to "🤝",
+    "wallet" to "👛",
+    // categorie, con i nomi che genera tools/genera_default.py
+    "cart" to "🛒",
+    "cup" to "☕",
+    "chip" to "💻",
+    "car" to "🚗",
+    "scooter" to "🛵",
+    "train" to "🚆",
+    "plane" to "✈",
+    "home" to "🏠",
+    "health" to "🩺",
+    "cross" to "➕",
+    "shirt" to "👕",
+    "book" to "📚",
+    "play" to "▶",
+    "ticket" to "🎫",
+    "dumbbell" to "🏋",
+    "trophy" to "🏆",
+    "scissors" to "✂",
+    "family" to "👪",
     "gift" to "🎁",
     "phone" to "📱",
-    "wallet" to "👛",
+    "percent" to "％",
+    "stamp" to "📮",
+    "sparkle" to "✨",
+    "refund" to "↩",
+    "undo" to "↺",
+    "question" to "❓",
+    "dots" to "⋯",
 )
 
-/** I nomi fra cui si sceglie, nell'ordine in cui si mostrano. */
-internal val ICONE_CONTO: List<String> = GLIFI.keys.toList()
+/**
+ * I nomi fra cui si sceglie per un conto, nell'ordine in cui si mostrano.
+ *
+ * E' un sottoinsieme: le icone delle categorie esistono nella stessa tavola
+ * perche' il disegno e' lo stesso, ma proporre "dumbbell" per un conto
+ * corrente non aiuterebbe nessuno.
+ */
+internal val ICONE_CONTO: List<String> = listOf(
+    "banknote", "bank", "card", "card-clock", "piggy",
+    "globe", "shop", "chart", "handshake", "gift", "phone", "wallet",
+)
 
 /**
  * Il glifo di un'icona, oppure nullo se il nome non e' fra quelli conosciuti:
