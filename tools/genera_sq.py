@@ -276,11 +276,25 @@ SET kind = :kind, txn_date = :txnDate, txn_time = :txnTime, note = :note,
     person_id = :personId, updated_at = :updatedAt
 WHERE id = :id;
 
--- Le righe di una transazione in modifica si riscrivono da capo: sono poche,
--- e riconciliarle costerebbe piu' codice di quanto valga. Qui la cancellazione
--- e' fisica perche' queste righe non sono mai esistite altrove.
-hardDeleteLinesOfTxn:
-DELETE FROM txn_line WHERE txn_id = :txnId;
+-- Le righe di una transazione in modifica si aggiornano al loro posto.
+--
+-- Prima si cancellavano tutte e si riscrivevano da capo, che con due o tre
+-- righe costava meno codice. Non si puo' piu': un credito e' attaccato a una
+-- riga, e cancellarla per rifarla lo staccherebbe. Con le chiavi esterne
+-- attive non lo staccherebbe nemmeno, fallirebbe e basta.
+updateTxnLine:
+UPDATE txn_line
+SET account_id = :accountId, category_id = :categoryId, amount = :amount,
+    currency = :currency, amount_base = :amountBase, base_currency = :baseCurrency,
+    applied_rate = :appliedRate, reference_rate = :referenceRate,
+    direction = :direction, line_note = :lineNote, sort_order = :sortOrder,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+-- Una riga che sparisce da una transazione modificata: resta con la data di
+-- cancellazione, perche' qualcosa potrebbe ancora puntarci.
+softDeleteLine:
+UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 
 hardDeleteTagsOfTxn:
 DELETE FROM txn_tag WHERE txn_id = :txnId;
@@ -437,6 +451,71 @@ settlementsOfClaim:
 SELECT * FROM claim_settlement
 WHERE claim_id = :claimId AND deleted_at IS NULL
 ORDER BY settled_date;
+
+selectClaimById:
+SELECT * FROM claim WHERE id = :id;
+
+-- Il credito di una riga: ce n'e' al massimo uno, perche' nasce dalla riga.
+claimOfLine:
+SELECT * FROM claim WHERE txn_line_id = :lineId AND deleted_at IS NULL;
+
+-- I crediti con intorno il movimento da cui nascono: la schermata deve dire
+-- "20 euro del 3 marzo, cena", non solo "20 euro".
+claimsWithContext:
+SELECT c.id AS claimId, c.person_id AS personId, c.expected_amount AS expected,
+       c.currency AS currency, c.status AS status, c.opened_date AS openedDate,
+       c.notes AS claimNotes, c.txn_line_id AS lineId,
+       t.id AS txnId, t.txn_date AS txnDate, t.note AS txnNote
+FROM claim c
+JOIN txn_line l ON l.id = c.txn_line_id
+JOIN txn t ON t.id = l.txn_id
+WHERE c.ledger_id = :ledgerId
+  AND c.deleted_at IS NULL AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+ORDER BY t.txn_date DESC;
+
+-- Quanto e' gia' rientrato di ogni credito, tutti insieme.
+settledByClaim:
+SELECT claim_id AS claimId, CAST(COALESCE(SUM(amount), 0) AS INTEGER) AS settled
+FROM claim_settlement
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+GROUP BY claim_id;
+
+updateClaim:
+UPDATE claim
+SET person_id = :personId, expected_amount = :expectedAmount, notes = :notes,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+setClaimStatus:
+UPDATE claim SET status = :status, closed_date = :closedDate, updated_at = :updatedAt
+WHERE id = :id;
+
+softDeleteClaim:
+UPDATE claim SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
+
+-- Quando una transazione perde delle righe, i crediti attaccati a quelle righe
+-- non hanno piu' un movimento da cui nascere: se restassero, continuerebbero a
+-- contare nel saldo della persona senza comparire da nessuna parte.
+softDeleteClaimsOfLines:
+UPDATE claim SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE txn_line_id IN ?;
+
+softDeleteClaimsOfTxn:
+UPDATE claim SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE txn_line_id IN (SELECT id FROM txn_line WHERE txn_id = :txnId);
+
+-- Le saldature fatte da una certa entrata. Cancellando quell'entrata il
+-- credito deve riaprirsi: i soldi non sono piu' rientrati.
+settlementsOfTxn:
+SELECT * FROM claim_settlement WHERE txn_id = :txnId AND deleted_at IS NULL;
+
+softDeleteSettlementsOfTxn:
+UPDATE claim_settlement SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE txn_id = :txnId;
+
+softDeleteSettlement:
+UPDATE claim_settlement SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE id = :id;
 """,
     "Person": """
 selectPeople:
@@ -444,8 +523,24 @@ SELECT * FROM person
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
 ORDER BY name;
 
+-- Anche gli archiviati: la schermata deve poterli riattivare.
+selectEveryPerson:
+SELECT * FROM person
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY archived, name;
+
+selectPersonById:
+SELECT * FROM person WHERE id = :id;
+
 insertPerson:
 INSERT INTO person VALUES ?;
+
+updatePerson:
+UPDATE person SET name = :name, notes = :notes, color = :color, updated_at = :updatedAt
+WHERE id = :id;
+
+setPersonArchived:
+UPDATE person SET archived = :archived, updated_at = :updatedAt WHERE id = :id;
 """,
     "ImportBatch": """
 insertBatch:

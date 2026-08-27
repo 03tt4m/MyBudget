@@ -54,5 +54,10 @@ class MoneyTest {
     @Test
     fun `rifiuta importi che non sono numeri`() {
         assertFailsWith<IllegalArgumentException> { Money.parse("dodici euro", "EUR") }
+
+        // Due separatori decimali: prima "8,0020,00" passava come 8,00 e
+        // "1.234.567" come 1,23, buttando via il resto senza dirlo.
+        assertFailsWith<IllegalArgumentException> { Money.parse("8,0020,00", "EUR") }
+        assertFailsWith<IllegalArgumentException> { Money.parse("1.234.567", "EUR") }
     }
 }

@@ -1,6 +1,7 @@
 package it.mybudget.core.txn
 
 import it.mybudget.core.Ids
+import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Txn
 import it.mybudget.core.db.Txn_line
@@ -30,12 +31,25 @@ class TransactionService(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
 
+    // I crediti nascono dalle righe di questa transazione, quindi vanno tenuti
+    // in ordine quando le righe cambiano. Non c'e' ciclo: ClaimService ha
+    // bisogno solo del database, non di questo servizio.
+    private val claims by lazy { ClaimService(db, ledgerId, now) }
+
     fun save(draft: TransactionDraft): SaveResult {
         val problemi = draft.problems()
         if (problemi.isNotEmpty()) return SaveResult.Invalid(problemi)
 
         val istante = now()
         val id = draft.id ?: Ids.new()
+
+        // Gli id delle righe esistenti si riusano posizione per posizione invece
+        // di generarne di nuovi. Il contenuto si riscrive comunque da capo, ma
+        // l'identita' resta: un credito - o domani un allegato - e' attaccato a
+        // una riga, e rigenerare l'id lo staccherebbe in silenzio.
+        val righeVecchie =
+            if (draft.id == null) emptyList()
+            else db.txnQueries.selectLinesOfTxn(id).executeAsList().map { it.id }
 
         db.transaction {
             if (draft.id == null) {
@@ -66,41 +80,69 @@ class TransactionService(
                     istante,
                     id,
                 )
-                // Le righe si riscrivono da capo invece di cercare quali sono
-                // cambiate: sono due o tre, e riconciliarle costerebbe piu'
-                // codice di quanto ne valga la pena.
-                db.txnQueries.hardDeleteLinesOfTxn(id)
                 db.txnQueries.hardDeleteTagsOfTxn(id)
             }
 
             draft.lines.forEachIndexed { indice, riga ->
-                db.txnQueries.insertTxnLine(
-                    Txn_line(
-                        id = Ids.new(),
-                        txn_id = id,
-                        ledger_id = ledgerId,
-                        account_id = riga.accountId,
-                        category_id = riga.categoryId,
+                val verso =
+                    if (riga.amount < 0) LineDirection.OUT.code else LineDirection.IN.code
+                val esistente = righeVecchie.getOrNull(indice)
+
+                if (esistente == null) {
+                    db.txnQueries.insertTxnLine(
+                        Txn_line(
+                            id = Ids.new(),
+                            txn_id = id,
+                            ledger_id = ledgerId,
+                            account_id = riga.accountId,
+                            category_id = riga.categoryId,
+                            amount = riga.amount,
+                            currency = riga.currency,
+                            amount_base = riga.effectiveBase,
+                            base_currency = "EUR",
+                            applied_rate = riga.appliedRate,
+                            reference_rate = riga.referenceRate,
+                            direction = verso,
+                            line_note = riga.note,
+                            sort_order = indice.toLong(),
+                            updated_at = istante,
+                            deleted_at = null,
+                            modified_by = null,
+                        )
+                    )
+                } else {
+                    db.txnQueries.updateTxnLine(
+                        accountId = riga.accountId,
+                        categoryId = riga.categoryId,
                         amount = riga.amount,
                         currency = riga.currency,
-                        amount_base = riga.effectiveBase,
-                        base_currency = "EUR",
-                        applied_rate = riga.appliedRate,
-                        reference_rate = riga.referenceRate,
-                        direction = if (riga.amount < 0) LineDirection.OUT.code else LineDirection.IN.code,
-                        line_note = riga.note,
-                        sort_order = indice.toLong(),
-                        updated_at = istante,
-                        deleted_at = null,
-                        modified_by = null,
+                        amountBase = riga.effectiveBase,
+                        baseCurrency = "EUR",
+                        appliedRate = riga.appliedRate,
+                        referenceRate = riga.referenceRate,
+                        direction = verso,
+                        lineNote = riga.note,
+                        sortOrder = indice.toLong(),
+                        updatedAt = istante,
+                        id = esistente,
                     )
-                )
+                }
+            }
+
+            // Le righe rimaste indietro - una spesa divisa in due tornata a una
+            // sola - si cancellano in modo logico: qualcosa potrebbe ancora
+            // puntarci, e sparire di colpo dal database non e' un'opzione.
+            righeVecchie.drop(draft.lines.size).forEach {
+                db.txnQueries.softDeleteLine(istante, it)
             }
 
             draft.tagIds.forEach { tagId ->
                 db.txnQueries.insertTxnTag(Txn_tag(id, tagId, istante, null, null))
             }
         }
+
+        // ...e portano con se' i crediti che ci stavano attaccati.
+        claims.onLinesRemoved(righeVecchie.drop(draft.lines.size))
         return SaveResult.Saved(id)
     }
 
@@ -111,6 +153,11 @@ class TransactionService(
      */
     fun delete(id: String) {
         val istante = now()
+        // Prima i crediti, che hanno bisogno delle righe ancora vive per
+        // trovarle; poi la transazione. Cancellando un'entrata che aveva
+        // saldato dei crediti, quei crediti si riaprono: quei soldi non sono
+        // piu' rientrati.
+        claims.onTransactionDeleted(id)
         db.transaction {
             db.txnQueries.softDeleteTxn(istante, istante, id)
             db.txnQueries.softDeleteLinesOfTxn(istante, istante, id)

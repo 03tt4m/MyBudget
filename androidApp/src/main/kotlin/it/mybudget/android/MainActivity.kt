@@ -141,6 +141,13 @@ private fun Root(container: AppContainer) {
                 onModificato = { revisione++ },
             )
 
+            Destinazione.CREDITI -> SchermataCrediti(
+                crediti = container.claims,
+                onApriMenu = apriMenu,
+                onApriTransazione = { editor = Editor(it, oggi()) },
+                onModificato = { revisione++ },
+            )
+
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
                 emailAccount = (stato as? AuthState.SignedIn)?.session?.email,

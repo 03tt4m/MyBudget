@@ -51,9 +51,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.mybudget.core.account.AccountView
+import it.mybudget.core.claim.ClaimResult
+import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.db.Category
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.model.Money
 import it.mybudget.core.txn.Calcolatrice
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
@@ -98,12 +101,35 @@ fun EditorTransazione(
         Calcolatrice(esistente?.lines?.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0)
     }
     var versioneCalc by remember { mutableIntStateOf(0) }
+    var revisioneCrediti by remember { mutableIntStateOf(0) }
 
     var data by remember { mutableStateOf(esistente?.date ?: dataProposta) }
     var nota by remember { mutableStateOf(esistente?.note.orEmpty()) }
     var contoId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.accountId) }
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
     var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
+
+    // I crediti: la marcatura su una spesa, le saldature su un'entrata.
+    val persone = remember(revisioneCrediti) { container.claims.people(includeArchived = false) }
+    val creditiAperti = remember(revisioneCrediti) { container.claims.claims().filter { it.isOpen } }
+    val creditoEsistente = remember(esistente) {
+        esistente?.id?.let { txn ->
+            container.db.txnQueries.selectLinesOfTxn(txn).executeAsList().firstOrNull()
+                ?.let { container.claims.claimOfLine(it.id) }
+        }
+    }
+    var rimborso by remember(esistente) {
+        mutableStateOf(
+            if (creditoEsistente == null) Rimborso()
+            else Rimborso(
+                attivo = true,
+                personaId = creditoEsistente.personId,
+                atteso = Money(creditoEsistente.expected, "EUR").format(),
+            )
+        )
+    }
+    var saldature by remember(esistente) { mutableStateOf(emptyMap<String, Long>()) }
+    var nuovaPersona by remember { mutableStateOf(false) }
 
     var selettoreCategorie by remember { mutableStateOf(false) }
     var selettoreConti by remember { mutableStateOf<Int?>(null) }
@@ -177,6 +203,23 @@ fun EditorTransazione(
             ultimaInserita = ultimaData,
             onAnnulla = { selettoreData = false },
             onScelta = { data = it; selettoreData = false },
+        )
+    }
+
+    if (nuovaPersona) {
+        DialogoPersonaVeloce(
+            onAnnulla = { nuovaPersona = false },
+            onCrea = { nome ->
+                when (val esito = container.claims.createPerson(PersonDraft(name = nome))) {
+                    is ClaimResult.Saved -> {
+                        rimborso = rimborso.copy(personaId = esito.id)
+                        nuovaPersona = false
+                        revisioneCrediti++
+                        emptyList()
+                    }
+                    is ClaimResult.Invalid -> esito.problems
+                }
+            },
         )
     }
 
@@ -346,6 +389,27 @@ fun EditorTransazione(
                     }
                 }
 
+                if (tipo == TxnKind.EXPENSE) {
+                    Spacer(Modifier.height(12.dp))
+                    SchedaRimborso(
+                        stato = rimborso,
+                        persone = persone,
+                        importoSpesa = calc.value.also { versioneCalc },
+                        onCambia = { rimborso = it },
+                        onNuovaPersona = { nuovaPersona = true },
+                    )
+                }
+
+                if (tipo == TxnKind.INCOME && creditiAperti.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    SchedaSaldature(
+                        aperti = creditiAperti,
+                        scelti = saldature,
+                        importoEntrata = calc.value.also { versioneCalc },
+                        onCambia = { saldature = it },
+                    )
+                }
+
                 if (problemi.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Box(
@@ -376,7 +440,18 @@ fun EditorTransazione(
                 onClick = {
                     if (calc.hasPendingOperation) calc.equals()
                     when (val esito = container.transactions.save(costruisci())) {
-                        is SaveResult.Saved -> onChiudi()
+                        is SaveResult.Saved -> {
+                            val guai = salvaCrediti(
+                                container = container,
+                                txnId = esito.id,
+                                tipo = tipo,
+                                data = data,
+                                importo = calc.value,
+                                rimborso = rimborso,
+                                saldature = saldature,
+                            )
+                            if (guai.isEmpty()) onChiudi() else problemi = guai
+                        }
                         is SaveResult.Invalid -> problemi = esito.problems
                     }
                 },
@@ -612,4 +687,86 @@ private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: (
             )
         }
     }
+}
+
+/**
+ * Scrive i crediti dopo che la transazione e' stata salvata.
+ *
+ * Viene dopo e non insieme perche' un credito ha bisogno dell'id della riga,
+ * che esiste solo quando la transazione e' a database.
+ *
+ * @return i problemi da mostrare, vuoto se e' andata. La transazione resta
+ *   salvata comunque: un credito che non si e' potuto scrivere e' un dato in
+ *   piu' da sistemare, non un motivo per buttare via la spesa.
+ */
+private fun salvaCrediti(
+    container: AppContainer,
+    txnId: String,
+    tipo: TxnKind,
+    data: LocalDate,
+    importo: Long,
+    rimborso: Rimborso,
+    saldature: Map<String, Long>,
+): List<String> {
+    val righe = container.db.txnQueries.selectLinesOfTxn(txnId).executeAsList()
+    val prima = righe.firstOrNull() ?: return emptyList()
+    val guai = mutableListOf<String>()
+
+    if (tipo == TxnKind.EXPENSE) {
+        if (rimborso.attivo) {
+            val persona = rimborso.personaId
+            if (persona == null) {
+                guai += "Hai segnato la spesa da farsi rimborsare ma non hai detto da chi."
+            } else {
+                val atteso = leggiImporto(rimborso.atteso) ?: importo
+                val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data)
+                if (esito is ClaimResult.Invalid) guai += esito.problems
+            }
+        } else {
+            container.claims.removeClaimFromLine(prima.id)
+        }
+    }
+
+    if (tipo == TxnKind.INCOME) {
+        saldature.forEach { (creditoId, quanto) ->
+            if (quanto > 0) {
+                val esito = container.claims.settle(creditoId, quanto, data, txnId = txnId)
+                if (esito is ClaimResult.Invalid) guai += esito.problems
+            }
+        }
+    }
+    return guai
+}
+
+/** Aggiungere una persona senza uscire dall'editor. */
+@Composable
+private fun DialogoPersonaVeloce(onAnnulla: () -> Unit, onCrea: (String) -> List<String>) {
+    var nome by remember { mutableStateOf("") }
+    var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Chi ti deve indietro") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it; problemi = emptyList() },
+                    label = { Text("Nome") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (problemi.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        problemi.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { problemi = onCrea(nome) }) { Text("Aggiungi") } },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+    )
 }

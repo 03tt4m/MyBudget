@@ -67,6 +67,14 @@ data class Money(val minor: Long, val currency: String) {
                 cleaned.contains(',') -> cleaned.replace(',', '.')
                 else -> cleaned
             }
+            // Due separatori decimali non sono un importo. Senza questo controllo
+            // "8,0020,00" diventava 8,00 e "1.234.567" diventava 1,23: il testo
+            // in piu' spariva in silenzio, che e' il modo peggiore di sbagliare
+            // quando si parla di soldi.
+            require(normalized.count { it == '.' } <= 1) {
+                "Importo non riconosciuto: $text"
+            }
+
             val negative = normalized.startsWith("-")
             val body = normalized.removePrefix("-").removePrefix("+")
             val dot = body.indexOf('.')

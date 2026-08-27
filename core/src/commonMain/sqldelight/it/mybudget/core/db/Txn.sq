@@ -131,11 +131,25 @@ SET kind = :kind, txn_date = :txnDate, txn_time = :txnTime, note = :note,
     person_id = :personId, updated_at = :updatedAt
 WHERE id = :id;
 
--- Le righe di una transazione in modifica si riscrivono da capo: sono poche,
--- e riconciliarle costerebbe piu' codice di quanto valga. Qui la cancellazione
--- e' fisica perche' queste righe non sono mai esistite altrove.
-hardDeleteLinesOfTxn:
-DELETE FROM txn_line WHERE txn_id = :txnId;
+-- Le righe di una transazione in modifica si aggiornano al loro posto.
+--
+-- Prima si cancellavano tutte e si riscrivevano da capo, che con due o tre
+-- righe costava meno codice. Non si puo' piu': un credito e' attaccato a una
+-- riga, e cancellarla per rifarla lo staccherebbe. Con le chiavi esterne
+-- attive non lo staccherebbe nemmeno, fallirebbe e basta.
+updateTxnLine:
+UPDATE txn_line
+SET account_id = :accountId, category_id = :categoryId, amount = :amount,
+    currency = :currency, amount_base = :amountBase, base_currency = :baseCurrency,
+    applied_rate = :appliedRate, reference_rate = :referenceRate,
+    direction = :direction, line_note = :lineNote, sort_order = :sortOrder,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+-- Una riga che sparisce da una transazione modificata: resta con la data di
+-- cancellazione, perche' qualcosa potrebbe ancora puntarci.
+softDeleteLine:
+UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 
 hardDeleteTagsOfTxn:
 DELETE FROM txn_tag WHERE txn_id = :txnId;

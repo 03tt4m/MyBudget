@@ -23,5 +23,21 @@ SELECT * FROM person
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
 ORDER BY name;
 
+-- Anche gli archiviati: la schermata deve poterli riattivare.
+selectEveryPerson:
+SELECT * FROM person
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY archived, name;
+
+selectPersonById:
+SELECT * FROM person WHERE id = :id;
+
 insertPerson:
 INSERT INTO person VALUES ?;
+
+updatePerson:
+UPDATE person SET name = :name, notes = :notes, color = :color, updated_at = :updatedAt
+WHERE id = :id;
+
+setPersonArchived:
+UPDATE person SET archived = :archived, updated_at = :updatedAt WHERE id = :id;

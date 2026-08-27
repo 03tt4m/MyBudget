@@ -22,7 +22,7 @@ che cambiano davvero l'uso quotidiano.
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
-| Crediti verso persone | **manca** | **manca** | solo tabelle |
+| Crediti verso persone | quasi | **manca** | fatto |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
 | Sincronizzazione | **manca** | **manca** | **manca** |
 | Notifiche | **manca** | non previsto | solo tabella |
@@ -44,25 +44,21 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 ⭐ Crediti verso persone — L
+### 1.1 ⭐ Migrazione dei rimborsi storici — M
 
-Metà delle entrate storiche (316 su 596) sono rimborsi, quindi è la funzione
-che manca di più rispetto a come usi davvero l'app.
+Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
+saldature anche parziali. Manca la conversione dello storico.
 
-- Anagrafica persone ed enti (CRI, famiglia, amici).
-- Sull'editor: spunta "da farsi rimborsare", con persona e importo atteso.
-  Si applica alla singola **riga**, non alla transazione, così di una spesa
-  mista si marca solo la parte giusta.
-- Schermata Crediti: totale per persona, e sotto le singole voci che lo
-  compongono, come richiesto.
-- Su un'entrata: collegare uno o più crediti aperti, anche saldandoli
-  parzialmente.
-- Migrazione dello storico: proporre di trasformare le 316 entrate
-  "Rimborso*" in saldature, agganciandole alle spese corrispondenti dove
-  possibile. Da fare come lotto annullabile, sullo stesso meccanismo
-  dell'import.
+Le 316 entrate che cominciano con "Rimborso" sono saldature travestite da
+entrate. Vanno proposte per la conversione, agganciandole dove possibile alla
+spesa che le ha generate, e applicate **come lotto annullabile** sullo stesso
+meccanismo dell'import: 316 righe riscritte senza poter tornare indietro non è
+un'operazione che si lancia volentieri.
 
-Tabelle `person`, `claim` e `claim_settlement` esistono e sono testate.
+Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
+"Rimborso Sabrina" del 12 marzo a quale delle sue spese si riferisce. Serve
+un'anteprima che mostri gli abbinamenti proposti con il loro grado di
+certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
 
 ### 1.2 Import dello storico su Android — S
 
@@ -288,6 +284,11 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
 - **Test su Android.** Il core è coperto da 102 test ma girano solo su JVM.
   Le due interfacce non hanno test automatici: finora sono state verificate a
   mano sull'emulatore.
+- **Righe di transazione e chiavi esterne.** Le righe non si cancellano più per
+  ricrearle a ogni modifica: si aggiornano al loro posto, e quelle che spariscono
+  vengono cancellate in modo logico. È stato necessario per i crediti, che
+  puntano a una riga, e varrà anche per gli allegati quando arriveranno. Con le
+  chiavi esterne attive il vecchio modo non falliva in silenzio: falliva e basta.
 - **Query sul thread principale.** La home, l'editor e i conti leggono il
   database in modo sincrono dentro `remember`. Con 2.400 movimenti regge, ma va
   spostato su un ViewModel con coroutine prima che l'archivio cresca.
@@ -395,6 +396,15 @@ tranne il campione di test, che è inventato riga per riga.
   d'anno. La data proposta arriva dal periodo che si sta guardando: aprendo il
   + mentre si guarda il 10 agosto, il movimento nasce il 10 agosto; su un
   periodo passato è il suo ultimo giorno, su uno corrente è oggi.
+- **Crediti verso persone** — anagrafica di persone ed enti, la spunta "da
+  farsi rimborsare" sull'editor, la schermata Crediti con il totale per persona
+  e sotto le voci che lo compongono, e le saldature anche parziali. Il credito
+  nasce da una **riga** e non dalla transazione: di una cena da sessanta pagata
+  tutta tu si marca solo la parte degli altri, e il resto resta una spesa
+  normale. Lo stato non si sceglie ma si ricalcola da quanto è rientrato, così
+  non può succedere che dica una cosa mentre i numeri ne dicono un'altra.
+  Cancellando l'entrata che aveva saldato, il credito si riapre: quei soldi non
+  sono più rientrati.
 - **Categorie e tag** — l'albero a due livelli con creazione, rinomina,
   spostamento fra famiglie, colore, icona e riordino a mano. I due livelli sono
   tenuti dal core e non dall'interfaccia: mettere una categoria dentro una

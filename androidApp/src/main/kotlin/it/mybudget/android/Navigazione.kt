@@ -44,6 +44,7 @@ enum class Destinazione(
     CONTI("Conti", "🏦", pronta = true),
     CATEGORIE("Categorie", "🏷", pronta = true),
     TAG("Tag", "🔖", pronta = true),
+    CREDITI("Crediti", "🤝", pronta = true),
     RICORRENTI(
         "Pagamenti regolari", "🔁",
         descrizione = "Affitto, SIM e abbonamenti: un modello di transazione più una " +

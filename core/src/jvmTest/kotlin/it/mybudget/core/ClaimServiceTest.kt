@@ -1,0 +1,391 @@
+package it.mybudget.core
+
+import it.mybudget.core.claim.ClaimResult
+import it.mybudget.core.claim.ClaimService
+import it.mybudget.core.claim.PersonDraft
+import it.mybudget.core.db.Account
+import it.mybudget.core.db.DriverFactory
+import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.openDatabase
+import it.mybudget.core.home.DateRange
+import it.mybudget.core.home.HomeRepository
+import it.mybudget.core.model.ClaimStatus
+import it.mybudget.core.model.TxnKind
+import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.txn.LineDraft
+import it.mybudget.core.txn.SaveResult
+import it.mybudget.core.txn.TransactionDraft
+import it.mybudget.core.txn.TransactionService
+import kotlinx.datetime.LocalDate
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ClaimServiceTest {
+
+    private lateinit var db: MyBudgetDb
+    private lateinit var ledgerId: String
+    private lateinit var crediti: ClaimService
+    private lateinit var movimenti: TransactionService
+    private lateinit var home: HomeRepository
+    private val now = 1_756_000_000_000L
+    private val oggi = LocalDate(2026, 8, 26)
+
+    private lateinit var sabrina: String
+
+    @BeforeTest
+    fun setUp() {
+        db = openDatabase(DriverFactory())
+        ledgerId = LedgerService(db).currentLedger(now).id
+        crediti = ClaimService(db, ledgerId) { now }
+        movimenti = TransactionService(db, ledgerId) { now }
+        home = HomeRepository(db, ledgerId)
+        conto("A_BANCA", "Conto")
+        sabrina = (crediti.createPerson(PersonDraft(name = "Sabrina")) as ClaimResult.Saved).id
+    }
+
+    private fun slug(s: String) = Ids.scoped(ledgerId, s)
+
+    /** Una spesa a una riga sola: restituisce l'id della riga. */
+    private fun spesa(centesimi: Long, nota: String = "Cena"): String {
+        val esito = movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = nota,
+                lines = listOf(LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -centesimi)),
+            )
+        )
+        assertTrue(esito is SaveResult.Saved, "$esito")
+        return rigaDi(esito.id)
+    }
+
+    private fun rigaDi(txnId: String, indice: Int = 0) =
+        db.txnQueries.selectLinesOfTxn(txnId).executeAsList()[indice].id
+
+    // ------------------------------------------------------------ le persone
+
+    @Test
+    fun `si crea una persona e si ritrova senza crediti`() {
+        val elenco = crediti.people()
+
+        assertEquals(1, elenco.size)
+        assertEquals("Sabrina", elenco.single().name)
+        assertEquals(0, elenco.single().outstanding)
+        assertEquals(0, elenco.single().openClaims)
+    }
+
+    @Test
+    fun `due persone con lo stesso nome non servono a niente`() {
+        val doppione = crediti.createPerson(PersonDraft(name = "  sabrina "))
+
+        assertTrue(doppione is ClaimResult.Invalid)
+        assertTrue(doppione.problems.single().contains("già"), doppione.problems.single())
+    }
+
+    @Test
+    fun `una persona senza nome viene rifiutata`() {
+        val esito = crediti.createPerson(PersonDraft(name = "   "))
+
+        assertTrue(esito is ClaimResult.Invalid)
+        assertTrue(esito.problems.any { it.contains("nome") })
+    }
+
+    // ------------------------------------------------- marcare da rimborsare
+
+    @Test
+    fun `si marca una riga come da farsi rimborsare`() {
+        val riga = spesa(6_000, "Cena di gruppo")
+
+        val esito = crediti.setClaimOnLine(riga, sabrina, expected = 2_000, date = oggi)
+        assertTrue(esito is ClaimResult.Saved, "$esito")
+
+        val credito = crediti.claimOfLine(riga)
+        assertNotNull(credito)
+        assertEquals(2_000, credito.expected, "di sessanta pagati, venti ne tornano")
+        assertEquals(0, credito.settled)
+        assertEquals(2_000, credito.remaining)
+        assertEquals(ClaimStatus.OPEN, credito.status)
+        assertEquals("Cena di gruppo", credito.note, "la nota del movimento fa riconoscere di cosa si tratta")
+        assertEquals(2_000, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `il credito e' della riga e non della transazione`() {
+        // Una spesa mista: la parte di Sabrina si fa rimborsare, il resto no.
+        val id = (movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = "Spesa mista",
+                lines = listOf(
+                    LineDraft("A_BANCA", slug("alimentari"), amount = -3_000),
+                    LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -2_000),
+                ),
+            )
+        ) as SaveResult.Saved).id
+
+        crediti.setClaimOnLine(rigaDi(id, 1), sabrina, expected = 2_000, date = oggi)
+
+        assertNull(crediti.claimOfLine(rigaDi(id, 0)), "la parte tua resta una spesa normale")
+        assertEquals(2_000, crediti.claimOfLine(rigaDi(id, 1))!!.expected)
+        assertEquals(2_000, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `un importo atteso a zero o negativo viene rifiutato`() {
+        val riga = spesa(6_000)
+
+        assertTrue(crediti.setClaimOnLine(riga, sabrina, 0, oggi) is ClaimResult.Invalid)
+        assertTrue(crediti.setClaimOnLine(riga, sabrina, -500, oggi) is ClaimResult.Invalid)
+        assertNull(crediti.claimOfLine(riga))
+    }
+
+    @Test
+    fun `rimarcare la stessa riga aggiorna invece di creare un secondo credito`() {
+        val riga = spesa(6_000)
+        crediti.setClaimOnLine(riga, sabrina, 2_000, oggi)
+
+        crediti.setClaimOnLine(riga, sabrina, 2_500, oggi)
+
+        assertEquals(1, crediti.claims().size)
+        assertEquals(2_500, crediti.claimOfLine(riga)!!.expected)
+    }
+
+    @Test
+    fun `togliere la marcatura riporta la spesa a essere una spesa`() {
+        val riga = spesa(6_000)
+        crediti.setClaimOnLine(riga, sabrina, 2_000, oggi)
+
+        crediti.removeClaimFromLine(riga)
+
+        assertNull(crediti.claimOfLine(riga))
+        assertEquals(0, crediti.totalOutstanding())
+    }
+
+    // ------------------------------------------------------------ saldature
+
+    @Test
+    fun `un rimborso parziale lascia il credito aperto per il resto`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+
+        crediti.settle(credito, amount = 800, date = oggi)
+
+        val dopo = crediti.claimOfLine(riga)!!
+        assertEquals(ClaimStatus.PARTIAL, dopo.status)
+        assertEquals(800, dopo.settled)
+        assertEquals(1_200, dopo.remaining)
+        assertEquals(1_200, crediti.totalOutstanding(), "il totale segue quello che manca")
+    }
+
+    @Test
+    fun `saldando tutto il credito si chiude`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+
+        crediti.settle(credito, 800, oggi)
+        crediti.settle(credito, 1_200, oggi)
+
+        val dopo = crediti.claimOfLine(riga)!!
+        assertEquals(ClaimStatus.SETTLED, dopo.status)
+        assertFalse(dopo.isOpen)
+        assertEquals(0, crediti.totalOutstanding())
+        assertEquals(0, crediti.people().single().outstanding)
+    }
+
+    @Test
+    fun `non si fa rientrare piu' di quello che era atteso`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+        crediti.settle(credito, 1_500, oggi)
+
+        val troppo = crediti.settle(credito, 1_000, oggi)
+
+        assertTrue(troppo is ClaimResult.Invalid)
+        assertEquals(1_500, crediti.claimOfLine(riga)!!.settled, "il credito e' rimasto com'era")
+    }
+
+    @Test
+    fun `rinunciare a un credito lo toglie dall'attesa ma non dallo storico`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+
+        crediti.waive(credito)
+
+        val dopo = crediti.claimOfLine(riga)!!
+        assertEquals(ClaimStatus.WAIVED, dopo.status)
+        assertFalse(dopo.isOpen)
+        assertEquals(0, crediti.totalOutstanding())
+        assertEquals(1, crediti.claims().size, "resta nello storico, smette solo di essere atteso")
+
+        crediti.reopen(credito)
+        assertEquals(ClaimStatus.OPEN, crediti.claimOfLine(riga)!!.status)
+    }
+
+    @Test
+    fun `una saldatura non riapre da sola un credito a cui si e' rinunciato`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+        crediti.waive(credito)
+
+        crediti.settle(credito, 500, oggi)
+
+        assertEquals(
+            ClaimStatus.WAIVED, crediti.claimOfLine(riga)!!.status,
+            "rinunciare e' una decisione, non la si annulla per caso",
+        )
+    }
+
+    // --------------------------------------- l'elenco per la schermata Crediti
+
+    @Test
+    fun `l'elenco mette davanti chi deve di piu'`() {
+        val marco = (crediti.createPerson(PersonDraft(name = "Marco")) as ClaimResult.Saved).id
+        crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
+        crediti.setClaimOnLine(spesa(9_000, "Biglietti"), marco, 5_000, oggi)
+
+        val elenco = crediti.overview()
+
+        assertEquals("Marco", elenco.first().person.name)
+        assertEquals(5_000, elenco.first().person.outstanding)
+        assertEquals("Sabrina", elenco[1].person.name)
+    }
+
+    @Test
+    fun `chi non deve piu' niente resta in elenco con i suoi crediti chiusi`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+        crediti.settle(credito, 2_000, oggi)
+
+        val sua = crediti.overview().single()
+        assertEquals(0, sua.person.outstanding)
+        assertTrue(sua.open.isEmpty())
+        assertEquals(1, sua.closed.size, "serve a ritrovare quello che e' gia' stato rimborsato")
+    }
+
+    @Test
+    fun `non si archivia chi ti deve ancora dei soldi`() {
+        crediti.setClaimOnLine(spesa(6_000), sabrina, 2_000, oggi)
+
+        val esito = crediti.setPersonArchived(sabrina, true)
+
+        assertTrue(esito is ClaimResult.Invalid)
+        assertTrue(esito.problems.single().contains("deve ancora"), esito.problems.single())
+    }
+
+    @Test
+    fun `chi ha saldato tutto si puo' archiviare`() {
+        val credito = (crediti.setClaimOnLine(spesa(6_000), sabrina, 2_000, oggi) as ClaimResult.Saved).id
+        crediti.settle(credito, 2_000, oggi)
+
+        assertTrue(crediti.setPersonArchived(sabrina, true) is ClaimResult.Saved)
+        assertTrue(crediti.people(includeArchived = false).isEmpty())
+    }
+
+    // ------------------------------- cosa succede toccando le transazioni
+
+    @Test
+    fun `modificare la spesa non stacca il credito dalla sua riga`() {
+        // Le righe si riscrivono da capo a ogni salvataggio: se l'id cambiasse,
+        // il credito resterebbe attaccato a una riga che non esiste piu'.
+        val esito = movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = "Cena",
+                lines = listOf(LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -6_000)),
+            )
+        ) as SaveResult.Saved
+        val riga = rigaDi(esito.id)
+        crediti.setClaimOnLine(riga, sabrina, 2_000, oggi)
+
+        movimenti.save(movimenti.load(esito.id)!!.copy(note = "Cena da Luigi"))
+
+        val dopo = crediti.claimOfLine(riga)
+        assertNotNull(dopo, "il credito e' ancora attaccato alla sua riga")
+        assertEquals("Cena da Luigi", dopo.note, "e segue il movimento modificato")
+        assertEquals(2_000, crediti.totalOutstanding())
+    }
+
+    @Test
+    fun `una riga che sparisce si porta via il suo credito`() {
+        val id = (movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = "Spesa mista",
+                lines = listOf(
+                    LineDraft("A_BANCA", slug("alimentari"), amount = -3_000),
+                    LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -2_000),
+                ),
+            )
+        ) as SaveResult.Saved).id
+        crediti.setClaimOnLine(rigaDi(id, 1), sabrina, 2_000, oggi)
+        assertEquals(2_000, crediti.totalOutstanding())
+
+        // Torna una spesa a una riga sola: la seconda riga non c'e' piu'.
+        movimenti.save(
+            movimenti.load(id)!!.copy(
+                lines = listOf(LineDraft("A_BANCA", slug("alimentari"), amount = -5_000))
+            )
+        )
+
+        assertEquals(
+            0, crediti.totalOutstanding(),
+            "un credito attaccato a una riga che non c'e' piu' continuerebbe a contare senza vedersi",
+        )
+        assertTrue(crediti.claims().isEmpty())
+    }
+
+    @Test
+    fun `cancellare la spesa cancella il credito`() {
+        val esito = movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = "Cena",
+                lines = listOf(LineDraft("A_BANCA", slug("bar-e-ristoranti"), amount = -6_000)),
+            )
+        ) as SaveResult.Saved
+        crediti.setClaimOnLine(rigaDi(esito.id), sabrina, 2_000, oggi)
+
+        movimenti.delete(esito.id)
+
+        assertEquals(0, crediti.totalOutstanding())
+        assertTrue(crediti.claims().isEmpty())
+    }
+
+    @Test
+    fun `cancellare l'entrata che aveva saldato riapre il credito`() {
+        val riga = spesa(6_000)
+        val credito = (crediti.setClaimOnLine(riga, sabrina, 2_000, oggi) as ClaimResult.Saved).id
+
+        val rimborso = (movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.INCOME, date = oggi, note = "Rimborso Sabrina",
+                lines = listOf(LineDraft("A_BANCA", slug("in-rimborsi"), amount = 2_000)),
+            )
+        ) as SaveResult.Saved).id
+        crediti.settle(credito, 2_000, oggi, txnId = rimborso)
+        assertEquals(ClaimStatus.SETTLED, crediti.claimOfLine(riga)!!.status)
+
+        movimenti.delete(rimborso)
+
+        val dopo = crediti.claimOfLine(riga)!!
+        assertEquals(ClaimStatus.OPEN, dopo.status, "quei soldi non sono piu' rientrati")
+        assertEquals(0, dopo.settled)
+        assertEquals(2_000, crediti.totalOutstanding())
+    }
+
+    // ------------------------------------------------------------------ pezzi
+
+    private fun conto(id: String, nome: String) {
+        db.accountQueries.insertAccount(
+            Account(
+                id = id, ledger_id = ledgerId, name = nome,
+                type_id = Ids.scoped(ledgerId, "bank"), currency = "EUR",
+                opening_balance = 0, opening_date = 0, needs_opening_balance = 1,
+                counts_liquidity = 1, counts_net_worth = 1,
+                archived = 0, archived_at = null, closed = 0, closed_at = null,
+                low_balance_alert = null, color = null, icon = null, notes = null,
+                sort_order = 0, cached_balance = 0, cached_at = null,
+                updated_at = now, deleted_at = null, modified_by = null,
+            )
+        )
+    }
+}
