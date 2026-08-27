@@ -481,6 +481,14 @@ class ClaimServiceTest {
         assertEquals(entrata, riga.txnId)
         assertEquals(16_000, riga.amountBase, "l'importo e' quello che e' entrato")
         assertEquals(3, riga.voci, "e dentro ci sono le tre voci")
+
+        // E anche il riepilogo in cima dice un movimento, non tre: contarne
+        // tre farebbe pure una media da 53,33 che non e' successa mai.
+        val fetta = home.summary(DateRange(LocalDate(2026, 8, 1), oggi))
+            .incomeByCategory.single { it.categoryId == slug("in-rimborsi") }
+        assertEquals(1, fetta.movements)
+        assertEquals(16_000, fetta.amount)
+        assertEquals(16_000, fetta.averagePerMovement)
     }
 
     @Test

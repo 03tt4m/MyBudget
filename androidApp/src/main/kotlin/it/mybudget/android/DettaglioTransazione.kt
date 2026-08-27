@@ -181,9 +181,13 @@ fun DettaglioTransazione(
                     }
                 }
 
-                // Le voci di un movimento diviso: e' la domanda immediata
-                // guardando un rimborso da centosessanta euro.
-                if (movimento.lines.size > 1 && movimento.kind != TxnKind.TRANSFER) {
+                // Le voci di un movimento diviso. Non quando e' un rimborso:
+                // li' le stesse cifre le racconta gia' la scheda sotto, e con
+                // dentro a cosa servivano. Due elenchi identici uno sull'altro
+                // fanno solo chiedere quale dei due si stia guardando.
+                if (movimento.lines.size > 1 && movimento.kind != TxnKind.TRANSFER &&
+                    rimborsate.isEmpty()
+                ) {
                     Spacer(Modifier.height(12.dp))
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {

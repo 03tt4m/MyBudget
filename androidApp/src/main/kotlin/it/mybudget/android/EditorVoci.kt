@@ -189,11 +189,13 @@ private fun RigaVoce(
                 color = if (onClick == null) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                sotto,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (sotto.isNotBlank()) {
+                Text(
+                    sotto,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Text(
@@ -342,7 +344,7 @@ fun SchedaSpeseRimborsate(
             if (extra > 0) {
                 RigaVoce(
                     titolo = "In più del dovuto",
-                    sotto = "entrati davvero, ma non rimborsano niente",
+                    sotto = "",
                     valore = extra,
                     entrata = true,
                     onClick = null,

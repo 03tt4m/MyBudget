@@ -100,8 +100,12 @@ class HomeRepository(
         val categorie = alberoCategorie()
         val righe = righeNelPeriodo(range, accountIds)
 
-        val uscite = mutableMapOf<String?, MutableList<Long>>()
-        val entrate = mutableMapOf<String?, MutableList<Long>>()
+        // Per ogni categoria: da quale transazione arriva ogni importo. Serve
+        // il "da quale" perche' i movimenti si contano una volta sola: un
+        // rimborso da centosessanta diviso in tre voci e' successo una volta,
+        // e contarlo tre volte fa dire "3 mov." dove ce n'e' uno.
+        val uscite = mutableMapOf<String?, MutableList<Pair<String, Long>>>()
+        val entrate = mutableMapOf<String?, MutableList<Pair<String, Long>>>()
         var totaleUscite = 0L
         var totaleEntrate = 0L
 
@@ -111,10 +115,10 @@ class HomeRepository(
             val famiglia = categorie.radiceDi(riga.categoryId)
             if (riga.amountBase < 0) {
                 val importo = -riga.amountBase
-                uscite.getOrPut(famiglia) { mutableListOf() } += importo
+                uscite.getOrPut(famiglia) { mutableListOf() } += riga.txnId to importo
                 totaleUscite += importo
             } else {
-                entrate.getOrPut(famiglia) { mutableListOf() } += riga.amountBase
+                entrate.getOrPut(famiglia) { mutableListOf() } += riga.txnId to riga.amountBase
                 totaleEntrate += riga.amountBase
             }
         }
@@ -248,17 +252,19 @@ class HomeRepository(
     }
 
     private fun fette(
-        raccolta: Map<String?, List<Long>>,
+        raccolta: Map<String?, List<Pair<String, Long>>>,
         albero: AlberoCategorie,
-    ): List<CategorySlice> = raccolta.map { (id, importi) ->
+    ): List<CategorySlice> = raccolta.map { (id, voci) ->
         val categoria = id?.let { albero.byId[it] }
         CategorySlice(
             categoryId = id,
             name = categoria?.name ?: "Senza categoria",
             icon = categoria?.icon,
             color = categoria?.color,
-            amount = importi.sum(),
-            movements = importi.size,
+            amount = voci.sumOf { it.second },
+            // Movimenti, non voci: due righe della stessa transazione sono una
+            // cosa sola, ed e' anche quello che rende onesta la media.
+            movements = voci.map { it.first }.distinct().size,
         )
     }.sortedByDescending { it.amount }
 
