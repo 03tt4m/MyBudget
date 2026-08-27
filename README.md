@@ -23,7 +23,7 @@ dati finanziari a terzi non necessari.
 | Modulo | Stato |
 |---|---|
 | 00 · Fondamenta | **fatto** — login Google incluso |
-| 01 · Import dello storico | **fatto** — motore e schermata Windows |
+| 01 · Import dello storico | **fatto** — motore condiviso, schermata Windows. Si importa solo da Windows, per scelta |
 | 02 · Nucleo transazioni | **fatto su Android** — inserimento, modifica, calcolatrice |
 | 03 · Sincronizzazione | da fare |
 | 04 · Consultazione | **fatto su Android** — home, periodi, drill-down |

@@ -17,7 +17,7 @@ che cambiano davvero l'uso quotidiano.
 | Modulo | Android | Windows | Core condiviso |
 |---|---|---|---|
 | Fondamenta, database, accesso Google | fatto | fatto | fatto |
-| Import dello storico | **manca l'interfaccia** | fatto | fatto |
+| Import dello storico | non previsto | fatto | fatto |
 | Home, periodi, drill-down | fatto | **manca** | fatto |
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
@@ -45,6 +45,12 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
+**L'import dello storico non ci sarà.** Deciso il 27 agosto 2026: si importa
+solo da Windows. Un file `.xlsx` da duemila righe si sceglie da un computer, e
+la schermata di anteprima con il rilevamento delle anomalie ha bisogno di
+spazio per essere letta davvero prima di scrivere. Il motore resta nel core e
+funziona su entrambe: se un giorno servisse, manca solo il selettore file.
+
 ### 1.1 ⭐ Migrazione dei rimborsi storici — M
 
 Il resto dei crediti è fatto: persone, marcatura sulla riga, schermata Crediti,
@@ -61,14 +67,7 @@ Il pezzo difficile non è scrivere le saldature ma indovinare l'abbinamento:
 un'anteprima che mostri gli abbinamenti proposti con il loro grado di
 certezza, e che lasci correggere a mano quelli dubbi prima di scrivere.
 
-### 1.2 Import dello storico su Android — S
-
-Il motore è condiviso e funziona. Manca solo il selettore file
-(`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
-anteprima già scritta per Windows. Serve se un domani reimporti un export
-stando col telefono in mano.
-
-### 1.3 Impostazioni — S
+### 1.2 Impostazioni — S
 
 La schermata esiste e contiene l'accesso all'account e i promemoria, che prima
 erano una voce di menu a sé pur essendo esattamente questo, un elenco di
@@ -87,7 +86,7 @@ aggiungere:
   che chiude la sessione ma non revoca il permesso lato Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.4 Notifiche — M
+### 1.3 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -106,14 +105,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.5 Widget e inserimento rapido — M
+### 1.4 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.6 Rifiniture della home — S
+### 1.5 Rifiniture della home — S
 
 - La casella di ricerca anche dove si sceglie la categoria per lo spostamento
   in blocco, e nella schermata Categorie: c'è nell'inserimento, e le altre due
