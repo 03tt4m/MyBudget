@@ -81,6 +81,8 @@ fun EditorTransazione(
     transazioneDaModificare: String?,
     dataProposta: LocalDate,
     onChiudi: () -> Unit,
+    /** Porta su un altro movimento: le spese che questa entrata ha rimborsato. */
+    onApriAltro: (String) -> Unit = {},
 ) {
     val esistente = remember(transazioneDaModificare) {
         transazioneDaModificare?.let { container.transactions.load(it) }
@@ -108,6 +110,27 @@ fun EditorTransazione(
     var contoId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.accountId) }
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
     var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
+
+    // Le voci oltre la prima. Quasi sempre vuota - un movimento ha una riga
+    // sola - ma non sempre: gli split ricostruiti dall'import ne hanno diverse,
+    // e l'entrata di un rimborso nasce con una riga per spesa rimborsata piu'
+    // una per l'eventuale extra. Prima di questa lista l'editor leggeva solo la
+    // prima riga e al salvataggio riscriveva quella: aprire una di quelle
+    // transazioni e premere Salva faceva sparire il resto, e con lui dei soldi.
+    var voci by remember(esistente) {
+        mutableStateOf(
+            if (esistente?.kind == TxnKind.TRANSFER) emptyList()
+            else esistente?.lines.orEmpty().drop(1)
+        )
+    }
+    var voceAperta by remember { mutableStateOf<VoceInModifica?>(null) }
+
+    // Le spese che questa entrata sta rimborsando. Si legge dalle saldature e
+    // non dalle righe: le righe portano un testo, le saldature sanno quale
+    // credito hanno chiuso.
+    val rimborsate = remember(esistente, revisioneCrediti) {
+        esistente?.id?.let { container.claims.reimbursedBy(it) }.orEmpty()
+    }
 
     // I crediti: la marcatura su una spesa, le saldature su un'entrata.
     val persone = remember(revisioneCrediti) { container.claims.people(includeArchived = false) }
@@ -144,12 +167,16 @@ fun EditorTransazione(
     fun costruisci(): TransactionDraft {
         val importo = calc.value
         val righe = when (tipo) {
+            // Un giroconto ha esattamente due righe, una per conto: non si
+            // divide, e le voci in piu' non lo riguardano.
             TxnKind.TRANSFER -> listOf(
                 LineDraft(contoId.orEmpty(), null, amount = -importo),
                 LineDraft(contoDestinazione.orEmpty(), null, amount = importo),
             )
-            TxnKind.INCOME -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = importo))
-            else -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = -importo))
+            TxnKind.INCOME ->
+                listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = importo)) + voci
+            else ->
+                listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = -importo)) + voci
         }
         return TransactionDraft(
             id = esistente?.id, kind = tipo, date = data, note = nota, lines = righe,
@@ -164,15 +191,24 @@ fun EditorTransazione(
             selettoreConti != null -> selettoreConti = null
             selettoreData -> selettoreData = false
             confermaCancellazione -> confermaCancellazione = false
+            voceAperta != null -> voceAperta = null
             else -> onChiudi()
         }
     }
 
+    // I due selettori a tutto schermo servono sia la riga principale sia la
+    // voce che si sta modificando. Chiudendosi, la finestra della voce torna da
+    // sola: sta in [voceAperta], che nel frattempo non e' stata toccata.
     if (selettoreCategorie) {
         SelettoreCategorie(
             categorie = categorie,
-            selezionata = categoriaId,
-            onScegli = { categoriaId = it; selettoreCategorie = false },
+            selezionata = voceAperta?.categoriaId ?: categoriaId,
+            onScegli = { scelta ->
+                val aperta = voceAperta
+                if (aperta != null) voceAperta = aperta.copy(categoriaId = scelta)
+                else categoriaId = scelta
+                selettoreCategorie = false
+            },
             onChiudi = { selettoreCategorie = false },
         )
         return
@@ -182,14 +218,23 @@ fun EditorTransazione(
     if (qualeConto != null) {
         SelettoreConti(
             gruppi = gruppiConti,
-            selezionato = if (qualeConto == 0) contoId else contoDestinazione,
+            selezionato = when {
+                voceAperta != null -> voceAperta?.contoId
+                qualeConto == 0 -> contoId
+                else -> contoDestinazione
+            },
             titolo = when {
                 tipo != TxnKind.TRANSFER -> "Conto"
                 qualeConto == 0 -> "Conto di partenza"
                 else -> "Conto di arrivo"
             },
-            onScegli = {
-                if (qualeConto == 0) contoId = it else contoDestinazione = it
+            onScegli = { scelta ->
+                val aperta = voceAperta
+                when {
+                    aperta != null -> voceAperta = aperta.copy(contoId = scelta)
+                    qualeConto == 0 -> contoId = scelta
+                    else -> contoDestinazione = scelta
+                }
                 selettoreConti = null
             },
             onChiudi = { selettoreConti = null },
@@ -219,6 +264,27 @@ fun EditorTransazione(
                     }
                     is ClaimResult.Invalid -> esito.problems
                 }
+            },
+        )
+    }
+
+    voceAperta?.let { voce ->
+        DialogoVoce(
+            voce = voce,
+            entrata = tipo == TxnKind.INCOME,
+            nomeConto = conti.firstOrNull { it.id == voce.contoId }?.name,
+            nomeCategoria = categorie.firstOrNull { it.id == voce.categoriaId }?.name,
+            onCambia = { voceAperta = it },
+            onScegliConto = { selettoreConti = 0 },
+            onScegliCategoria = { selettoreCategorie = true },
+            onAnnulla = { voceAperta = null },
+            onElimina = voce.indice?.let { i ->
+                { voci = voci.filterIndexed { j, _ -> j != i }; voceAperta = null }
+            },
+            onConferma = { riga ->
+                voci = if (voce.indice == null) voci + riga
+                else voci.mapIndexed { j, vecchia -> if (j == voce.indice) riga else vecchia }
+                voceAperta = null
             },
         )
     }
@@ -306,8 +372,15 @@ fun EditorTransazione(
                         },
                     )
                 }
+                // Con un movimento diviso il numero grande e' solo la prima
+                // voce: senza dirlo si legge come l'importo di tutto.
+                val totaleVoci = calc.value.also { versioneCalc } + voci.sumOf { kotlin.math.abs(it.amount) }
                 Text(
-                    if (calc.hasPendingOperation) "operazione in corso" else " ",
+                    when {
+                        calc.hasPendingOperation -> "operazione in corso"
+                        voci.isNotEmpty() -> "prima voce · in tutto ${importo(totaleVoci)}"
+                        else -> " "
+                    },
                     Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
@@ -389,8 +462,56 @@ fun EditorTransazione(
                     }
                 }
 
+                // --- le voci in piu', quando ce ne sono ---
+                if (tipo != TxnKind.TRANSFER) {
+                    Spacer(Modifier.height(12.dp))
+                    SchedaVoci(
+                        voci = voci,
+                        entrata = tipo == TxnKind.INCOME,
+                        primaVoce = calc.value.also { versioneCalc },
+                        titoloPrimaVoce = categorie.firstOrNull { it.id == categoriaId }?.name,
+                        nomeConto = { id -> conti.firstOrNull { it.id == id }?.name },
+                        nomeCategoria = { id -> categorie.firstOrNull { it.id == id }?.name },
+                        onApri = { indice ->
+                            voceAperta = VoceInModifica.da(voci[indice], indice)
+                        },
+                        onAggiungi = {
+                            voceAperta = VoceInModifica(
+                                indice = null,
+                                importo = "",
+                                contoId = contoId,
+                                categoriaId = null,
+                                nota = "",
+                            )
+                        },
+                    )
+                }
+
+                // --- che cosa sta rimborsando, quando rimborsa qualcosa ---
+                if (rimborsate.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    SchedaSpeseRimborsate(
+                        rimborsate = rimborsate,
+                        totale = calc.value.also { versioneCalc } +
+                            voci.sumOf { kotlin.math.abs(it.amount) },
+                        onApriSpesa = onApriAltro,
+                    )
+                }
+
                 if (tipo == TxnKind.EXPENSE) {
                     Spacer(Modifier.height(12.dp))
+                    // Il credito nasce da una riga, non dalla transazione, ed e'
+                    // il motivo per cui esiste: di una cena divisa si marca solo
+                    // la parte degli altri. Qui pero' si puo' marcare solo la
+                    // prima voce, quindi va detto invece di lasciarlo intuire.
+                    if (voci.isNotEmpty()) {
+                        Text(
+                            "Vale per la prima voce, ${importo(calc.value.also { versioneCalc })}.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
                     SchedaRimborso(
                         stato = rimborso,
                         persone = persone,
@@ -400,12 +521,21 @@ fun EditorTransazione(
                     )
                 }
 
-                if (tipo == TxnKind.INCOME && creditiAperti.isNotEmpty()) {
+                // I crediti che questa entrata gia' rimborsa restano fuori
+                // dall'elenco: li segue [onTransactionChanged] quando cambia
+                // l'importo, e riproporli qui vorrebbe dire assegnarli due volte.
+                val daScegliere = remember(creditiAperti, rimborsate) {
+                    val gia = rimborsate.map { it.claim.id }.toSet()
+                    creditiAperti.filterNot { it.id in gia }
+                }
+                if (tipo == TxnKind.INCOME && daScegliere.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     SchedaSaldature(
-                        aperti = creditiAperti,
+                        aperti = daScegliere,
                         scelti = saldature,
-                        importoEntrata = calc.value.also { versioneCalc },
+                        importoEntrata = calc.value.also { versioneCalc } +
+                            voci.sumOf { kotlin.math.abs(it.amount) },
+                        giaImpegnato = rimborsate.sumOf { it.amount },
                         onCambia = { saldature = it },
                     )
                 }

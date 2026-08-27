@@ -375,6 +375,88 @@ class ClaimServiceTest {
     }
 
     @Test
+    fun `dall'entrata si risale alle spese che ha rimborsato`() {
+        val cena = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val biglietti = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 12)), sabrina, 3_000, LocalDate(2026, 4, 12)
+        ) as ClaimResult.Saved).id
+
+        // 50 di dovuto, ne arrivano 51: l'euro in piu' non rimborsa niente.
+        val entrata = (crediti.settleMany(
+            listOf(cena, biglietti), 5_100, oggi, accountId = "A_BANCA"
+        ) as ClaimResult.Saved).id
+
+        val rimborsate = crediti.reimbursedBy(entrata)
+        assertEquals(listOf(cena, biglietti), rimborsate.map { it.claim.id }, "dalla piu' vecchia")
+        assertEquals(listOf("Cena", "Biglietti"), rimborsate.map { it.claim.note })
+        assertEquals(listOf(2_000L, 3_000L), rimborsate.map { it.amount })
+        assertEquals(
+            100, righeDi(entrata).sumOf { it.amount } - rimborsate.sumOf { it.amount },
+            "quello che avanza non e' il rimborso di niente",
+        )
+    }
+
+    @Test
+    fun `un'entrata che non salda niente non ha spese rimborsate`() {
+        val esito = movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.INCOME, date = oggi, note = "Stipendio",
+                lines = listOf(LineDraft("A_BANCA", slug("in-redditi"), amount = 150_000)),
+            )
+        )
+
+        assertTrue(crediti.reimbursedBy((esito as SaveResult.Saved).id).isEmpty())
+    }
+
+    @Test
+    fun `l'entrata di un rimborso si ricarica con tutte le sue voci`() {
+        // L'editor legge da qui: se `load` non restituisse tutte le righe,
+        // nessuna interfaccia potrebbe mostrarle, e chi salva le perderebbe.
+        val cena = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val biglietti = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 12)), sabrina, 3_000, LocalDate(2026, 4, 12)
+        ) as ClaimResult.Saved).id
+        val entrata = (crediti.settleMany(
+            listOf(cena, biglietti), 5_100, oggi, accountId = "A_BANCA"
+        ) as ClaimResult.Saved).id
+
+        val modulo = movimenti.load(entrata)!!
+
+        assertEquals(3, modulo.lines.size, "due spese piu' l'euro in piu'")
+        assertEquals(listOf(2_000L, 3_000L, 100L), modulo.lines.map { it.amount })
+        assertEquals(
+            listOf("Cena del 1 marzo 2026", "Biglietti del 12 aprile 2026", "In più del dovuto"),
+            modulo.lines.map { it.note },
+        )
+    }
+
+    @Test
+    fun `risalvare l'entrata di un rimborso senza toccarla non perde niente`() {
+        val cena = (crediti.setClaimOnLine(
+            spesa(6_000, "Cena", LocalDate(2026, 3, 1)), sabrina, 2_000, LocalDate(2026, 3, 1)
+        ) as ClaimResult.Saved).id
+        val biglietti = (crediti.setClaimOnLine(
+            spesa(9_000, "Biglietti", LocalDate(2026, 4, 12)), sabrina, 3_000, LocalDate(2026, 4, 12)
+        ) as ClaimResult.Saved).id
+        val entrata = (crediti.settleMany(
+            listOf(cena, biglietti), 5_100, oggi, accountId = "A_BANCA"
+        ) as ClaimResult.Saved).id
+        val saldoPrima = saldoDi("A_BANCA")
+
+        movimenti.save(movimenti.load(entrata)!!)
+
+        assertEquals(3, righeDi(entrata).size, "le voci sono ancora tutte e tre")
+        assertEquals(5_100, righeDi(entrata).sumOf { it.amount })
+        assertEquals(saldoPrima, saldoDi("A_BANCA"), "e sul conto non e' cambiato niente")
+        assertEquals(0, crediti.totalOutstanding(), "i crediti restano chiusi")
+        assertEquals(2, crediti.reimbursedBy(entrata).size)
+    }
+
+    @Test
     fun `dal credito saldato si risale all'entrata che l'ha chiuso`() {
         val credito = (crediti.setClaimOnLine(spesa(6_000, "Cena"), sabrina, 2_000, oggi)
             as ClaimResult.Saved).id

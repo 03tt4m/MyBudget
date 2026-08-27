@@ -19,6 +19,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,12 +87,22 @@ private fun Root(container: AppContainer) {
     // chiude tornando da dove si era arrivati.
     val apertura = editor
     if (apertura != null) {
-        EditorTransazione(
-            container = container,
-            transazioneDaModificare = apertura.txnId,
-            dataProposta = apertura.data,
-            onChiudi = { editor = null; revisione++ },
-        )
+        // `key` sull'id: passando da un movimento a un altro senza chiudere
+        // l'editor - dall'entrata di un rimborso alla spesa che rimborsa - il
+        // punto di chiamata resta lo stesso, e senza questo l'editor si
+        // ricomporrebbe tenendosi tipo, conto, categoria e nota del movimento
+        // di prima. Un modulo mezzo di uno e mezzo dell'altro.
+        key(apertura.txnId) {
+            EditorTransazione(
+                container = container,
+                transazioneDaModificare = apertura.txnId,
+                dataProposta = apertura.data,
+                onChiudi = { editor = null; revisione++ },
+                // Da un'entrata di rimborso si arriva alle spese che ha
+                // rimborsato: si resta nell'editor, cambia il movimento aperto.
+                onApriAltro = { editor = Editor(it, apertura.data) },
+            )
+        }
         return
     }
 

@@ -99,6 +99,20 @@ data class SettlementGroup(
     }
 }
 
+/**
+ * Una spesa rimborsata da una certa entrata, con quanto le e' andato.
+ *
+ * Serve a rispondere alla domanda che ci si fa aprendo un'entrata di rimborso:
+ * "questi 150 euro per cosa erano?". La risposta non si indovina dalle righe -
+ * quelle portano un testo, non un collegamento - ma si legge dalle saldature,
+ * che sanno esattamente quale credito hanno chiuso.
+ */
+data class Reimbursed(
+    val claim: ClaimView,
+    /** Quanto di quell'entrata e' andato su questo credito. */
+    val amount: Long,
+)
+
 /** I crediti di una persona, gia' divisi fra aperti e chiusi. */
 data class PersonClaims(
     val person: PersonNode,
@@ -305,6 +319,24 @@ class ClaimService(
                 compareBy<SettlementGroup> { it.txnId == null }
                     .thenByDescending { it.date?.toEpochDays() ?: 0L }
             )
+
+    /**
+     * Le spese che questa entrata ha rimborsato, dalla piu' vecchia.
+     *
+     * Vuoto quando l'entrata non salda niente, che e' il caso della quasi
+     * totalita' delle entrate: uno stipendio non rimborsa nessuno.
+     */
+    fun reimbursedBy(txnId: String): List<Reimbursed> {
+        val quote = db.claimQueries.settlementsOfTxn(txnId).executeAsList()
+            .groupBy { it.claim_id }
+            .mapValues { (_, righe) -> righe.sumOf { it.amount } }
+        if (quote.isEmpty()) return emptyList()
+
+        return claims()
+            .filter { it.id in quote }
+            .sortedBy { it.date }
+            .map { Reimbursed(it, quote.getValue(it.id)) }
+    }
 
     /** Quanto ti devono in tutto. */
     fun totalOutstanding(): Long = claims().filter { it.isOpen }.sumOf { it.remaining }

@@ -177,18 +177,27 @@ fun SchedaSaldature(
     aperti: List<ClaimView>,
     scelti: Map<String, Long>,
     importoEntrata: Long,
+    /**
+     * Quanto di questa entrata sta gia' rimborsando dei crediti. Non e' zero
+     * quando si sta riaprendo l'entrata nata da un rimborso: quei soldi hanno
+     * gia' un destinatario, e proporli una seconda volta li conterebbe due.
+     */
+    giaImpegnato: Long,
     onCambia: (Map<String, Long>) -> Unit,
 ) {
     if (aperti.isEmpty()) return
 
     val assegnato = scelti.values.sum()
-    val residuo = importoEntrata - assegnato
+    val residuo = importoEntrata - giaImpegnato - assegnato
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("Chiude dei crediti", fontWeight = FontWeight.Medium)
             Text(
-                "Segna quali rimborsi sono arrivati con questa entrata.",
+                if (giaImpegnato > 0)
+                    "Di questa entrata, ${importo(giaImpegnato)} rimborsano già delle spese. " +
+                        "Qui si aggiungono altri crediti."
+                else "Segna quali rimborsi sono arrivati con questa entrata.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
