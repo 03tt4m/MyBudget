@@ -20,7 +20,7 @@ che cambiano davvero l'uso quotidiano.
 | Import dello storico | **manca l'interfaccia** | fatto | fatto |
 | Home, periodi, drill-down | fatto | **manca** | fatto |
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
-| Gestione conti | **manca** | **manca** | parziale |
+| Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | **manca** | **manca** | parziale |
 | Crediti verso persone | **manca** | **manca** | solo tabelle |
 | Export Excel e PDF | **manca** | **manca** | **manca** |
@@ -44,44 +44,7 @@ non vanno più cambiate.
 L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
 L'ordine sotto è quello consigliato.
 
-### 1.1 ⭐ Gestione conti — M
-
-**Perché per primo.** I venti conti importati sono tutti senza saldo iniziale,
-quindi Intesa Sanpaolo risulta a −2.970 € e gli altri sono sfalsati. Finché
-non si sistema, i saldi mostrati sono sbagliati e non ci si può fidare di
-nessun totale patrimoniale.
-
-Da costruire:
-
-- Elenco conti con saldo corrente, raggruppati per tipo.
-- Tre sezioni separate come concordato: **attivi**, **conti chiusi**,
-  **buoni e crediti esauriti**. Le ultime due si popolano dalle spunte
-  `archived` e `closed`, che sono indipendenti e reversibili.
-- Schermata del singolo conto: nome, tipo, valuta, colore, icona, note.
-- Le due spunte "conta nella liquidità disponibile" e "conta nel patrimonio
-  netto", precompilate dal tipo ma modificabili.
-- **Saldo iniziale, nei tre modi concordati:**
-  1. inserirlo direttamente con la sua data;
-  2. dichiarare il saldo di oggi e far calcolare all'app quello iniziale
-     percorrendo lo storico all'indietro;
-  3. lasciarlo com'è, con il conto marcato `needs_opening_balance`.
-- Creazione di un conto nuovo.
-- Archiviazione e chiusura, entrambe reversibili.
-- Soglia di avviso saldo basso (`low_balance_alert`), che serve poi alle
-  notifiche.
-
-Nel core esiste già `setOpeningBalance`, `setAccountArchived` e
-`setAccountClosed`. Manca il calcolo a ritroso dal saldo odierno, che è una
-funzione da aggiungere a un `AccountService` nuovo.
-
-### 1.2 ⭐ Rettifica di cassa — S
-
-Dipende da 1.1. Dal conto, un'azione "ho contato, ci sono X euro" che crea
-una transazione di tipo `adjustment` con la differenza, sulla categoria di
-sistema. È il caso del riconteggio dei contanti a fine mese, e nello storico
-compare sette volte scritto a mano in tre modi diversi.
-
-### 1.3 Gestione categorie e tag — M
+### 1.1 Gestione categorie e tag — M
 
 - Albero a due livelli: creare, rinominare, spostare fra famiglie, archiviare.
 - Colore e icona per famiglia.
@@ -91,7 +54,7 @@ compare sette volte scritto a mano in tre modi diversi.
   volta. Serve concretamente per smaltire i 60 acquisti online finiti in
   "Da categorizzare" perché il commento non diceva cosa fosse.
 
-### 1.4 ⭐ Crediti verso persone — L
+### 1.2 ⭐ Crediti verso persone — L
 
 Metà delle entrate storiche (316 su 596) sono rimborsi, quindi è la funzione
 che manca di più rispetto a come usi davvero l'app.
@@ -111,14 +74,14 @@ che manca di più rispetto a come usi davvero l'app.
 
 Tabelle `person`, `claim` e `claim_settlement` esistono e sono testate.
 
-### 1.5 Import dello storico su Android — S
+### 1.3 Import dello storico su Android — S
 
 Il motore è condiviso e funziona. Manca solo il selettore file
 (`ActivityResultContracts.OpenDocument`) e il riuso della schermata di
 anteprima già scritta per Windows. Serve se un domani reimporti un export
 stando col telefono in mano.
 
-### 1.6 Impostazioni — M
+### 1.4 Impostazioni — M
 
 - Tema chiaro, scuro o automatico.
 - **Colore principale scelto a mano** oppure preso dal sistema (Material You),
@@ -129,7 +92,7 @@ stando col telefono in mano.
 - Voce per revocare l'accesso dell'app dall'account Google.
 - Export dei dati e cancellazione del registro.
 
-### 1.7 Notifiche — M
+### 1.5 Notifiche — M
 
 Tutte e dieci quelle concordate, ognuna attivabile separatamente con la
 propria frequenza. La tabella `notification_setting` ha già i campi.
@@ -148,14 +111,14 @@ Da implementare con `WorkManager`, senza server:
 | Valutazione investimenti | promemoria periodico |
 | Riconteggio contanti | promemoria mensile |
 
-### 1.8 Widget e inserimento rapido — M
+### 1.6 Widget e inserimento rapido — M
 
 - Widget in schermata home con il totale del periodo e accesso diretto
   all'inserimento.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.9 Rifiniture della home — S
+### 1.7 Rifiniture della home — S
 
 - Grafico a torta o a barre sopra l'elenco delle categorie.
 - Confronto col periodo precedente ("−12% rispetto a luglio").
@@ -163,7 +126,7 @@ Da implementare con `WorkManager`, senza server:
 - Filtri avanzati: intervallo di importo, tag, persona.
 - Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo.
 
-### 1.10 Split multi-riga nell'editor — M
+### 1.8 Split multi-riga nell'editor — M
 
 Il modello dati regge già gli split e l'import li ricostruisce, ma
 l'interfaccia crea sempre una riga sola. Serve poter aggiungere righe a mano,
@@ -329,12 +292,12 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
 - **Test su Android.** Il core è coperto da 102 test ma girano solo su JVM.
   Le due interfacce non hanno test automatici: finora sono state verificate a
   mano sull'emulatore.
-- **Query sul thread principale.** La home e l'editor leggono il database in
-  modo sincrono dentro `remember`. Con 2.400 movimenti regge, ma va spostato
-  su un ViewModel con coroutine prima che l'archivio cresca.
-- **Aggiornamento della home.** Adesso passa da un contatore `revisione`
-  incrementato a mano dopo un salvataggio. Con i `Flow` di SQLDelight
-  diventerebbe automatico.
+- **Query sul thread principale.** La home, l'editor e i conti leggono il
+  database in modo sincrono dentro `remember`. Con 2.400 movimenti regge, ma va
+  spostato su un ViewModel con coroutine prima che l'archivio cresca.
+- **Aggiornamento delle schermate.** Adesso passa da un contatore `revisione`
+  incrementato a mano dopo un salvataggio, sia sulla home sia sui conti. Con i
+  `Flow` di SQLDelight diventerebbe automatico.
 - **Cifratura.** Scartata per ora, ma tutto ciò che va in cloud deve passare
   da un solo punto di serializzazione, così aggiungerla dopo non richiede di
   riscrivere l'app.
@@ -396,3 +359,17 @@ tranne il campione di test, che è inventato riga per riga.
   validazioni che rifiutano invece di correggere in silenzio.
 - **Regole di sicurezza Firestore** — scritte e pubblicate, con le collezioni
   elencate una per una invece di un jolly.
+- **Gestione conti Android** — elenco con i saldi raggruppati per tipo e le tre
+  sezioni concordate, scheda del singolo conto con nome, tipo, valuta, colore,
+  icona, note, le due spunte precompilate dal tipo, soglia di avviso,
+  archiviazione e chiusura entrambe reversibili. Saldo iniziale nei tre modi,
+  compreso il calcolo a ritroso da quanto c'è oggi; una data successiva al
+  primo movimento viene rifiutata invece che accettata e sbagliata in silenzio.
+  Liquidità e patrimonio netto tenuti distinti, con i conti in valuta diversa
+  elencati a parte invece che sommati senza tassi. Provata sui venti conti veri:
+  Intesa passa da −2.970 € al saldo giusto e i totali si muovono di conseguenza.
+- **Rettifica di cassa** — "ho contato, ci sono X euro" dalla scheda del conto,
+  che scrive la differenza come movimento `adjustment` sulla categoria di
+  sistema invece di correggere il saldo iniziale: i soldi non erano sbagliati
+  all'inizio, sono spariti per strada. Se il conto torna già, non scrive
+  niente.

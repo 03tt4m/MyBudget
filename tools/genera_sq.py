@@ -110,6 +110,46 @@ SET opening_balance = :openingBalance, opening_date = :openingDate,
     needs_opening_balance = 0, updated_at = :updatedAt
 WHERE id = :id;
 
+-- Quello che la schermata del conto sa modificare. Fuori restano il saldo
+-- iniziale, l'archiviazione e la chiusura: hanno gia' la loro query perche'
+-- non sono campi di un modulo ma decisioni con una data.
+updateAccount:
+UPDATE account
+SET name = :name, type_id = :typeId, currency = :currency,
+    counts_liquidity = :countsLiquidity, counts_net_worth = :countsNetWorth,
+    low_balance_alert = :lowBalanceAlert, color = :color, icon = :icon,
+    notes = :notes, updated_at = :updatedAt
+WHERE id = :id;
+
+-- Quanto pesano le righe di un conto, quante sono e da quando.
+--   total     serve a ricavare il saldo iniziale da quello di oggi:
+--             iniziale = dichiarato - somma delle righe.
+--   firstDate e' il primo movimento, e il saldo iniziale deve essere datato
+--             prima di quello: la vista dei saldi somma tutte le righe senza
+--             guardare le date, quindi una data piu' avanti conterebbe due
+--             volte quello che sta in mezzo.
+sumLinesOfAccount:
+SELECT CAST(COALESCE(SUM(l.amount), 0) AS INTEGER) AS total,
+       COUNT(*) AS movements,
+       MIN(t.txn_date) AS firstDate
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.account_id = :accountId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL;
+
+-- Le stesse tre cose per tutti i conti insieme: l'elenco le vuole per venti
+-- conti, e chiederle una riga alla volta si sentirebbe.
+linesByAccount:
+SELECT l.account_id AS accountId,
+       CAST(COALESCE(SUM(l.amount), 0) AS INTEGER) AS total,
+       COUNT(*) AS movements,
+       MIN(t.txn_date) AS firstDate
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+GROUP BY l.account_id;
+
 selectAllAccountTypes:
 SELECT * FROM account_type
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
@@ -248,6 +288,11 @@ GROUP BY l.category_id;
     "Views": """
 accountBalance:
 SELECT * FROM v_account_balance WHERE ledger_id = :ledgerId;
+
+-- La schermata di un conto ne guarda uno alla volta: chiedere il saldo di
+-- tutto il registro per poi scartarne diciannove sarebbe sprecato.
+balanceOfAccount:
+SELECT * FROM v_account_balance WHERE account_id = :accountId;
 
 personBalance:
 SELECT * FROM v_person_balance WHERE ledger_id = :ledgerId;

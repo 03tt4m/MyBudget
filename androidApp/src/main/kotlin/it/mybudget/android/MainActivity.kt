@@ -66,6 +66,7 @@ private fun Root(container: AppContainer) {
     var accessoInCorso by remember { mutableStateOf(false) }
     var saltato by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<Editor?>(null) }
+    var conti by remember { mutableStateOf(false) }
     // Cambiando questo numero si forza la home a rileggere i dati dopo un
     // salvataggio: senza, resterebbe ferma sui totali di prima.
     var revisione by remember { mutableIntStateOf(0) }
@@ -97,6 +98,17 @@ private fun Root(container: AppContainer) {
         return
     }
 
+    if (conti) {
+        SchermataConti(
+            conti = container.accounts,
+            onChiudi = { conti = false },
+            // Cambiando un saldo iniziale cambiano i totali della home: senza
+            // questo resterebbe ferma sui numeri di prima.
+            onModificato = { revisione++ },
+        )
+        return
+    }
+
     when {
         stato is AuthState.Loading -> Unit
 
@@ -107,6 +119,7 @@ private fun Root(container: AppContainer) {
                     emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
                     onEsci = { container.auth.signOut(); saltato = false },
                     onAccedi = { accedi() },
+                    onConti = { conti = true },
                 )
             },
             revisione = revisione,
@@ -132,6 +145,7 @@ private fun Intestazione(
     emailAccount: String?,
     onEsci: () -> Unit,
     onAccedi: () -> Unit,
+    onConti: () -> Unit,
 ) {
     Column {
         Spacer(Modifier.height(28.dp))
@@ -152,10 +166,13 @@ private fun Intestazione(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (emailAccount != null) {
-                TextButton(onClick = onEsci) { Text("Esci") }
-            } else {
-                TextButton(onClick = onAccedi) { Text("Accedi") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onConti) { Text("Conti") }
+                if (emailAccount != null) {
+                    TextButton(onClick = onEsci) { Text("Esci") }
+                } else {
+                    TextButton(onClick = onAccedi) { Text("Accedi") }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))

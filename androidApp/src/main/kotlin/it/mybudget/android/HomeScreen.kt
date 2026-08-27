@@ -49,9 +49,7 @@ import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.TxnRow
-import it.mybudget.core.model.Money
 import it.mybudget.core.home.oggi
-import kotlinx.datetime.LocalDate
 
 /**
  * La schermata principale.
@@ -251,7 +249,7 @@ private fun Riepilogo(s: HomeSummary) {
             ) {
                 Text("Differenza", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${if (s.balance >= 0) "+" else ""}${Money(s.balance, "EUR").format()} €",
+                    importoConSegno(s.balance),
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                     color = if (s.balance >= 0) verde() else MaterialTheme.colorScheme.error,
@@ -267,7 +265,7 @@ private fun Riepilogo(s: HomeSummary) {
 }
 
 @Composable
-private fun Colonna(etichetta: String, importo: Long, positivo: Boolean, modifier: Modifier = Modifier) {
+private fun Colonna(etichetta: String, valore: Long, positivo: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 4.dp)) {
         Text(
             etichetta.uppercase(),
@@ -276,7 +274,7 @@ private fun Colonna(etichetta: String, importo: Long, positivo: Boolean, modifie
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "${Money(importo, "EUR").format()} €",
+            importo(valore),
             style = MaterialTheme.typography.titleLarge,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
@@ -336,7 +334,7 @@ private fun RigaCategoria(
     onClick: () -> Unit,
 ) {
     val quota by animateFloatAsState(fetta.share(totale), label = "quota")
-    val tinta = fetta.color?.let { runCatching { Color(it.removePrefix("#").toLong(16) or 0xFF000000) }.getOrNull() }
+    val tinta = coloreDaHex(fetta.color)
         ?: if (entrata) verde() else MaterialTheme.colorScheme.primary
 
     Card(
@@ -355,14 +353,14 @@ private fun RigaCategoria(
                     Column {
                         Text(fetta.name, fontWeight = FontWeight.Medium)
                         Text(
-                            "${fetta.movements} mov. · media ${Money(fetta.averagePerMovement, "EUR").format()} €",
+                            "${fetta.movements} mov. · media ${importo(fetta.averagePerMovement)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 Text(
-                    "${Money(fetta.amount, "EUR").format()} €",
+                    importo(fetta.amount),
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -404,7 +402,7 @@ private fun DettaglioCategoria(
             Spacer(Modifier.height(4.dp))
             Text(categoria.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "$periodo · ${righe.size} movimenti · ${Money(categoria.amount, "EUR").format()} €",
+                "$periodo · ${righe.size} movimenti · ${importo(categoria.amount)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -432,7 +430,7 @@ private fun DettaglioCategoria(
                         )
                     }
                     Text(
-                        "${Money(kotlin.math.abs(riga.amountBase), "EUR").format()} €",
+                        importo(kotlin.math.abs(riga.amountBase)),
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -441,16 +439,3 @@ private fun DettaglioCategoria(
         }
     }
 }
-
-private fun dataItaliana(epochDay: Long): String {
-    val d = LocalDate.fromEpochDays(epochDay.toInt())
-    val mesi = listOf(
-        "gen", "feb", "mar", "apr", "mag", "giu",
-        "lug", "ago", "set", "ott", "nov", "dic",
-    )
-    return "${d.day} ${mesi[d.month.ordinal]} ${d.year}"
-}
-
-@Composable
-private fun verde(): Color =
-    if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF5CBF8E) else Color(0xFF1E6B49)

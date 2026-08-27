@@ -1,0 +1,116 @@
+package it.mybudget.android
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import it.mybudget.core.model.Money
+import kotlinx.datetime.LocalDate
+
+/**
+ * Come si scrivono importi, date, colori e icone nell'interfaccia.
+ *
+ * Stanno insieme perche' devono venire uguali dappertutto: una data scritta in
+ * due modi diversi in due schermate della stessa app si nota subito.
+ */
+
+private val MESI_BREVI = listOf(
+    "gen", "feb", "mar", "apr", "mag", "giu",
+    "lug", "ago", "set", "ott", "nov", "dic",
+)
+
+private val MESI = listOf(
+    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+    "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+)
+
+/** 1.234,56 seguito dal simbolo della valuta. */
+internal fun importo(minor: Long, valuta: String = "EUR", simbolo: String = "€", decimali: Int = 2): String =
+    "${Money(minor, valuta).format(decimali)} $simbolo"
+
+/** Col segno davanti anche quando e' positivo: serve dove il verso e' la notizia. */
+internal fun importoConSegno(minor: Long, valuta: String = "EUR", simbolo: String = "€", decimali: Int = 2): String =
+    (if (minor > 0) "+" else "") + importo(minor, valuta, simbolo, decimali)
+
+/** 26 ago 2026 */
+internal fun dataItaliana(epochDay: Long): String = dataItaliana(LocalDate.fromEpochDays(epochDay.toInt()))
+
+internal fun dataItaliana(data: LocalDate): String =
+    "${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
+
+/** 26 agosto 2026, dove c'e' spazio per scriverlo per esteso. */
+internal fun dataEstesa(data: LocalDate): String =
+    "${data.day} ${MESI[data.month.ordinal]} ${data.year}"
+
+/** 26/08/2026, il formato che si digita. */
+internal fun dataDigitata(data: LocalDate): String =
+    "${data.day.pad()}/${(data.month.ordinal + 1).pad()}/${data.year}"
+
+private fun Int.pad() = toString().padStart(2, '0')
+
+/**
+ * Legge una data scritta a mano. Restituisce nullo se non e' una data vera,
+ * cosi' chi chiama decide cosa dire invece di ritrovarsi il 32 dicembre.
+ */
+internal fun leggiData(testo: String): LocalDate? {
+    val pezzi = testo.trim().split("/", "-", ".").filter { it.isNotBlank() }
+    if (pezzi.size != 3) return null
+    val giorno = pezzi[0].toIntOrNull() ?: return null
+    val mese = pezzi[1].toIntOrNull() ?: return null
+    val anno = pezzi[2].toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: return null
+    return runCatching { LocalDate(anno, mese, giorno) }.getOrNull()
+}
+
+/**
+ * Legge un importo scritto a mano, in centesimi. Accetta sia la virgola sia il
+ * punto perche' la tastiera del telefono propone l'una o l'altro a seconda di
+ * com'e' configurata.
+ */
+internal fun leggiImporto(testo: String, valuta: String = "EUR"): Long? =
+    if (testo.isBlank()) null
+    else runCatching { Money.parse(testo, valuta).minor }.getOrNull()
+
+/**
+ * I nomi delle icone salvate nel database - "bank", "card", "piggy" - e il
+ * glifo con cui si disegnano.
+ *
+ * Nel database va il nome, non il disegno: e' la convenzione con cui nascono i
+ * tipi di conto predefiniti ed e' quella con cui l'import ha gia' segnato i
+ * venti conti veri. Scriverci dentro un'emoji funzionerebbe fino al giorno in
+ * cui si vuole un set di icone disegnate, e allora toccherebbe rileggere ogni
+ * riga del database per convertirla.
+ */
+private val GLIFI = linkedMapOf(
+    "banknote" to "💶",
+    "bank" to "🏦",
+    "card" to "💳",
+    "card-clock" to "⏱",
+    "piggy" to "🐷",
+    "globe" to "🌍",
+    "shop" to "🛒",
+    "chart" to "📈",
+    "handshake" to "🤝",
+    "gift" to "🎁",
+    "phone" to "📱",
+    "wallet" to "👛",
+)
+
+/** I nomi fra cui si sceglie, nell'ordine in cui si mostrano. */
+internal val ICONE_CONTO: List<String> = GLIFI.keys.toList()
+
+/**
+ * Il glifo di un'icona, oppure nullo se il nome non e' fra quelli conosciuti:
+ * meglio nessuna icona che la parola "banknote" scritta di fianco al conto.
+ */
+internal fun glifoIcona(nome: String?): String? = nome?.let { GLIFI[it] }
+
+/** I colori salvati sono stringhe "#RRGGBB", come quelle delle categorie. */
+internal fun coloreDaHex(hex: String?): Color? = hex
+    ?.let { runCatching { Color(it.removePrefix("#").toLong(16) or 0xFF000000) }.getOrNull() }
+
+/**
+ * Il verde dei soldi che entrano. Non e' quello del tema: il colore principale
+ * cambia con Material You, e "entrata" deve restare verde comunque.
+ */
+@Composable
+internal fun verde(): Color =
+    if (isSystemInDarkTheme()) Color(0xFF5CBF8E) else Color(0xFF1E6B49)

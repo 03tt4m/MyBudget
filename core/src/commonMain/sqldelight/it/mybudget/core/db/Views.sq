@@ -51,5 +51,10 @@ GROUP BY p.id, p.ledger_id, p.name;
 accountBalance:
 SELECT * FROM v_account_balance WHERE ledger_id = :ledgerId;
 
+-- La schermata di un conto ne guarda uno alla volta: chiedere il saldo di
+-- tutto il registro per poi scartarne diciannove sarebbe sprecato.
+balanceOfAccount:
+SELECT * FROM v_account_balance WHERE account_id = :accountId;
+
 personBalance:
 SELECT * FROM v_person_balance WHERE ledger_id = :ledgerId;
