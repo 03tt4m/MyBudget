@@ -102,10 +102,11 @@ fun EditorTransazione(
 
     var importoTesto by remember(esistente) {
         mutableStateOf(
-            esistente?.lines?.firstOrNull()?.amount
-                ?.let { kotlin.math.abs(it) }
-                ?.takeIf { it != 0L }
-                ?.let { importo(it) } ?: ""
+            esistente?.lines?.firstOrNull()?.let { prima ->
+                kotlin.math.abs(prima.amount).takeIf { it != 0L }?.let {
+                    importo(it, prima.currency, prima.currency, container.exchangeRates.decimalsOf(prima.currency))
+                }
+            } ?: ""
         )
     }
     var data by remember { mutableStateOf(esistente?.date ?: dataProposta) }
@@ -191,7 +192,8 @@ fun EditorTransazione(
         else tassoRiferimento?.let { container.exchangeRates.convert(importoValuta, it, valuta, valutaLedger) }
 
     fun baseEffettiva(importoValuta: Long): Long =
-        baseManuale?.let { leggiImportoTesto(it, valutaLedger) } ?: baseAutomatica(importoValuta) ?: importoValuta
+        baseManuale?.let { leggiImportoTesto(it, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger)) }
+            ?: baseAutomatica(importoValuta) ?: importoValuta
 
     fun tassoApplicato(importoValuta: Long, base: Long): Double? {
         if (valuta == valutaLedger || importoValuta == 0L) return null
@@ -214,7 +216,7 @@ fun EditorTransazione(
                 val baseOrigine = baseEffettiva(imp)
                 val importoArrivo = when {
                     valutaArrivo == valuta -> imp
-                    arrivoManuale != null -> leggiImportoTesto(arrivoManuale!!, valutaArrivo) ?: imp
+                    arrivoManuale != null -> leggiImportoTesto(arrivoManuale!!, valutaArrivo, container.exchangeRates.decimalsOf(valutaArrivo)) ?: imp
                     else -> tassoArrivo?.let { container.exchangeRates.convert(imp, it, valuta, valutaArrivo) } ?: imp
                 }
                 listOf(
@@ -354,7 +356,8 @@ fun EditorTransazione(
     if (correzioneBase) {
         DialogoImportoDesktop(
             titolo = "Importo in $valutaLedger",
-            iniziale = baseManuale ?: baseAutomatica(importoCorrente())?.let { importo(it, valutaLedger, valutaLedger) }.orEmpty(),
+            iniziale = baseManuale ?: baseAutomatica(importoCorrente())
+                ?.let { importo(it, valutaLedger, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger)) }.orEmpty(),
             onAnnulla = { correzioneBase = false },
             onConferma = { t -> baseManuale = t.ifBlank { null }; correzioneBase = false },
         )
@@ -365,7 +368,7 @@ fun EditorTransazione(
             titolo = "Arrivato in $valutaArrivo",
             iniziale = arrivoManuale
                 ?: tassoArrivo?.let { container.exchangeRates.convert(importoCorrente(), it, valuta, valutaArrivo) }
-                    ?.let { importo(it, valutaArrivo, valutaArrivo) }.orEmpty(),
+                    ?.let { importo(it, valutaArrivo, valutaArrivo, container.exchangeRates.decimalsOf(valutaArrivo)) }.orEmpty(),
             onAnnulla = { correzioneArrivo = false },
             onConferma = { t -> arrivoManuale = t.ifBlank { null }; correzioneArrivo = false },
         )
@@ -376,6 +379,7 @@ fun EditorTransazione(
             voce = voce,
             conti = conti,
             categorie = categorie,
+            decimali = container.exchangeRates.decimalsOf(voce.currency),
             entrata = tipo == TxnKind.INCOME,
             onAnnulla = { voceInModifica = null },
             onElimina = if (indice != null) {
@@ -479,7 +483,8 @@ fun EditorTransazione(
                         ) {
                             Text(
                                 if (tassoRiferimento == null && baseManuale == null) "Nessun tasso: corretto a mano"
-                                else "≈ ${importo(base, valutaLedger, valutaLedger)}" + if (baseManuale != null) " · corretto a mano" else "",
+                                else "≈ ${importo(base, valutaLedger, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger))}" +
+                                    if (baseManuale != null) " · corretto a mano" else "",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                             )
                             Text("Correggi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -487,15 +492,16 @@ fun EditorTransazione(
                     }
                     if (tipo == TxnKind.TRANSFER && arrivoScelto != null && arrivoScelto.currency != valuta) {
                         Spacer(Modifier.height(6.dp))
-                        val importoArrivo = arrivoManuale?.let { leggiImportoTesto(it, arrivoScelto.currency) }
-                            ?: tassoArrivo?.let { container.exchangeRates.convert(importoCorrente(), it, valuta, arrivoScelto.currency) }
+                        val importoArrivo = arrivoManuale?.let {
+                            leggiImportoTesto(it, arrivoScelto.currency, container.exchangeRates.decimalsOf(arrivoScelto.currency))
+                        } ?: tassoArrivo?.let { container.exchangeRates.convert(importoCorrente(), it, valuta, arrivoScelto.currency) }
                         Row(
                             Modifier.fillMaxWidth().clickable { correzioneArrivo = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 if (importoArrivo == null) "Nessun tasso per ${arrivoScelto.currency}: scrivi tu quanto arriva"
-                                else "Arrivano ${importo(importoArrivo, arrivoScelto.currency, arrivoScelto.currency)}" +
+                                else "Arrivano ${importo(importoArrivo, arrivoScelto.currency, arrivoScelto.currency, container.exchangeRates.decimalsOf(arrivoScelto.currency))}" +
                                     if (arrivoManuale != null) " · corretto a mano" else "",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                             )
@@ -680,7 +686,8 @@ private fun trovaCategoria(albero: List<CategoryNode>, id: String?): CategoryNod
     return null
 }
 
-private fun leggiImportoTesto(testo: String, valuta: String): Long? = valutaEspressione(testo, valuta)
+private fun leggiImportoTesto(testo: String, valuta: String, decimali: Int = 2): Long? =
+    valutaEspressione(testo, valuta, decimali)
 
 private fun potenzaDieci(decimali: Int): Double {
     var p = 1.0
@@ -909,6 +916,7 @@ private fun DialogoVoceDesktop(
     voce: LineDraft,
     conti: List<AccountView>,
     categorie: List<CategoryNode>,
+    decimali: Int,
     entrata: Boolean,
     onAnnulla: () -> Unit,
     onElimina: (() -> Unit)?,
@@ -916,7 +924,11 @@ private fun DialogoVoceDesktop(
 ) {
     var contoId by remember { mutableStateOf(voce.accountId.ifBlank { null }) }
     var categoriaId by remember { mutableStateOf(voce.categoryId) }
-    var testoImporto by remember { mutableStateOf(if (voce.amount != 0L) importo(kotlin.math.abs(voce.amount)) else "") }
+    var testoImporto by remember {
+        mutableStateOf(
+            if (voce.amount != 0L) importo(kotlin.math.abs(voce.amount), voce.currency, voce.currency, decimali) else ""
+        )
+    }
     var nota by remember { mutableStateOf(voce.note.orEmpty()) }
     var menuConti by remember { mutableStateOf(false) }
     var menuCategorie by remember { mutableStateOf(false) }
@@ -959,7 +971,7 @@ private fun DialogoVoceDesktop(
                     Row {
                         TextButton(onClick = onAnnulla) { Text("Annulla") }
                         Button(onClick = {
-                            val imp = valutaEspressione(testoImporto, voce.currency) ?: 0L
+                            val imp = valutaEspressione(testoImporto, voce.currency, decimali) ?: 0L
                             onConferma(
                                 voce.copy(
                                     accountId = contoId.orEmpty(), categoryId = categoriaId,

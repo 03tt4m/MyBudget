@@ -98,7 +98,7 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
     val intervallo = remember(periodo) { periodo.range(oggi) }
 
     fun caricaRighe(): List<RigaGriglia> =
-        container.home.transactions(intervallo, includeTransfers = true).map { it.aRiga() } +
+        container.home.transactions(intervallo, includeTransfers = true).map { it.aRiga(elencoValute.decimaliDi(it.currency)) } +
             rigaVuota(oggi, valutaLedger)
 
     var righe by remember(intervallo) { mutableStateOf(caricaRighe()) }
@@ -125,7 +125,7 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
 
     fun salvaSePronta(indice: Int) {
         val riga = righe.getOrNull(indice) ?: return
-        if (!riga.pronta()) return
+        if (!riga.pronta(elencoValute)) return
         val vecchio = riga.id?.let { container.transactions.load(it) }
         when (val esito = container.transactions.save(riga.aDraft(valutaLedger, container))) {
             is SaveResult.Saved -> {
@@ -180,8 +180,8 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
             val comparatore = Comparator<RigaGriglia> { a, b ->
                 when (colonna) {
                     Colonna.DATA -> a.data.compareTo(b.data)
-                    Colonna.IMPORTO -> (valutaEspressione(a.importoTesto, a.valuta) ?: 0L)
-                        .compareTo(valutaEspressione(b.importoTesto, b.valuta) ?: 0L)
+                    Colonna.IMPORTO -> (valutaEspressione(a.importoTesto, a.valuta, elencoValute.decimaliDi(a.valuta)) ?: 0L)
+                        .compareTo(valutaEspressione(b.importoTesto, b.valuta, elencoValute.decimaliDi(b.valuta)) ?: 0L)
                     else -> testoColonna(a, colonna, conti, categorieDi(a.tipo), emptyList())
                         .compareTo(testoColonna(b, colonna, conti, categorieDi(b.tipo), emptyList()), ignoreCase = true)
                 }
@@ -205,11 +205,12 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
         AnteprimaIncollaDialog(
             righe = righeIncollate,
             conti = conti,
+            valute = elencoValute,
             categoriaDi = { id -> id?.let { i -> (categorieSpesa + categorieEntrata).let { trovaCategoria(it, i) } } },
             onAnnulla = { anteprimaIncolla = null },
             onConferma = {
                 val creati = mutableListOf<String>()
-                righeIncollate.filter { it.prontaPerIncolla() }.forEach { r ->
+                righeIncollate.filter { it.prontaPerIncolla(elencoValute) }.forEach { r ->
                     val esito = container.transactions.save(r.aDraft(valutaLedger, container))
                     if (esito is SaveResult.Saved) creati += esito.id
                 }
@@ -351,8 +352,8 @@ private data class RigaGriglia(
     /** Sola lettura: un giroconto gia' scritto, o un movimento diviso in piu' voci. */
     val soloLettura: Boolean get() = id != null && (voci > 1 || tipo == TxnKind.TRANSFER)
 
-    fun pronta(): Boolean {
-        val imp = valutaEspressione(importoTesto, valuta) ?: return false
+    fun pronta(valute: List<it.mybudget.core.db.Currency>): Boolean {
+        val imp = valutaEspressione(importoTesto, valuta, valute.decimaliDi(valuta)) ?: return false
         if (imp <= 0 || contoId.isNullOrBlank()) return false
         return when (tipo) {
             TxnKind.TRANSFER -> !contoArrivoId.isNullOrBlank() && contoArrivoId != contoId
@@ -360,10 +361,10 @@ private data class RigaGriglia(
         }
     }
 
-    fun prontaPerIncolla(): Boolean = tipo != TxnKind.TRANSFER && pronta()
+    fun prontaPerIncolla(valute: List<it.mybudget.core.db.Currency>): Boolean = tipo != TxnKind.TRANSFER && pronta(valute)
 
     fun aDraft(valutaLedger: String, container: AppContainer): TransactionDraft {
-        val imp = valutaEspressione(importoTesto, valuta) ?: 0L
+        val imp = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta)) ?: 0L
         val base = if (valuta == valutaLedger) imp
         else container.exchangeRates.cached(data, valuta, valutaLedger)
             ?.let { container.exchangeRates.convert(imp, it, valuta, valutaLedger) }
@@ -385,12 +386,16 @@ private fun rigaVuota(oggi: LocalDate, valutaLedger: String) = RigaGriglia(
     categoriaId = null, valuta = valutaLedger, importoTesto = "", nota = "", tagIds = emptySet(), voci = 0,
 )
 
-private fun TxnRow.aRiga(): RigaGriglia = RigaGriglia(
+private fun TxnRow.aRiga(decimali: Int): RigaGriglia = RigaGriglia(
     id = txnId, data = LocalDate.fromEpochDays(date.toInt()), tipo = kind,
     contoId = accountId.ifBlank { null }, contoArrivoId = null, categoriaId = categoryId,
-    valuta = currency, importoTesto = importo(kotlin.math.abs(amount), currency, currency),
+    valuta = currency, importoTesto = importo(kotlin.math.abs(amount), currency, currency, decimali),
     nota = note.orEmpty(), tagIds = tags.map { it.id }.toSet(), voci = voci, lineIds = lineIds,
 )
+
+/** Il numero di decimali con cui una valuta si scrive: 0 per lo yen, 2 per quasi tutte le altre. */
+private fun List<it.mybudget.core.db.Currency>.decimaliDi(codice: String): Int =
+    firstOrNull { it.code == codice }?.decimals?.toInt() ?: 2
 
 private sealed interface ComandoGriglia {
     data class Creato(val txnId: String) : ComandoGriglia
@@ -507,7 +512,10 @@ private fun RigaGrigliaVista(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    importo(kotlin.math.abs(valutaEspressione(riga.importoTesto, riga.valuta) ?: 0L)),
+                    importo(
+                        kotlin.math.abs(valutaEspressione(riga.importoTesto, riga.valuta, valute.decimaliDi(riga.valuta)) ?: 0L),
+                        riga.valuta, riga.valuta, valute.decimaliDi(riga.valuta),
+                    ),
                     Modifier.padding(end = 12.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
                 )
             } else {
@@ -742,11 +750,12 @@ private fun incollaDaExcel(
 private fun AnteprimaIncollaDialog(
     righe: List<RigaGriglia>,
     conti: List<AccountView>,
+    valute: List<it.mybudget.core.db.Currency>,
     categoriaDi: (String?) -> CategoryNode?,
     onAnnulla: () -> Unit,
     onConferma: () -> Unit,
 ) {
-    val valide = righe.count { it.prontaPerIncolla() }
+    val valide = righe.count { it.prontaPerIncolla(valute) }
     Dialog(onDismissRequest = onAnnulla) {
         Surface(Modifier.widthIn(min = 480.dp, max = 640.dp).heightIn(max = 600.dp), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(20.dp)) {
@@ -759,7 +768,7 @@ private fun AnteprimaIncollaDialog(
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(righe) { r ->
-                        val ok = r.prontaPerIncolla()
+                        val ok = r.prontaPerIncolla(valute)
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,

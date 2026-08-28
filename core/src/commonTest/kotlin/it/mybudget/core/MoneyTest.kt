@@ -60,4 +60,32 @@ class MoneyTest {
         assertFailsWith<IllegalArgumentException> { Money.parse("8,0020,00", "EUR") }
         assertFailsWith<IllegalArgumentException> { Money.parse("1.234.567", "EUR") }
     }
+
+    @Test
+    fun `una valuta senza decimali non ha un punto decimale`() {
+        // Bug reale: "1.234" yen si leggeva come "1,234" e poi, troncando a
+        // zero decimali, restava 1 - i tre quarti dell'importo sparivano.
+        assertEquals(1_234, Money.parse("1.234", "JPY", decimals = 0).minor)
+        assertEquals(1_234_567, Money.parse("1.234.567", "JPY", decimals = 0).minor)
+        assertEquals(1234, Money.parse("1234", "JPY", decimals = 0).minor)
+        assertEquals(-1_234, Money.parse("-1.234", "JPY", decimals = 0).minor)
+        assertEquals(0, Money.parse("0", "JPY", decimals = 0).minor)
+        assertFailsWith<IllegalArgumentException> { Money.parse("", "JPY", decimals = 0) }
+        assertFailsWith<IllegalArgumentException> { Money.parse("dodici", "JPY", decimals = 0) }
+    }
+
+    @Test
+    fun `format e parse tornano sullo stesso numero, senza decimali`() {
+        val importi = listOf(0L, 5L, 999L, 1_000L, 1_234_567L, -42_000L)
+        importi.forEach { minor ->
+            val testo = Money(minor, "JPY").format(decimals = 0)
+            assertEquals(minor, Money.parse(testo, "JPY", decimals = 0).minor, "round-trip di $testo")
+        }
+    }
+
+    @Test
+    fun `legge una valuta a tre decimali, come il dinaro kuwaitiano`() {
+        assertEquals(1_234_567, Money.parse("1.234,567", "KWD", decimals = 3).minor)
+        assertEquals(12_500, Money.parse("12,5", "KWD", decimals = 3).minor)
+    }
 }

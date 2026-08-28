@@ -59,6 +59,22 @@ data class Money(val minor: Long, val currency: String) {
         /** Accetta sia "1.234,56" sia "1234.56": l'import incontra entrambi. */
         fun parse(text: String, currency: String, decimals: Int = 2): Money {
             val cleaned = text.trim().replace(" ", "").replace("\u00A0", "")
+
+            // Senza decimali - lo yen, il won - un punto o una virgola non
+            // possono essere il separatore decimale, perche' non c'e' nessun
+            // decimale da separare: sono solo le migliaia, quante ce ne sono.
+            // Senza questo caso a parte "1.234" yen si leggeva "1,234" e poi,
+            // troncando a zero decimali, diventava semplicemente 1.
+            if (decimals == 0) {
+                val negativo = cleaned.startsWith("-")
+                val cifre = cleaned.removePrefix("-").removePrefix("+").replace(".", "").replace(",", "")
+                require(cifre.isNotEmpty() && cifre.all { it.isDigit() }) {
+                    "Importo non riconosciuto: $text"
+                }
+                val valore = cifre.toLong()
+                return Money(if (negativo) -valore else valore, currency)
+            }
+
             val normalized = when {
                 cleaned.contains(',') && cleaned.contains('.') ->
                     if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.'))
