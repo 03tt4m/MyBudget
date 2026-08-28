@@ -23,7 +23,7 @@ acceso contro un server vero.**
 |---|---|---|---|
 | Fondamenta, database, accesso Google | fatto | fatto | fatto |
 | Import dello storico | non previsto | fatto | fatto |
-| Home, periodi, drill-down | fatto | **manca** | fatto |
+| Home, periodi, drill-down | fatto | fatto | fatto |
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
@@ -72,8 +72,7 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
 1. **Provare la sincronizzazione da qui, con l'import vero.** È il verso che
    conta: lo storico si importa dal computer e il telefono lo riceve. Il
    pulsante c'è già in home.
-2. **Home in modalità normale** (2.1). Tutta la logica esiste già nel core, e
-   adesso comprende anche ricerca, filtri, torta e patrimonio: è interfaccia.
+2. ~~**Home in modalità normale** (2.1).~~ Fatta: sta in fondo, nel Fatto.
 3. **Inserimento e modifica da tastiera** (2.3). Senza, l'app Windows resta un
    importatore e un visualizzatore.
 4. **Modalità griglia** (2.2). È la ragione principale per cui l'app Windows
@@ -143,18 +142,6 @@ categorie, confronto col periodo precedente, andamento del patrimonio.
 Non serve più aspettare che Android sia chiuso: Android è finito nelle parti
 che si usano ogni giorno, e quello che gli resta (widget, firma dell'APK) non
 tocca il core.
-
-### 2.1 ⭐ Home in modalità normale — M
-
-Le stesse funzioni della home Android, con lo spazio di un monitor:
-
-- Elenco e dettaglio affiancati invece che in sequenza.
-- Selettore di periodo e navigazione avanti/indietro.
-- Entrate e uscite separate, ripartizione per categoria.
-- Filtro per conto.
-- Grafici più grandi, con lo spazio per starci davvero.
-
-Riusa `HomeRepository`, `Period` e `DateRange` senza modifiche.
 
 ### 2.2 ⭐ Modalità griglia — L
 
@@ -518,6 +505,18 @@ tranne il campione di test, che è inventato riga per riga.
   a mano riuniti, totali coincidenti al centesimo.
 - **Home Android** — otto periodi di calendario, entrate e uscite separate,
   ripartizione per categoria, filtro per conto, drill-down cronologico.
+- **Home Windows in modalità normale** (2.1) — stessa logica della home
+  Android, riusando `HomeRepository`, `AccountService`, `CategoryService`,
+  `Period` e `DateRange` senza modifiche: nessuna riga nuova nel core. La
+  differenza è tutta nello spazio di un monitor: barra laterale fissa con
+  periodo, filtro conti e sezione, e a fianco elenco delle categorie con la
+  torta ed **elenco e dettaglio affiancati** invece che in sequenza — cliccando
+  una categoria i suoi movimenti compaiono nel riquadro accanto, non sopra.
+  Selezione multipla con casella sempre visibile (niente pressione lunga, che
+  su desktop non esiste) e "Sposta in…" per ricategorizzare in blocco.
+  Giroconti e patrimonio (con il grafico a due linee) hanno la loro sezione a
+  piena larghezza. Manca ancora il pulsante per aggiungere un movimento:
+  arriva con l'inserimento da tastiera (2.3).
 - **Inserimento e modifica Android** — tastierino con le quattro operazioni,
   suggerimenti dallo storico che portano con sé conto e categoria,
   validazioni che rifiutano invece di correggere in silenzio.

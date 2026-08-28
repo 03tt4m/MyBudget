@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -33,7 +31,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -726,19 +723,52 @@ enum class Sezione(val etichetta: String, val tipo: TxnKind) {
     PATRIMONIO("Patrimonio", TxnKind.EXPENSE),
 }
 
+/**
+ * Schede sottolineate come il selettore del periodo, e non pastiglie: con
+ * quattro voci le pastiglie non ci stavano in riga e la fila scorreva di lato,
+ * nascondendo "Patrimonio" a chi non sapeva di dover scorrere.
+ */
 @Composable
 private fun SelettoreSezione(sezione: Sezione, onCambia: (Sezione) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Row(Modifier.fillMaxWidth()) {
         Sezione.entries.forEach { s ->
-            FilterChip(
-                selected = s == sezione,
+            SchedaSezione(
+                testo = s.etichetta,
+                selezionata = s == sezione,
+                modifier = Modifier.weight(1f),
                 onClick = { onCambia(s) },
-                label = { Text(s.etichetta) },
             )
         }
+    }
+}
+
+@Composable
+private fun SchedaSezione(
+    testo: String,
+    selezionata: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val tinta = if (selezionata) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            testo,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
+            color = tinta,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                .background(if (selezionata) tinta else Color.Transparent)
+        )
     }
 }
 

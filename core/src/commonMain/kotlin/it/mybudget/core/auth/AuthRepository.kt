@@ -52,7 +52,20 @@ class AuthRepository(
         val result = client.signInWithGoogle(googleIdToken)
         when (result) {
             is AuthResult.Success -> {
-                store.save(result.session)
+                // Un disco pieno o un permesso negato non devono far cadere
+                // l'app con un errore grezzo: qui e' l'unico punto in cui si sa
+                // che l'accesso Google e' andato a buon fine, e chi guarda
+                // merita di saperlo anche se il salvataggio locale e' fallito.
+                val salvata = runCatching { store.save(result.session) }
+                if (salvata.isFailure) {
+                    val errore = AuthResult.Failure(
+                        "Accesso riuscito, ma non è stato possibile salvare la sessione su questo " +
+                            "computer: ${salvata.exceptionOrNull()?.message}",
+                        salvata.exceptionOrNull(),
+                    )
+                    _state.value = AuthState.Error(errore.message)
+                    return errore
+                }
                 _state.value = AuthState.SignedIn(result.session)
             }
             is AuthResult.Failure -> _state.value = AuthState.Error(result.message)

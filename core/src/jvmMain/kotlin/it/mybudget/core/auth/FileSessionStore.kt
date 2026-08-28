@@ -21,6 +21,13 @@ class FileSessionStore(private val file: File) : SessionStore {
 
     override fun save(session: AuthSession) {
         file.parentFile?.mkdirs()
+        // Si cancella prima di riscrivere, invece di sovrascrivere sul posto: un
+        // file gia' esistente porta con se' i permessi ristretti da
+        // restringiPermessi(), e riscriverlo li' e' proprio quello che poteva
+        // fallire con "Accesso negato" su Windows. Uno nuovo eredita i permessi
+        // della cartella, che vanno gia' bene per il proprietario - e questo
+        // ripara da solo anche un file gia' rovinato da prima di questa riga.
+        runCatching { file.delete() }
         file.writeText(SessionCodec.encode(session))
         restringiPermessi()
     }
@@ -43,6 +50,14 @@ class FileSessionStore(private val file: File) : SessionStore {
                     AclEntryPermission.APPEND_DATA,
                     AclEntryPermission.READ_ATTRIBUTES,
                     AclEntryPermission.WRITE_ATTRIBUTES,
+                    // Attributi estesi NTFS (FILE_READ_EA / FILE_WRITE_EA): senza
+                    // questi due, Windows valuta l'apertura in scrittura come
+                    // un'unica richiesta negata, anche con WRITE_DATA concesso.
+                    // Mancavano, ed e' per questo che il primo accesso salvava la
+                    // sessione ma ogni accesso successivo falliva con "Accesso
+                    // negato" riscrivendo lo stesso file appena ristretto.
+                    AclEntryPermission.READ_NAMED_ATTRS,
+                    AclEntryPermission.WRITE_NAMED_ATTRS,
                     AclEntryPermission.DELETE,
                     AclEntryPermission.READ_ACL,
                     AclEntryPermission.SYNCHRONIZE,

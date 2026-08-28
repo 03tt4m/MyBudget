@@ -135,7 +135,11 @@ private fun Root(
     fun accedi() {
         accessoInCorso = true
         scope.launch {
-            when (val token = container.googleSignIn.requestIdToken(filtraAccountGiaUsati = true)) {
+            // Falso e non vero: e' il tocco esplicito su "Accedi con Google", non
+            // un rientro silenzioso. Con vero, al primo accesso - quando nessun
+            // account e' ancora autorizzato per questa app - il selettore risulta
+            // vuoto; la classe lo dice nel suo commento e qui non veniva rispettato.
+            when (val token = container.googleSignIn.requestIdToken(filtraAccountGiaUsati = false)) {
                 is GoogleTokenResult.Success -> {
                     val esito = container.auth.completeSignIn(token.idToken)
                     if (esito is AuthResult.Success) {

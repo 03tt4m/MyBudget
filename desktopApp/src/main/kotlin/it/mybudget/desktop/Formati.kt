@@ -1,0 +1,89 @@
+package it.mybudget.desktop
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import it.mybudget.core.model.Money
+import kotlinx.datetime.LocalDate
+
+/**
+ * Come si scrivono importi, date, colori e icone nell'interfaccia Windows.
+ *
+ * Lo stesso ruolo di `Formati.kt` su Android, tenuto separato perche' le due
+ * interfacce non condividono modulo: qui restano solo le funzioni che servono
+ * alla home in modalita' normale.
+ */
+
+private val MESI_BREVI = listOf(
+    "gen", "feb", "mar", "apr", "mag", "giu",
+    "lug", "ago", "set", "ott", "nov", "dic",
+)
+
+private val MESI = listOf(
+    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+    "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+)
+
+/** 1.234,56 seguito dal simbolo della valuta. */
+internal fun importo(minor: Long, valuta: String = "EUR", simbolo: String = "€", decimali: Int = 2): String =
+    "${Money(minor, valuta).format(decimali)} $simbolo"
+
+/** Col segno davanti anche quando e' positivo: serve dove il verso e' la notizia. */
+internal fun importoConSegno(minor: Long, valuta: String = "EUR", simbolo: String = "€", decimali: Int = 2): String =
+    (if (minor > 0) "+" else "") + importo(minor, valuta, simbolo, decimali)
+
+/** 26 ago 2026 */
+internal fun dataItaliana(epochDay: Long): String = dataItaliana(LocalDate.fromEpochDays(epochDay.toInt()))
+
+internal fun dataItaliana(data: LocalDate): String =
+    "${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
+
+/** 26 agosto 2026, dove c'e' spazio per scriverlo per esteso. */
+internal fun dataEstesa(data: LocalDate): String =
+    "${data.day} ${MESI[data.month.ordinal]} ${data.year}"
+
+/** ago 2026, per le etichette di un grafico dove non ci sta altro. */
+internal fun meseBreve(data: LocalDate): String =
+    "${MESI_BREVI[data.month.ordinal]} ${data.year}"
+
+/**
+ * "1 movimento" e non "1 movimenti".
+ */
+internal fun movimenti(quanti: Int): String =
+    if (quanti == 1) "1 movimento" else "$quanti movimenti"
+
+/** I colori salvati sono stringhe "#RRGGBB", come quelle delle categorie. */
+internal fun coloreDaHex(hex: String?): Color? = hex
+    ?.let { runCatching { Color(it.removePrefix("#").toLong(16) or 0xFF000000) }.getOrNull() }
+
+/**
+ * Il verde dei soldi che entrano. Non e' quello del tema: il colore principale
+ * cambia col tema di Windows, e "entrata" deve restare verde comunque.
+ */
+@Composable
+internal fun verde(): Color =
+    if (isSystemInDarkTheme()) Color(0xFF5CBF8E) else Color(0xFF1E6B49)
+
+/** I colori fra cui si sceglie per conti, categorie e tag, e la tavolozza di riserva. */
+internal val COLORI = listOf(
+    "#E8544A", "#E88B4A", "#E8C64A", "#7FB84A", "#4AB88F",
+    "#4A9BE8", "#6B5BE8", "#B84AA8", "#8A8F98", "#5A6472",
+)
+
+/**
+ * I glifi delle icone salvate nel database. Lo stesso elenco di Android:
+ * nel database c'e' il nome, non il disegno.
+ */
+private val GLIFI = mapOf(
+    "banknote" to "💶", "bank" to "🏦", "card" to "💳", "card-clock" to "⏱",
+    "piggy" to "🐷", "globe" to "🌍", "shop" to "🛒", "chart" to "📈",
+    "handshake" to "🤝", "wallet" to "👛",
+    "cart" to "🛒", "cup" to "☕", "chip" to "💻", "car" to "🚗", "scooter" to "🛵",
+    "train" to "🚆", "plane" to "✈", "home" to "🏠", "health" to "🩺", "cross" to "➕",
+    "shirt" to "👕", "book" to "📚", "play" to "▶", "ticket" to "🎫", "dumbbell" to "🏋",
+    "trophy" to "🏆", "scissors" to "✂", "family" to "👪", "gift" to "🎁", "phone" to "📱",
+    "percent" to "％", "stamp" to "📮", "sparkle" to "✨", "refund" to "↩", "undo" to "↺",
+    "question" to "❓", "dots" to "⋯",
+)
+
+internal fun glifoIcona(nome: String?): String? = nome?.let { GLIFI[it] }

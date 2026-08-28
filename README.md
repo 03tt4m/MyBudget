@@ -22,8 +22,10 @@ dati finanziari a terzi non necessari.
 
 Aggiornato al 28 agosto 2026. In una riga: **Android è un'app finita che si usa
 tutti i giorni, si sincronizza da sola, sa portarsi via i propri dati e sa
-tenere dei budget; Windows è un importatore; e il pezzo che unisce i due non è
-mai stato acceso contro un server vero.**
+tenere dei budget; Windows adesso sa anche leggere il registro — home in
+modalità normale, con elenco e dettaglio affiancati — oltre a importare e
+sincronizzare; e il pezzo che unisce i due non è mai stato acceso contro un
+server vero.**
 
 | Modulo | Stato |
 |---|---|
