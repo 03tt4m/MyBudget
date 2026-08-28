@@ -42,6 +42,23 @@ internal fun dataItaliana(data: LocalDate): String =
 internal fun dataEstesa(data: LocalDate): String =
     "${data.day} ${MESI[data.month.ordinal]} ${data.year}"
 
+/** 26/08/2026, il formato che si digita. */
+internal fun dataDigitata(data: LocalDate): String =
+    "${data.day.toString().padStart(2, '0')}/${(data.month.ordinal + 1).toString().padStart(2, '0')}/${data.year}"
+
+/**
+ * Legge una data scritta a mano. Nullo se non e' una data vera, cosi' chi
+ * chiama decide cosa dire invece di ritrovarsi il 32 dicembre.
+ */
+internal fun leggiData(testo: String): LocalDate? {
+    val pezzi = testo.trim().split("/", "-", ".").filter { it.isNotBlank() }
+    if (pezzi.size != 3) return null
+    val giorno = pezzi[0].toIntOrNull() ?: return null
+    val mese = pezzi[1].toIntOrNull() ?: return null
+    val anno = pezzi[2].toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: return null
+    return runCatching { LocalDate(anno, mese, giorno) }.getOrNull()
+}
+
 /** ago 2026, per le etichette di un grafico dove non ci sta altro. */
 internal fun meseBreve(data: LocalDate): String =
     "${MESI_BREVI[data.month.ordinal]} ${data.year}"

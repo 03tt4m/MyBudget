@@ -31,7 +31,7 @@ acceso contro un server vero.**
 | Ricerca e filtri sullo storico | fatto | **manca** | fatto |
 | Grafici (torta, confronto, patrimonio) | fatto | **manca** | fatto |
 | Crediti verso persone | fatto | migrazione storico | fatto |
-| Split multi-riga nell'editor | fatto | **manca** | fatto |
+| Split multi-riga nell'editor | fatto | fatto | fatto |
 | Ricorrenti | fatto | **manca** | fatto |
 | Notifiche | fatto (10 su 11) | non previsto | fatto |
 | Impostazioni, temi, blocco | fatto | **manca** | preferenze locali |
@@ -74,8 +74,8 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
    pulsante c'è già in home.
 2. ~~**Home in modalità normale** (2.1).~~ Fatta: sta in fondo, nel Fatto.
 3. ~~**Inserimento e modifica da tastiera** (2.3).~~ Fatta: sta in fondo, nel Fatto.
-4. **Modalità griglia** (2.2). È la ragione principale per cui l'app Windows
-   esiste, ed è anche la più lunga: viene dopo che il resto funziona.
+4. ~~**Modalità griglia** (2.2).~~ Fatta: sta in fondo, nel Fatto. Da provare sul
+   campo prima di fidarsene per venti movimenti di fila veri.
 5. **Gestione conti, categorie, tag, persone** (2.4), poi i dettagli desktop
    (2.5), compreso provare `packageMsi` almeno una volta.
 6. **Export e budget** (2.5). Il motore di tutti e due è nel core condiviso e
@@ -141,19 +141,6 @@ categorie, confronto col periodo precedente, andamento del patrimonio.
 Non serve più aspettare che Android sia chiuso: Android è finito nelle parti
 che si usano ogni giorno, e quello che gli resta (widget, firma dell'APK) non
 tocca il core.
-
-### 2.2 ⭐ Modalità griglia — L
-
-È la ragione principale per cui l'app Windows esiste: inserire venti movimenti
-di fila senza toccare il mouse.
-
-- Tabella che si comporta come un foglio di calcolo.
-- Modifica diretta nelle celle, spostamento con Tab ed Enter.
-- Colonne configurabili, ordinabili, ridimensionabili.
-- Filtro per colonna.
-- Selezione multipla e modifica in blocco.
-- **Incolla di più righe da Excel**, con anteprima prima di scrivere.
-- Annullamento dell'ultima operazione.
 
 ### 2.4 Gestione conti, categorie, tag, persone — M
 
@@ -521,6 +508,22 @@ tranne il campione di test, che è inventato riga per riga.
   rimborsare, saldature di crediti aperti e cambio valuta sono tutti presenti
   fin da questa prima versione. Il "+" e il doppio clic su un movimento in
   home aprono l'editor, nuovo o esistente.
+- **Modalità griglia** (2.2) — tabella per inserire e correggere movimenti di
+  fila: modifica diretta nelle celle, Tab ed Enter passano al campo dopo e
+  salvano da soli quando la riga è completa; una riga vuota resta sempre in
+  fondo, pronta per il prossimo movimento. Colonne ordinabili (clic
+  sull'intestazione), ridimensionabili (si trascina il bordo), configurabili
+  (Valuta e Tag si possono nascondere) e filtrabili una per una. Selezione
+  multipla con ricategorizzazione ed eliminazione in blocco. Incolla da
+  Excel (Data, Tipo, Conto, Categoria, Importo, Nota separati da tabulazione,
+  come li scrive Excel copiando delle celle) con anteprima prima di scrivere
+  - i giroconti non si incollano, si aggiungono a mano, perché servono due
+  conti e la colonna è una sola. Annullamento a un livello (Ctrl+Z o il
+  pulsante) per l'ultima creazione, modifica, cancellazione o incolla.
+  **Sola lettura, non modificabile in griglia**: un giroconto già scritto o
+  un movimento diviso in più voci - qui comparirebbe un conto solo o una
+  categoria sola, e salvandolo si perderebbe il resto. Un clic li apre
+  nell'editor completo, che quelli li sa gestire davvero.
 - **Regole di sicurezza Firestore** — scritte e pubblicate, con le collezioni
   elencate una per una invece di un jolly.
 - **Gestione conti Android** — elenco con i saldi raggruppati per tipo e le tre

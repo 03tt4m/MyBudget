@@ -689,7 +689,7 @@ private fun potenzaDieci(decimali: Int): Double {
 }
 
 @Composable
-private fun SelettoreContoDialog(
+internal fun SelettoreContoDialog(
     gruppi: List<AccountGroup>,
     escluso: String?,
     titolo: String,
@@ -730,7 +730,7 @@ private fun SelettoreContoDialog(
 }
 
 @Composable
-private fun SelettoreValutaDialog(valute: List<Currency>, onScegli: (String) -> Unit, onChiudi: () -> Unit) {
+internal fun SelettoreValutaDialog(valute: List<Currency>, onScegli: (String) -> Unit, onChiudi: () -> Unit) {
     var cerca by remember { mutableStateOf("") }
     val trovate = remember(cerca, valute) {
         if (cerca.isBlank()) valute
@@ -761,7 +761,7 @@ private fun SelettoreValutaDialog(valute: List<Currency>, onScegli: (String) -> 
 }
 
 @Composable
-private fun SelettoreTagDialog(tutti: List<TagNode>, scelti: Set<String>, onConferma: (Set<String>) -> Unit, onChiudi: () -> Unit) {
+internal fun SelettoreTagDialog(tutti: List<TagNode>, scelti: Set<String>, onConferma: (Set<String>) -> Unit, onChiudi: () -> Unit) {
     var selezione by remember { mutableStateOf(scelti) }
     Dialog(onDismissRequest = onChiudi) {
         Surface(Modifier.widthIn(min = 340.dp, max = 420.dp).heightIn(max = 500.dp), shape = RoundedCornerShape(12.dp)) {

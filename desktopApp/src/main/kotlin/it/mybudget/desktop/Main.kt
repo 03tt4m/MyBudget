@@ -74,6 +74,7 @@ private fun Root(container: AppContainer) {
     // si ricompone da zero e rilegge da sola saldi e riepiloghi, senza
     // bisogno di un contatore di revisione passato da qui.
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
+    var griglia by remember { mutableStateOf(false) }
 
     fun accedi() {
         accessoInCorso = true
@@ -126,6 +127,12 @@ private fun Root(container: AppContainer) {
             onChiudi = { editor = null },
         )
 
+        griglia -> GrigliaTransazioni(
+            container = container,
+            onChiudi = { griglia = false },
+            onApriEditor = { id -> griglia = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+        )
+
         stato is AuthState.SignedIn || saltato -> HomeScreen(
             container = container,
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
@@ -141,6 +148,7 @@ private fun Root(container: AppContainer) {
             // l'editor li ricava da quello che carica, e li usa solo quando
             // non c'e' niente da caricare.
             onApriTransazione = { id -> editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+            onGriglia = { griglia = true },
         )
 
         else -> SchermataAccesso(

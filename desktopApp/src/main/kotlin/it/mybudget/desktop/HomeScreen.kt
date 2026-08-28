@@ -128,6 +128,7 @@ fun HomeScreen(
     onSincronizza: () -> Unit,
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
+    onGriglia: () -> Unit,
 ) {
     val db = container.db
     val ledgerId = remember { container.ledgerId }
@@ -191,6 +192,7 @@ fun HomeScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { onNuovaTransazione(dataOggi, sezione.tipo) }) { Text("+  Nuovo movimento") }
+                TextButton(onClick = onGriglia) { Text("Griglia") }
                 TextButton(onClick = onImporta) { Text("Importa storico") }
                 TextButton(onClick = onRimborsi) { Text("Rimborsi dello storico") }
                 if (emailAccount != null) {

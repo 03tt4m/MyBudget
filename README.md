@@ -23,9 +23,10 @@ dati finanziari a terzi non necessari.
 Aggiornato al 28 agosto 2026. In una riga: **Android è un'app finita che si usa
 tutti i giorni, si sincronizza da sola, sa portarsi via i propri dati e sa
 tenere dei budget; Windows adesso legge e scrive il registro — home in
-modalità normale ed editor da tastiera — oltre a importare e sincronizzare;
-manca solo la modalità griglia per l'inserimento veloce; e il pezzo che
-unisce i due non è mai stato acceso contro un server vero.**
+modalità normale, editor da tastiera e modalità griglia per l'inserimento
+veloce — oltre a importare e sincronizzare; manca la gestione di conti,
+categorie, tag e persone; e il pezzo che unisce i due non è mai stato acceso
+contro un server vero.**
 
 | Modulo | Stato |
 |---|---|

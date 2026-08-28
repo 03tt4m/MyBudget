@@ -1,0 +1,786 @@
+package it.mybudget.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import it.mybudget.core.account.AccountView
+import it.mybudget.core.category.CategoryNode
+import it.mybudget.core.home.Period
+import it.mybudget.core.home.PeriodSelection
+import it.mybudget.core.home.TxnRow
+import it.mybudget.core.home.oggi
+import it.mybudget.core.model.TxnKind
+import it.mybudget.core.txn.LineDraft
+import it.mybudget.core.txn.SaveResult
+import it.mybudget.core.txn.TransactionDraft
+import it.mybudget.core.txn.valutaEspressione
+import kotlinx.datetime.LocalDate
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+
+/**
+ * La modalita' griglia (modulo 2.2): inserire e correggere movimenti di fila
+ * senza toccare il mouse, come in un foglio di calcolo.
+ *
+ * **Cosa si modifica qui dentro, e cosa no.** Una riga nuova, o una gia'
+ * esistente ma semplice - un conto, una categoria, un importo - si modifica
+ * cella per cella. Un movimento diviso in piu' voci o un giroconto gia'
+ * scritto no: qui comparirebbe un conto solo o una categoria sola, e
+ * salvandolo si perderebbe il resto. Quelle righe restano sola lettura, e un
+ * clic le apre nell'editor completo.
+ */
+@Composable
+fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEditor: (String) -> Unit) {
+    val oggi = remember { oggi() }
+    val valutaLedger = remember { container.accounts.baseCurrency() }
+    val gruppiConti = remember { container.accounts.overview().active }
+    val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
+    val categorieSpesa = remember { container.categories.tree(it.mybudget.core.model.CategoryKind.EXPENSE, includeArchived = false) }
+    val categorieEntrata = remember { container.categories.tree(it.mybudget.core.model.CategoryKind.INCOME, includeArchived = false) }
+    val tutteLeEtichette = remember { container.categories.tags(includeArchived = true) }
+    val elencoValute = remember { container.accounts.currencies() }
+
+    fun categorieDi(tipo: TxnKind) = if (tipo == TxnKind.INCOME) categorieEntrata else categorieSpesa
+
+    var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
+    val intervallo = remember(periodo) { periodo.range(oggi) }
+
+    fun caricaRighe(): List<RigaGriglia> =
+        container.home.transactions(intervallo, includeTransfers = true).map { it.aRiga() } +
+            rigaVuota(oggi, valutaLedger)
+
+    var righe by remember(intervallo) { mutableStateOf(caricaRighe()) }
+    var selezione by remember(intervallo) { mutableStateOf(emptySet<String>()) }
+    var ultimoComando by remember { mutableStateOf<ComandoGriglia?>(null) }
+    var scegliCategoriaBulk by remember { mutableStateOf(false) }
+    var anteprimaIncolla by remember { mutableStateOf<List<RigaGriglia>?>(null) }
+
+    var colonneVisibili by remember { mutableStateOf(setOf(Colonna.DATA, Colonna.TIPO, Colonna.CONTO, Colonna.CATEGORIA, Colonna.IMPORTO, Colonna.NOTA)) }
+    var menuColonne by remember { mutableStateOf(false) }
+    val larghezze = remember { mutableStateMapOf<Colonna, Dp>().apply { Colonna.entries.forEach { put(it, it.larghezzaIniziale) } } }
+    var colonnaOrdinamento by remember { mutableStateOf<Colonna?>(null) }
+    var ordineDiscendente by remember { mutableStateOf(true) }
+    val filtri = remember { mutableStateMapOf<Colonna, String>() }
+
+    fun ricarica() {
+        righe = caricaRighe()
+        selezione = emptySet()
+    }
+
+    fun aggiorna(indice: Int, nuova: RigaGriglia) {
+        righe = righe.toMutableList().also { it[indice] = nuova }
+    }
+
+    fun salvaSePronta(indice: Int) {
+        val riga = righe.getOrNull(indice) ?: return
+        if (!riga.pronta()) return
+        val vecchio = riga.id?.let { container.transactions.load(it) }
+        when (val esito = container.transactions.save(riga.aDraft(valutaLedger, container))) {
+            is SaveResult.Saved -> {
+                val eraNuova = riga.id == null
+                ultimoComando = if (eraNuova) ComandoGriglia.Creato(esito.id) else ComandoGriglia.Modificato(vecchio!!)
+                righe = righe.toMutableList().also {
+                    it[indice] = riga.copy(id = esito.id, voci = 1)
+                    if (eraNuova) it.add(rigaVuota(oggi, valutaLedger))
+                }
+            }
+            is SaveResult.Invalid -> Unit // resta com'e': manca ancora qualcosa, o non torna
+        }
+    }
+
+    fun annulla() {
+        when (val c = ultimoComando) {
+            is ComandoGriglia.Creato -> container.transactions.delete(c.txnId)
+            is ComandoGriglia.Modificato -> container.transactions.save(c.precedente)
+            is ComandoGriglia.Eliminati -> c.precedenti.forEach { container.transactions.save(it.copy(id = null)) }
+            is ComandoGriglia.Incollati -> c.ids.forEach { container.transactions.delete(it) }
+            null -> return
+        }
+        ultimoComando = null
+        ricarica()
+    }
+
+    fun eliminaSelezionati() {
+        val precedenti = selezione.mapNotNull { container.transactions.load(it) }
+        if (precedenti.isEmpty()) return
+        selezione.forEach { container.transactions.delete(it) }
+        ultimoComando = ComandoGriglia.Eliminati(precedenti)
+        ricarica()
+    }
+
+    fun spostaCategoriaSelezionati(nuova: CategoryNode) {
+        val lineIds = righe.filter { it.id in selezione }.flatMap { it.lineIds }.toSet()
+        if (lineIds.isNotEmpty()) container.categories.recategorise(lineIds, nuova.id)
+        scegliCategoriaBulk = false
+        ricarica()
+    }
+
+    val righeFiltrate = remember(righe, filtri.toMap(), colonnaOrdinamento, ordineDiscendente) {
+        var elenco = righe.filter { riga ->
+            filtri.all { (colonna, testo) ->
+                testo.isBlank() || riga.id == null ||
+                    testoColonna(riga, colonna, conti, categorieDi(riga.tipo), tutteLeEtichette)
+                        .contains(testo, ignoreCase = true)
+            }
+        }
+        val colonna = colonnaOrdinamento
+        if (colonna != null) {
+            val comparatore = Comparator<RigaGriglia> { a, b ->
+                when (colonna) {
+                    Colonna.DATA -> a.data.compareTo(b.data)
+                    Colonna.IMPORTO -> (valutaEspressione(a.importoTesto, a.valuta) ?: 0L)
+                        .compareTo(valutaEspressione(b.importoTesto, b.valuta) ?: 0L)
+                    else -> testoColonna(a, colonna, conti, categorieDi(a.tipo), emptyList())
+                        .compareTo(testoColonna(b, colonna, conti, categorieDi(b.tipo), emptyList()), ignoreCase = true)
+                }
+            }
+            val ordinate = elenco.filter { it.id != null }.sortedWith(comparatore)
+                .let { if (ordineDiscendente) it.reversed() else it }
+            elenco = ordinate + elenco.filter { it.id == null }
+        }
+        elenco
+    }
+
+    if (scegliCategoriaBulk) {
+        val tipoComune = righe.filter { it.id in selezione }.map { it.tipo }.toSet().singleOrNull() ?: TxnKind.EXPENSE
+        SelettoreCategoriaDialog(
+            albero = categorieDi(tipoComune), quanti = selezione.size,
+            onChiudi = { scegliCategoriaBulk = false }, onScegli = { spostaCategoriaSelezionati(it) },
+        )
+    }
+
+    anteprimaIncolla?.let { righeIncollate ->
+        AnteprimaIncollaDialog(
+            righe = righeIncollate,
+            conti = conti,
+            categoriaDi = { id -> id?.let { i -> (categorieSpesa + categorieEntrata).let { trovaCategoria(it, i) } } },
+            onAnnulla = { anteprimaIncolla = null },
+            onConferma = {
+                val creati = mutableListOf<String>()
+                righeIncollate.filter { it.prontaPerIncolla() }.forEach { r ->
+                    val esito = container.transactions.save(r.aDraft(valutaLedger, container))
+                    if (esito is SaveResult.Saved) creati += esito.id
+                }
+                if (creati.isNotEmpty()) ultimoComando = ComandoGriglia.Incollati(creati)
+                anteprimaIncolla = null
+                ricarica()
+            },
+        )
+    }
+
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onChiudi) { Text("‹  Home") }
+                    Spacer(Modifier.width(12.dp))
+                    Text("Griglia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SelettorePeriodoCompatto(periodo, oggi) { periodo = it }
+                    TextButton(onClick = { incollaDaExcel(conti, categorieDi(TxnKind.EXPENSE) + categorieDi(TxnKind.INCOME), valutaLedger, oggi) { anteprimaIncolla = it } }) {
+                        Text("Incolla da Excel")
+                    }
+                    TextButton(onClick = ::annulla, enabled = ultimoComando != null) { Text("Annulla ultima (Ctrl+Z)") }
+                    Box {
+                        TextButton(onClick = { menuColonne = true }) { Text("Colonne") }
+                        DropdownMenu(menuColonne, { menuColonne = false }) {
+                            Colonna.entries.filter { it.opzionale }.forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text((if (c in colonneVisibili) "☑ " else "☐ ") + c.etichetta) },
+                                    onClick = { colonneVisibili = if (c in colonneVisibili) colonneVisibili - c else colonneVisibili + c },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (selezione.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 28.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${selezione.size} selezionati", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { selezione = emptySet() }) { Text("Annulla selezione") }
+                        Button(onClick = { scegliCategoriaBulk = true }) { Text("Sposta categoria…") }
+                        Button(onClick = ::eliminaSelezionati) { Text("Elimina") }
+                    }
+                }
+            }
+            HorizontalDivider()
+
+            val colonne = Colonna.entries.filter { !it.opzionale || it in colonneVisibili }
+
+            Column(
+                Modifier.fillMaxSize()
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Z && e.isCtrlPressed) { annulla(); true }
+                        else false
+                    },
+            ) {
+                // Intestazione + filtri
+                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp)) {
+                    Box(Modifier.width(28.dp))
+                    colonne.forEach { c -> Intestazione(c, larghezze.getValue(c), colonnaOrdinamento == c, ordineDiscendente, larghezze) {
+                        if (colonnaOrdinamento == c) ordineDiscendente = !ordineDiscendente
+                        else { colonnaOrdinamento = c; ordineDiscendente = false }
+                    } }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 2.dp)) {
+                    Box(Modifier.width(28.dp))
+                    colonne.forEach { c ->
+                        OutlinedTextField(
+                            value = filtri[c].orEmpty(), onValueChange = { filtri[c] = it },
+                            modifier = Modifier.width(larghezze.getValue(c)).padding(end = 4.dp),
+                            placeholder = { Text("Filtro", style = MaterialTheme.typography.labelSmall) },
+                            singleLine = true, textStyle = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+                HorizontalDivider()
+
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 28.dp, vertical = 4.dp)) {
+                    items(righeFiltrate, key = { it.id ?: "nuova-${it.hashCode()}" }) { riga ->
+                        val indice = righe.indexOf(riga)
+                        RigaGrigliaVista(
+                            riga = riga, colonne = colonne, larghezze = larghezze,
+                            conti = conti, categorie = categorieDi(riga.tipo), tag = tutteLeEtichette, valute = elencoValute,
+                            selezionata = riga.id != null && riga.id in selezione,
+                            onSelezionaCambia = { sel ->
+                                riga.id?.let { id -> selezione = if (sel) selezione + id else selezione - id }
+                            },
+                            onCambia = { nuova -> if (indice >= 0) aggiorna(indice, nuova) },
+                            onCommit = { if (indice >= 0) salvaSePronta(indice) },
+                            onApri = { riga.id?.let(onApriEditor) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+//  Il modello di una riga della griglia
+// =============================================================================
+
+private enum class Colonna(val etichetta: String, val larghezzaIniziale: Dp, val opzionale: Boolean = false) {
+    DATA("Data", 110.dp),
+    TIPO("Tipo", 90.dp),
+    CONTO("Conto", 170.dp),
+    CATEGORIA("Categoria / Arrivo", 190.dp),
+    VALUTA("Valuta", 90.dp, opzionale = true),
+    IMPORTO("Importo", 130.dp),
+    NOTA("Nota", 260.dp),
+    TAG("Tag", 160.dp, opzionale = true),
+}
+
+private data class RigaGriglia(
+    val id: String?,
+    val data: LocalDate,
+    val tipo: TxnKind,
+    val contoId: String?,
+    val contoArrivoId: String?,
+    val categoriaId: String?,
+    val valuta: String,
+    val importoTesto: String,
+    val nota: String,
+    val tagIds: Set<String>,
+    /** Quante voci ha a database: piu' di una vuol dire "divisa", sola lettura qui. */
+    val voci: Int,
+    /** Gli id delle righe a database, per la ricategorizzazione in blocco. */
+    val lineIds: List<String> = emptyList(),
+) {
+    /** Sola lettura: un giroconto gia' scritto, o un movimento diviso in piu' voci. */
+    val soloLettura: Boolean get() = id != null && (voci > 1 || tipo == TxnKind.TRANSFER)
+
+    fun pronta(): Boolean {
+        val imp = valutaEspressione(importoTesto, valuta) ?: return false
+        if (imp <= 0 || contoId.isNullOrBlank()) return false
+        return when (tipo) {
+            TxnKind.TRANSFER -> !contoArrivoId.isNullOrBlank() && contoArrivoId != contoId
+            else -> !categoriaId.isNullOrBlank()
+        }
+    }
+
+    fun prontaPerIncolla(): Boolean = tipo != TxnKind.TRANSFER && pronta()
+
+    fun aDraft(valutaLedger: String, container: AppContainer): TransactionDraft {
+        val imp = valutaEspressione(importoTesto, valuta) ?: 0L
+        val base = if (valuta == valutaLedger) imp
+        else container.exchangeRates.cached(data, valuta, valutaLedger)
+            ?.let { container.exchangeRates.convert(imp, it, valuta, valutaLedger) }
+
+        val righe = when (tipo) {
+            TxnKind.TRANSFER -> listOf(
+                LineDraft(contoId.orEmpty(), null, amount = -imp, currency = valuta, amountBase = base?.let { -it }),
+                LineDraft(contoArrivoId.orEmpty(), null, amount = imp, currency = valuta, amountBase = base),
+            )
+            TxnKind.INCOME -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = imp, currency = valuta, amountBase = base))
+            else -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = -imp, currency = valuta, amountBase = base?.let { -it }))
+        }
+        return TransactionDraft(id = id, kind = tipo, date = data, note = nota, lines = righe, tagIds = tagIds)
+    }
+}
+
+private fun rigaVuota(oggi: LocalDate, valutaLedger: String) = RigaGriglia(
+    id = null, data = oggi, tipo = TxnKind.EXPENSE, contoId = null, contoArrivoId = null,
+    categoriaId = null, valuta = valutaLedger, importoTesto = "", nota = "", tagIds = emptySet(), voci = 0,
+)
+
+private fun TxnRow.aRiga(): RigaGriglia = RigaGriglia(
+    id = txnId, data = LocalDate.fromEpochDays(date.toInt()), tipo = kind,
+    contoId = accountId.ifBlank { null }, contoArrivoId = null, categoriaId = categoryId,
+    valuta = currency, importoTesto = importo(kotlin.math.abs(amount), currency, currency),
+    nota = note.orEmpty(), tagIds = tags.map { it.id }.toSet(), voci = voci, lineIds = lineIds,
+)
+
+private sealed interface ComandoGriglia {
+    data class Creato(val txnId: String) : ComandoGriglia
+    data class Modificato(val precedente: TransactionDraft) : ComandoGriglia
+    data class Eliminati(val precedenti: List<TransactionDraft>) : ComandoGriglia
+    data class Incollati(val ids: List<String>) : ComandoGriglia
+}
+
+// =============================================================================
+//  Intestazione, filtro, ordinamento, ridimensionamento
+// =============================================================================
+
+@Composable
+private fun Intestazione(
+    colonna: Colonna, larghezza: Dp, ordinata: Boolean, discendente: Boolean,
+    larghezze: androidx.compose.runtime.snapshots.SnapshotStateMap<Colonna, Dp>, onClick: () -> Unit,
+) {
+    val density = LocalDensity.current
+    Row(Modifier.width(larghezza), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                colonna.etichetta, style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (ordinata) FontWeight.Bold else FontWeight.Medium,
+                color = if (ordinata) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            if (ordinata) Text(if (discendente) " ▾" else " ▴", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Box(
+            Modifier.size(width = 8.dp, height = 20.dp)
+                .pointerInput(colonna) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val nuova = (larghezze.getValue(colonna) + with(density) { drag.x.toDp() }).coerceAtLeast(60.dp)
+                        larghezze[colonna] = nuova
+                    }
+                }
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+    }
+}
+
+private fun testoColonna(riga: RigaGriglia, colonna: Colonna, conti: List<AccountView>, categorie: List<CategoryNode>, tag: List<it.mybudget.core.category.TagNode>): String =
+    when (colonna) {
+        Colonna.DATA -> dataDigitata(riga.data)
+        Colonna.TIPO -> etichettaTipo(riga.tipo)
+        Colonna.CONTO -> conti.firstOrNull { it.id == riga.contoId }?.name.orEmpty()
+        Colonna.CATEGORIA -> if (riga.tipo == TxnKind.TRANSFER) conti.firstOrNull { it.id == riga.contoArrivoId }?.name.orEmpty()
+        else trovaCategoria(categorie, riga.categoriaId)?.name.orEmpty()
+        Colonna.VALUTA -> riga.valuta
+        Colonna.IMPORTO -> riga.importoTesto
+        Colonna.NOTA -> riga.nota
+        Colonna.TAG -> tag.filter { it.id in riga.tagIds }.joinToString(", ") { it.name }
+    }
+
+private fun etichettaTipo(tipo: TxnKind): String = when (tipo) {
+    TxnKind.EXPENSE -> "Uscita"; TxnKind.INCOME -> "Entrata"; TxnKind.TRANSFER -> "Giroconto"; else -> "Rettifica"
+}
+
+private fun trovaCategoria(albero: List<CategoryNode>, id: String?): CategoryNode? {
+    if (id == null) return null
+    albero.forEach { f -> if (f.id == id) return f; f.children.forEach { if (it.id == id) return it } }
+    return null
+}
+
+// =============================================================================
+//  Una riga: sola lettura, o cella per cella
+// =============================================================================
+
+@Composable
+private fun RigaGrigliaVista(
+    riga: RigaGriglia,
+    colonne: List<Colonna>,
+    larghezze: Map<Colonna, Dp>,
+    conti: List<AccountView>,
+    categorie: List<CategoryNode>,
+    tag: List<it.mybudget.core.category.TagNode>,
+    valute: List<it.mybudget.core.db.Currency>,
+    selezionata: Boolean,
+    onSelezionaCambia: (Boolean) -> Unit,
+    onCambia: (RigaGriglia) -> Unit,
+    onCommit: () -> Unit,
+    onApri: () -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp)
+            .let { if (riga.soloLettura) it.clickable(onClick = onApri) else it },
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                selezionata -> MaterialTheme.colorScheme.secondaryContainer
+                riga.soloLettura -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                riga.id == null -> MaterialTheme.colorScheme.surface
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+    ) {
+        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(28.dp), Alignment.Center) {
+                if (riga.id != null && !riga.soloLettura) {
+                    Checkbox(checked = selezionata, onCheckedChange = onSelezionaCambia)
+                }
+            }
+            if (riga.soloLettura) {
+                Text(
+                    listOfNotNull(
+                        dataDigitata(riga.data), etichettaTipo(riga.tipo),
+                        conti.firstOrNull { it.id == riga.contoId }?.name,
+                        if (riga.voci > 1) "${riga.voci} voci" else null,
+                        riga.nota.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    Modifier.weight(1f).padding(horizontal = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    importo(kotlin.math.abs(valutaEspressione(riga.importoTesto, riga.valuta) ?: 0L)),
+                    Modifier.padding(end = 12.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                colonne.forEach { c ->
+                    Box(Modifier.width(larghezze.getValue(c)).padding(end = 4.dp)) {
+                        CellaGriglia(riga, c, conti, categorie, tag, valute, onCambia, onCommit)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CellaGriglia(
+    riga: RigaGriglia,
+    colonna: Colonna,
+    conti: List<AccountView>,
+    categorie: List<CategoryNode>,
+    tag: List<it.mybudget.core.category.TagNode>,
+    valute: List<it.mybudget.core.db.Currency>,
+    onCambia: (RigaGriglia) -> Unit,
+    onCommit: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+
+    fun avanti() {
+        onCommit()
+        focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+    }
+
+    when (colonna) {
+        Colonna.TIPO -> {
+            Text(
+                etichettaTipo(riga.tipo),
+                Modifier.clickable {
+                    val successivo = when (riga.tipo) {
+                        TxnKind.EXPENSE -> TxnKind.INCOME
+                        TxnKind.INCOME -> TxnKind.TRANSFER
+                        else -> TxnKind.EXPENSE
+                    }
+                    onCambia(riga.copy(tipo = successivo, categoriaId = null))
+                    onCommit()
+                }.padding(vertical = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        Colonna.CONTO -> {
+            var apri by remember { mutableStateOf(false) }
+            Text(
+                conti.firstOrNull { it.id == riga.contoId }?.name ?: "Scegli",
+                Modifier.clickable { apri = true }.padding(vertical = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (riga.contoId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            if (apri) {
+                SelettoreContoDialog(
+                    gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+                    escluso = if (riga.tipo == TxnKind.TRANSFER) riga.contoArrivoId else null,
+                    titolo = if (riga.tipo == TxnKind.TRANSFER) "Conto di partenza" else "Conto",
+                    onChiudi = { apri = false },
+                    onScegli = { onCambia(riga.copy(contoId = it.id, valuta = if (riga.id == null) it.currency else riga.valuta)); apri = false; onCommit() },
+                )
+            }
+        }
+
+        Colonna.CATEGORIA -> {
+            var apri by remember { mutableStateOf(false) }
+            if (riga.tipo == TxnKind.TRANSFER) {
+                Text(
+                    conti.firstOrNull { it.id == riga.contoArrivoId }?.name ?: "Scegli arrivo",
+                    Modifier.clickable { apri = true }.padding(vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (riga.contoArrivoId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                if (apri) {
+                    SelettoreContoDialog(
+                        gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+                        escluso = riga.contoId, titolo = "Conto di arrivo",
+                        onChiudi = { apri = false },
+                        onScegli = { onCambia(riga.copy(contoArrivoId = it.id)); apri = false; onCommit() },
+                    )
+                }
+            } else {
+                Text(
+                    trovaCategoria(categorie, riga.categoriaId)?.name ?: "Scegli",
+                    Modifier.clickable { apri = true }.padding(vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (riga.categoriaId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                if (apri) {
+                    SelettoreCategoriaDialog(
+                        albero = categorie, quanti = 0, onChiudi = { apri = false },
+                        onScegli = { onCambia(riga.copy(categoriaId = it.id)); apri = false; onCommit() },
+                    )
+                }
+            }
+        }
+
+        Colonna.VALUTA -> {
+            var apri by remember { mutableStateOf(false) }
+            Text(riga.valuta, Modifier.clickable { apri = true }.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+            if (apri) {
+                SelettoreValutaDialog(
+                    valute = valute, onChiudi = { apri = false },
+                    onScegli = { onCambia(riga.copy(valuta = it)); apri = false; onCommit() },
+                )
+            }
+        }
+
+        Colonna.DATA -> {
+            var testo by remember(riga.id, riga.data) { mutableStateOf(dataDigitata(riga.data)) }
+            OutlinedTextField(
+                value = testo, onValueChange = { testo = it }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { if (!it.isFocused) { leggiData(testo)?.let { d -> onCambia(riga.copy(data = d)) }; onCommit() } }
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { leggiData(testo)?.let { d -> onCambia(riga.copy(data = d)) }; avanti(); true } else false },
+            )
+        }
+
+        Colonna.IMPORTO -> {
+            var testo by remember(riga.id) { mutableStateOf(riga.importoTesto) }
+            OutlinedTextField(
+                value = testo, onValueChange = { testo = it; onCambia(riga.copy(importoTesto = it)) }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { if (!it.isFocused) onCommit() }
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { avanti(); true } else false },
+            )
+        }
+
+        Colonna.NOTA -> {
+            var testo by remember(riga.id) { mutableStateOf(riga.nota) }
+            OutlinedTextField(
+                value = testo, onValueChange = { testo = it; onCambia(riga.copy(nota = it)) }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { if (!it.isFocused) onCommit() }
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { avanti(); true } else false },
+            )
+        }
+
+        Colonna.TAG -> {
+            var apri by remember { mutableStateOf(false) }
+            Text(
+                tag.filter { it.id in riga.tagIds }.joinToString(", ") { it.name }.ifBlank { "Nessuno" },
+                Modifier.clickable { apri = true }.padding(vertical = 10.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            )
+            if (apri) {
+                SelettoreTagDialog(
+                    tutti = tag.filter { !it.archived }, scelti = riga.tagIds,
+                    onChiudi = { apri = false },
+                    onConferma = { onCambia(riga.copy(tagIds = it)); apri = false; onCommit() },
+                )
+            }
+        }
+    }
+}
+
+// =============================================================================
+//  Periodo, compatto
+// =============================================================================
+
+@Composable
+private fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, onPeriodo: (PeriodSelection) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val calendario = periodo as? PeriodSelection.Calendar
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (calendario != null) {
+            TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { Text("‹") }
+        }
+        Box {
+            TextButton(onClick = { menu = true }) { Text(periodo.describe(oggi)) }
+            DropdownMenu(menu, { menu = false }) {
+                Period.entries.forEach { p ->
+                    DropdownMenuItem(text = { Text(p.label) }, onClick = { menu = false; onPeriodo(PeriodSelection.Calendar(p)) })
+                }
+            }
+        }
+        if (calendario != null && calendario.canGoForward(oggi)) {
+            TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }) { Text("›") }
+        }
+    }
+}
+
+// =============================================================================
+//  Incolla da Excel
+// =============================================================================
+
+private fun incollaDaExcel(
+    conti: List<AccountView>,
+    categorie: List<CategoryNode>,
+    valutaLedger: String,
+    oggi: LocalDate,
+    onAnalizzato: (List<RigaGriglia>) -> Unit,
+) {
+    val testo = runCatching {
+        Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as String
+    }.getOrNull() ?: return
+    if (testo.isBlank()) return
+
+    val righeCategorie = categorie.flatMap { listOf(it) + it.children }
+    val righe = testo.split("\r\n", "\n").map { it.split("\t") }.filter { it.isNotEmpty() && it.any { c -> c.isNotBlank() } }
+        .filterNot { it.firstOrNull()?.let { primo -> leggiData(primo) == null && primo.equals("data", true) } == true }
+        .mapNotNull { celle ->
+            if (celle.isEmpty()) return@mapNotNull null
+            val data = celle.getOrNull(0)?.let { leggiData(it) } ?: oggi
+            val tipo = when (celle.getOrNull(1)?.trim()?.uppercase()?.firstOrNull()) {
+                'E' -> TxnKind.INCOME
+                'G' -> TxnKind.TRANSFER
+                else -> TxnKind.EXPENSE
+            }
+            val nomeConto = celle.getOrNull(2)?.trim().orEmpty()
+            val nomeCategoria = celle.getOrNull(3)?.trim().orEmpty()
+            val conto = conti.firstOrNull { it.name.equals(nomeConto, ignoreCase = true) }
+            val categoria = righeCategorie.firstOrNull { it.name.equals(nomeCategoria, ignoreCase = true) }
+            val importoTesto = celle.getOrNull(4)?.trim().orEmpty()
+            val nota = celle.getOrNull(5)?.trim().orEmpty()
+            RigaGriglia(
+                id = null, data = data, tipo = tipo, contoId = conto?.id, contoArrivoId = null,
+                categoriaId = categoria?.id, valuta = conto?.currency ?: valutaLedger,
+                importoTesto = importoTesto, nota = nota, tagIds = emptySet(), voci = 0,
+            )
+        }
+    if (righe.isNotEmpty()) onAnalizzato(righe)
+}
+
+@Composable
+private fun AnteprimaIncollaDialog(
+    righe: List<RigaGriglia>,
+    conti: List<AccountView>,
+    categoriaDi: (String?) -> CategoryNode?,
+    onAnnulla: () -> Unit,
+    onConferma: () -> Unit,
+) {
+    val valide = righe.count { it.prontaPerIncolla() }
+    Dialog(onDismissRequest = onAnnulla) {
+        Surface(Modifier.widthIn(min = 480.dp, max = 640.dp).heightIn(max = 600.dp), shape = RoundedCornerShape(12.dp)) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Incolla da Excel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "$valide di ${righe.size} righe pronte da scrivere. Le altre hanno conto, categoria o importo " +
+                        "non riconosciuti - i giroconti non si incollano, si aggiungono a mano.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(righe) { r ->
+                        val ok = r.prontaPerIncolla()
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "${dataDigitata(r.data)} · ${etichettaTipo(r.tipo)} · " +
+                                    (conti.firstOrNull { it.id == r.contoId }?.name ?: "conto non trovato") + " · " +
+                                    (categoriaDi(r.categoriaId)?.name ?: "categoria non trovata") + " · " +
+                                    r.importoTesto.ifBlank { "importo non riconosciuto" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onAnnulla) { Text("Annulla") }
+                    Button(onClick = onConferma, enabled = valide > 0) { Text("Scrivi $valide righe") }
+                }
+            }
+        }
+    }
+}

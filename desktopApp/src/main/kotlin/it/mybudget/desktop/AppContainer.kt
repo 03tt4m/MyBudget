@@ -12,6 +12,7 @@ import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
+import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.sync.SyncFactory
@@ -53,6 +54,7 @@ class AppContainer {
     val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
     val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
+    val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
 
     /**
      * Come si chiama questo computer per la sincronizzazione.
