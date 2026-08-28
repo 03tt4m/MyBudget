@@ -1,0 +1,18 @@
+-- MyBudget - migrazione 4 -> 5
+--
+-- Il numero massimo di occorrenze di un pagamento ricorrente, e quante ne
+-- sono gia' state evase.
+--
+-- `max_occurrences` nasce vuoto, cioe' "senza limite": e' come si comportava
+-- ogni ricorrenza scritta finora, e un valore inventato il giorno
+-- dell'aggiornamento spegnerebbe pagamenti che nessuno ha mai chiesto di
+-- limitare.
+--
+-- `occurrences_done` nasce a zero e non si ricalcola dallo storico: contare
+-- quante volte una ricorrenza e' gia' scattata richiederebbe di risalire ai
+-- movimenti che ha scritto, e per quelle piu' vecchie di questa colonna quel
+-- legame non e' mai stato registrato. Chi ha gia' un pagamento ricorrente in
+-- corso e gli mette un limite da qui in avanti parte da zero, e lo corregge a
+-- mano se il conteggio deve tener conto di quelle passate.
+ALTER TABLE recurrence ADD COLUMN max_occurrences INTEGER;
+ALTER TABLE recurrence ADD COLUMN occurrences_done INTEGER NOT NULL DEFAULT 0;

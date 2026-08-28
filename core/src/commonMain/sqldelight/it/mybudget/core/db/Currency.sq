@@ -27,6 +27,9 @@ CREATE TABLE exchange_rate (
 selectActiveCurrencies:
 SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
 
+selectCurrencyByCode:
+SELECT * FROM currency WHERE code = :code;
+
 upsertCurrency:
 INSERT OR REPLACE INTO currency VALUES ?;
 

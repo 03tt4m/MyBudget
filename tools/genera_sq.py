@@ -607,6 +607,9 @@ ORDER BY joined_at;
 selectActiveCurrencies:
 SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
 
+selectCurrencyByCode:
+SELECT * FROM currency WHERE code = :code;
+
 upsertCurrency:
 INSERT OR REPLACE INTO currency VALUES ?;
 
@@ -767,13 +770,17 @@ updateRecurrence:
 UPDATE recurrence
 SET name = :name, template_json = :templateJson, rule = :rule, next_date = :nextDate,
     end_date = :endDate, auto_create = :autoCreate, remind_days = :remindDays,
-    active = :active, updated_at = :updatedAt
+    active = :active, max_occurrences = :maxOccurrences, updated_at = :updatedAt
 WHERE id = :id;
 
--- Quando una scadenza e' stata evasa: si segna quando, e si sposta avanti.
+-- Quando una scadenza e' stata evasa: si segna quando, si sposta avanti, e si
+-- conta - ma solo se e' stata evasa davvero e non saltata: occurrencesDone e'
+-- gia' quello nuovo, calcolato da chi chiama, perche' "quante se ne saltano"
+-- e "quante se ne pagano" sono domande diverse e solo la seconda ha un limite.
 markRecurrenceRun:
 UPDATE recurrence
-SET last_run_date = :lastRunDate, next_date = :nextDate, updated_at = :updatedAt
+SET last_run_date = :lastRunDate, next_date = :nextDate,
+    occurrences_done = :occurrencesDone, updated_at = :updatedAt
 WHERE id = :id;
 
 setRecurrenceActive:

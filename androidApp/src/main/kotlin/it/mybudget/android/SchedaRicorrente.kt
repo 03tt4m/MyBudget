@@ -73,6 +73,8 @@ fun SchedaRicorrente(
     var inizio by remember(draft) { mutableStateOf(draft.startDate) }
     var automatico by remember(draft) { mutableStateOf(draft.autoCreate) }
     var anticipo by remember(draft) { mutableStateOf(draft.remindDays) }
+    var limitata by remember(draft) { mutableStateOf(draft.maxOccurrences != null) }
+    var numeroOccorrenze by remember(draft) { mutableStateOf(draft.maxOccurrences ?: 12) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var selettoreConti by remember { mutableStateOf(false) }
@@ -218,6 +220,42 @@ fun SchedaRicorrente(
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         SpuntaConNota(
+                            titolo = "Solo un certo numero di volte",
+                            nota = "Passate quelle, il pagamento si sospende da solo - " +
+                                "come un affitto con una scadenza contata, non datata.",
+                            valore = limitata,
+                            onCambia = { limitata = it },
+                        )
+                        if (limitata) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Quante in tutto",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = { numeroOccorrenze = (numeroOccorrenze - 1).coerceAtLeast(1) },
+                                        enabled = numeroOccorrenze > 1,
+                                    ) { Text("−") }
+                                    Text("$numeroOccorrenze", fontWeight = FontWeight.Medium)
+                                    TextButton(
+                                        onClick = { numeroOccorrenze = (numeroOccorrenze + 1).coerceAtMost(999) },
+                                    ) { Text("+") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        SpuntaConNota(
                             titolo = "Scrivilo da solo",
                             nota = "Alla scadenza il movimento compare senza chiedere. " +
                                 "Va bene per quello che è sempre uguale.",
@@ -282,6 +320,7 @@ fun SchedaRicorrente(
                             startDate = inizio,
                             autoCreate = automatico,
                             remindDays = anticipo,
+                            maxOccurrences = if (limitata) numeroOccorrenze else null,
                         )
                     )
                 },

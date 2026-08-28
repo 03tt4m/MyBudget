@@ -44,7 +44,11 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)
-            implementation(libs.ktor.client.core)
+            // api e non implementation: AppContainer, su entrambe le
+            // piattaforme, costruisce ExchangeRateService passandogli
+            // direttamente un HttpClient - il tipo deve essere visibile a chi
+            // consuma il modulo, non solo a chi lo compila qui dentro.
+            api(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.json)
         }

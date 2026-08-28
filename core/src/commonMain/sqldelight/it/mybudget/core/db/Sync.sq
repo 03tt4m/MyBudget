@@ -535,8 +535,8 @@ syncRecurrenceById:
 SELECT * FROM recurrence WHERE id = :id;
 
 syncUpsertRecurrence:
-INSERT INTO recurrence (id, ledger_id, name, template_json, rule, next_date, last_run_date, end_date, auto_create, remind_days, active, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :template_json, :rule, :next_date, :last_run_date, :end_date, :auto_create, :remind_days, :active, :updated_at, :deleted_at, :modified_by)
+INSERT INTO recurrence (id, ledger_id, name, template_json, rule, next_date, last_run_date, end_date, auto_create, remind_days, active, max_occurrences, occurrences_done, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :template_json, :rule, :next_date, :last_run_date, :end_date, :auto_create, :remind_days, :active, :max_occurrences, :occurrences_done, :updated_at, :deleted_at, :modified_by)
 ON CONFLICT(id) DO UPDATE SET
     ledger_id = excluded.ledger_id,
     name = excluded.name,
@@ -548,6 +548,8 @@ ON CONFLICT(id) DO UPDATE SET
     auto_create = excluded.auto_create,
     remind_days = excluded.remind_days,
     active = excluded.active,
+    max_occurrences = excluded.max_occurrences,
+    occurrences_done = excluded.occurrences_done,
     updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at,
     modified_by = excluded.modified_by;

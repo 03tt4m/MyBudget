@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +130,46 @@ fun EditorTransazione(
     var contoDestinazione by remember { mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId) }
     var categoriaId by remember { mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId) }
 
+    val contoScelto = conti.firstOrNull { it.id == contoId }
+    val arrivoScelto = conti.firstOrNull { it.id == contoDestinazione }
+
+    // La valuta: parte da quella del conto scelto e lo segue finche' non si
+    // sceglie a mano quella di una ricevuta pagata in un'altra moneta. Una
+    // volta toccata smette di seguire: cambiando conto dopo, chi ha gia'
+    // scelto "USD" a mano non se la vede rimettere a "EUR" in silenzio.
+    val valutaLedger = remember { container.accounts.baseCurrency() }
+    val elencoValute = remember { container.accounts.currencies() }
+    var valuta by remember(esistente) {
+        mutableStateOf(esistente?.lines?.firstOrNull()?.currency ?: contoScelto?.currency ?: valutaLedger)
+    }
+    var valutaManuale by remember(esistente) { mutableStateOf(false) }
+    var selettoreValuta by remember { mutableStateOf(false) }
+
+    // Il tasso di riferimento, dalla valuta scelta a quella del registro: serve
+    // a proporre la conversione, non a deciderla - resta sempre possibile
+    // correggerla a mano, ed e' l'unica strada quando la BCE non pubblica
+    // quella valuta.
+    var tassoRiferimento by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(valuta, data, valutaLedger) {
+        tassoRiferimento = if (valuta == valutaLedger) null
+        else container.exchangeRates.rate(data, valuta, valutaLedger)
+    }
+
+    // Lo stesso, ma verso la valuta del conto di arrivo: serve solo ai
+    // giroconti fra conti in due monete diverse.
+    var tassoArrivo by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(valuta, arrivoScelto?.currency, data, tipo) {
+        val destinazione = arrivoScelto?.currency
+        tassoArrivo = if (tipo != TxnKind.TRANSFER || destinazione == null || destinazione == valuta) null
+        else container.exchangeRates.rate(data, valuta, destinazione)
+    }
+
+    // Le correzioni a mano, quando il tasso proposto non va bene o manca.
+    var baseManuale by remember(esistente) { mutableStateOf<String?>(null) }
+    var arrivoManuale by remember(esistente) { mutableStateOf<String?>(null) }
+    var correzioneBase by remember { mutableStateOf(false) }
+    var correzioneArrivo by remember { mutableStateOf(false) }
+
     // I tag. Archiviati esclusi da quelli che si possono mettere, ma non da
     // quelli gia' messi: un movimento del 2022 taggato "viaggio USA 2022" deve
     // continuare a mostrarlo - e a portarselo dietro al salvataggio - anche
@@ -191,19 +232,84 @@ fun EditorTransazione(
         if (nota.length < 2) emptyList() else container.suggestions.notes(nota, tipo, limite = 3)
     }
 
+    // Quanto vale in valuta base l'importo scritto in [valuta]: la correzione a
+    // mano vince sempre, poi il tasso scaricato, e se manca anche quello -
+    // valuta che la BCE non pubblica - resta l'importo cosi' com'e', invariato.
+    fun baseAutomatica(importoValuta: Long): Long? =
+        if (valuta == valutaLedger) importoValuta
+        else tassoRiferimento?.let { container.exchangeRates.convert(importoValuta, it, valuta, valutaLedger) }
+
+    fun baseEffettiva(importoValuta: Long): Long =
+        baseManuale?.let { leggiImporto(it, valutaLedger) } ?: baseAutomatica(importoValuta) ?: importoValuta
+
+    fun tassoApplicato(importoValuta: Long, base: Long): Double? {
+        if (valuta == valutaLedger || importoValuta == 0L) return null
+        val decValuta = container.exchangeRates.decimalsOf(valuta)
+        val decBase = container.exchangeRates.decimalsOf(valutaLedger)
+        val maggioreValuta = importoValuta.toDouble() / potenzaDieci(decValuta)
+        val maggioreBase = base.toDouble() / potenzaDieci(decBase)
+        return maggioreBase / maggioreValuta
+    }
+
+    /**
+     * Le voci oltre la prima nella stessa valuta della prima: uno scontrino
+     * diviso e' pagato in un posto solo, e non ha senso che le sue righe
+     * abbiano ognuna una moneta diversa.
+     */
+    fun vociInValuta(): List<LineDraft> = voci.map { v ->
+        v.copy(currency = valuta, amountBase = baseAutomatica(v.amount) ?: v.amount)
+    }
+
     fun costruisci(): TransactionDraft {
         val importo = calc.value
         val righe = when (tipo) {
             // Un giroconto ha esattamente due righe, una per conto: non si
-            // divide, e le voci in piu' non lo riguardano.
-            TxnKind.TRANSFER -> listOf(
-                LineDraft(contoId.orEmpty(), null, amount = -importo),
-                LineDraft(contoDestinazione.orEmpty(), null, amount = importo),
-            )
-            TxnKind.INCOME ->
-                listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = importo)) + voci
-            else ->
-                listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = -importo)) + voci
+            // divide, e le voci in piu' non lo riguardano. In valuta base le
+            // due righe restano sempre esattamente opposte, qualunque sia
+            // l'importo arrivato dall'altra parte: e' quello - non il cambio -
+            // a dover tornare per forza.
+            TxnKind.TRANSFER -> {
+                val valutaArrivo = arrivoScelto?.currency ?: valuta
+                val baseOrigine = baseEffettiva(importo)
+                val importoArrivo = when {
+                    valutaArrivo == valuta -> importo
+                    arrivoManuale != null -> leggiImporto(arrivoManuale!!, valutaArrivo) ?: importo
+                    else -> tassoArrivo?.let { container.exchangeRates.convert(importo, it, valuta, valutaArrivo) }
+                        ?: importo
+                }
+                listOf(
+                    LineDraft(
+                        contoId.orEmpty(), null, amount = -importo,
+                        currency = valuta, amountBase = -baseOrigine,
+                    ),
+                    LineDraft(
+                        contoDestinazione.orEmpty(), null, amount = importoArrivo,
+                        currency = valutaArrivo, amountBase = baseOrigine,
+                    ),
+                )
+            }
+
+            TxnKind.INCOME -> {
+                val base = baseEffettiva(importo)
+                listOf(
+                    LineDraft(
+                        contoId.orEmpty(), categoriaId, amount = importo, currency = valuta,
+                        amountBase = base, appliedRate = tassoApplicato(importo, base),
+                        referenceRate = tassoRiferimento,
+                    )
+                ) + vociInValuta()
+            }
+
+            else -> {
+                val base = baseEffettiva(importo)
+                listOf(
+                    LineDraft(
+                        contoId.orEmpty(), categoriaId, amount = -importo, currency = valuta,
+                        amountBase = -base, appliedRate = tassoApplicato(importo, base),
+                        referenceRate = tassoRiferimento,
+                    )
+                ) + vociInValuta()
+            }
         }
         return TransactionDraft(
             id = esistente?.id, kind = tipo, date = data, note = nota, lines = righe,
@@ -274,7 +380,12 @@ fun EditorTransazione(
                 val aperta = voceAperta
                 when {
                     aperta != null -> voceAperta = aperta.copy(contoId = scelta)
-                    qualeConto == 0 -> contoId = scelta
+                    qualeConto == 0 -> {
+                        contoId = scelta
+                        if (!valutaManuale) {
+                            valuta = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
+                        }
+                    }
                     else -> contoDestinazione = scelta
                 }
                 selettoreConti = null
@@ -292,6 +403,45 @@ fun EditorTransazione(
             onChiudi = { selettoreTag = false },
         )
         return
+    }
+
+    if (selettoreValuta) {
+        SelettoreValuta(
+            valute = elencoValute,
+            selezionata = valuta,
+            onScegli = {
+                valuta = it
+                valutaManuale = true
+                baseManuale = null
+                arrivoManuale = null
+                selettoreValuta = false
+            },
+            onChiudi = { selettoreValuta = false },
+        )
+        return
+    }
+
+    if (correzioneBase) {
+        DialogoImporto(
+            titolo = "Importo in $valutaLedger",
+            iniziale = baseManuale ?: baseAutomatica(calc.value.also { versioneCalc })
+                ?.let { Money(it, valutaLedger).format() }.orEmpty(),
+            onAnnulla = { correzioneBase = false },
+            onConferma = { testo -> baseManuale = testo.ifBlank { null }; correzioneBase = false },
+        )
+    }
+
+    if (correzioneArrivo) {
+        val valutaArrivo = arrivoScelto?.currency ?: valuta
+        DialogoImporto(
+            titolo = "Arrivato in $valutaArrivo",
+            iniziale = arrivoManuale
+                ?: tassoArrivo?.let {
+                    container.exchangeRates.convert(calc.value.also { versioneCalc }, it, valuta, valutaArrivo)
+                }?.let { Money(it, valutaArrivo).format() }.orEmpty(),
+            onAnnulla = { correzioneArrivo = false },
+            onConferma = { testo -> arrivoManuale = testo.ifBlank { null }; correzioneArrivo = false },
+        )
     }
 
     if (selettoreData) {
@@ -365,8 +515,6 @@ fun EditorTransazione(
     // il posto al pulsante, che deve restare raggiungibile.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    val contoScelto = conti.firstOrNull { it.id == contoId }
-    val arrivoScelto = conti.firstOrNull { it.id == contoDestinazione }
     val categoriaScelta = categorie.firstOrNull { it.id == categoriaId }
 
     Surface(Modifier.fillMaxSize()) {
@@ -420,9 +568,10 @@ fun EditorTransazione(
 
                 // --- l'importo, la cosa piu' grande dello schermo ---
                 Spacer(Modifier.height(18.dp))
+                val simboloValuta = elencoValute.firstOrNull { it.code == valuta }?.symbol ?: valuta
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
                     Text(
-                        "${calc.display} €".also { versioneCalc },
+                        "${calc.display} $simboloValuta".also { versioneCalc },
                         fontSize = 44.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
@@ -435,7 +584,8 @@ fun EditorTransazione(
                 }
                 // Con un movimento diviso il numero grande e' solo la prima
                 // voce: senza dirlo si legge come l'importo di tutto.
-                val totaleVoci = calc.value.also { versioneCalc } + voci.sumOf { kotlin.math.abs(it.amount) }
+                val importoAttuale = calc.value.also { versioneCalc }
+                val totaleVoci = importoAttuale + voci.sumOf { kotlin.math.abs(it.amount) }
                 Text(
                     when {
                         calc.hasPendingOperation -> "operazione in corso"
@@ -448,6 +598,49 @@ fun EditorTransazione(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                // --- il cambio, solo quando si sta scrivendo in un'altra valuta ---
+                if (valuta != valutaLedger) {
+                    val base = baseEffettiva(importoAttuale)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { correzioneBase = true }.padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (tassoRiferimento == null && baseManuale == null)
+                                "≈ ${importo(base, valutaLedger, valutaLedger)} · nessun tasso, corretto a mano"
+                            else "≈ ${importo(base, valutaLedger, valutaLedger)}" +
+                                if (baseManuale != null) " · corretto a mano" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("✎", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                if (tipo == TxnKind.TRANSFER && arrivoScelto != null && arrivoScelto.currency != valuta) {
+                    val importoArrivo = arrivoManuale?.let { leggiImporto(it, arrivoScelto.currency) }
+                        ?: tassoArrivo?.let {
+                            container.exchangeRates.convert(importoAttuale, it, valuta, arrivoScelto.currency)
+                        }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { correzioneArrivo = true }.padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (importoArrivo == null) "Nessun tasso per ${arrivoScelto.currency}: scrivi tu quanto arriva"
+                            else "Arrivano ${importo(importoArrivo, arrivoScelto.currency, arrivoScelto.currency)}" +
+                                if (arrivoManuale != null) " · corretto a mano" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("✎", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
                 // --- le scelte, una per riga ---
                 Spacer(Modifier.height(10.dp))
                 Card(Modifier.fillMaxWidth()) {
@@ -458,6 +651,17 @@ fun EditorTransazione(
                             icona = contoScelto?.icon,
                             tinta = coloreDaHex(contoScelto?.color),
                             onClick = { selettoreConti = 0 },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        // La valuta segue il conto da sola finche' non la si
+                        // tocca: sta qui perche' e' quello con cui si sta
+                        // scrivendo il numero, non un dettaglio del conto.
+                        RigaScelta(
+                            etichetta = "Valuta",
+                            valore = valuta,
+                            icona = null,
+                            tinta = null,
+                            onClick = { selettoreValuta = true },
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         if (tipo == TxnKind.TRANSFER) {
@@ -732,6 +936,12 @@ private fun iconaDellaFamiglia(categoria: Category?, tutte: List<Category>): Str
 private fun coloreDellaFamiglia(categoria: Category?, tutte: List<Category>): String? =
     categoria?.parent_id?.let { padre -> tutte.firstOrNull { it.id == padre }?.color }
 
+private fun potenzaDieci(decimali: Int): Double {
+    var p = 1.0
+    repeat(decimali) { p *= 10 }
+    return p
+}
+
 /**
  * Tastierino numerico con le quattro operazioni.
  *
@@ -976,6 +1186,92 @@ private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: (
             )
         }
     }
+}
+
+/**
+ * La valuta in cui si sta scrivendo l'importo: cercabile, perche' sono
+ * centocinquanta e scorrerle tutte per trovare "corona norvegese" non è
+ * praticabile.
+ */
+@Composable
+private fun SelettoreValuta(
+    valute: List<it.mybudget.core.db.Currency>,
+    selezionata: String,
+    onScegli: (String) -> Unit,
+    onChiudi: () -> Unit,
+) {
+    var cerca by remember { mutableStateOf("") }
+    val trovate = remember(cerca, valute) {
+        if (cerca.isBlank()) valute
+        else valute.filter {
+            it.code.contains(cerca, ignoreCase = true) || it.name.contains(cerca, ignoreCase = true)
+        }
+    }
+
+    Surface(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            item {
+                IntestazioneSelettore("Valuta", onChiudi)
+                CasellaRicerca(cerca) { cerca = it }
+                Spacer(Modifier.height(6.dp))
+            }
+            if (trovate.isEmpty()) {
+                item { NessunRisultato("Nessuna valuta si chiama così.") }
+            }
+            items(trovate, key = { it.code }) { v ->
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { onScegli(v.code) }
+                ) {
+                    Row(
+                        Modifier.padding(14.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                v.code,
+                                fontWeight = if (v.code == selezionata) FontWeight.Bold else FontWeight.Medium,
+                            )
+                            Text(
+                                v.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        v.symbol?.let {
+                            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Corregge a mano un importo convertito, quando il tasso proposto non va bene. */
+@Composable
+private fun DialogoImporto(
+    titolo: String,
+    iniziale: String,
+    onAnnulla: () -> Unit,
+    onConferma: (String) -> Unit,
+) {
+    var testo by remember { mutableStateOf(iniziale) }
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text(titolo) },
+        text = {
+            OutlinedTextField(
+                value = testo,
+                onValueChange = { testo = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConferma(testo) }) { Text("Correggi") } },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+    )
 }
 
 /**

@@ -31,13 +31,22 @@ data class RecurrenceTemplate(
     val amount: Long = 0,
     val currency: String = "EUR",
 ) {
-    fun toDraft(date: LocalDate): TransactionDraft {
+    /**
+     * @param occorrenza numero e totale, quando la ricorrenza ha un limite di
+     *   occorrenze: si scrive in fondo alla nota, dopo quella scritta a mano.
+     *   Nullo quando non c'e' un limite - niente da contare, niente da dire.
+     */
+    fun toDraft(date: LocalDate, occorrenza: Pair<Int, Int>? = null): TransactionDraft {
         val tipo = TxnKind.from(kind)
         val segno = if (tipo == TxnKind.INCOME) 1 else -1
+        val notaFinale = occorrenza?.let { (numero, totale) ->
+            val etichetta = "Transazione $numero di $totale"
+            if (note.isBlank()) etichetta else "$note — $etichetta"
+        } ?: note
         return TransactionDraft(
             kind = tipo,
             date = date,
-            note = note,
+            note = notaFinale,
             lines = listOf(
                 LineDraft(
                     accountId = accountId,
@@ -62,6 +71,8 @@ data class RecurrenceDraft(
     /** Vero: la scrive da sola. Falso: si limita a ricordarlo. */
     val autoCreate: Boolean = false,
     val remindDays: Int = 3,
+    /** Quante volte al massimo. Nullo = senza limite. */
+    val maxOccurrences: Int? = null,
 ) {
     fun problems(): List<String> = buildList {
         if (name.isBlank()) add("Il pagamento deve avere un nome.")
@@ -70,6 +81,9 @@ data class RecurrenceDraft(
         if (template.categoryId.isNullOrBlank()) add("Manca la categoria.")
         if (endDate != null && endDate < startDate) {
             add("La fine non può venire prima dell'inizio.")
+        }
+        if (maxOccurrences != null && maxOccurrences <= 0) {
+            add("Il numero di occorrenze deve essere maggiore di zero.")
         }
     }
 }
@@ -86,12 +100,18 @@ data class RecurrenceView(
     val autoCreate: Boolean,
     val remindDays: Int,
     val active: Boolean,
+    val maxOccurrences: Int?,
+    /** Solo le evase: quelle saltate non contano, perche' non e' successo niente. */
+    val occurrencesDone: Int,
 ) {
     /** Quanti giorni mancano, negativo se e' gia' passata. */
     fun giorniAllaScadenza(oggi: LocalDate): Long? =
         nextDate?.let { it.toEpochDays() - oggi.toEpochDays() }
 
     fun scaduta(oggi: LocalDate): Boolean = nextDate != null && nextDate <= oggi
+
+    /** Quante ne restano, nullo quando non c'e' un limite. */
+    val occurrencesRemaining: Int? get() = maxOccurrences?.let { (it - occurrencesDone).coerceAtLeast(0) }
 }
 
 sealed interface RecurrenceResult {
@@ -144,6 +164,12 @@ class RecurrenceService(
         if (draft.id != null) {
             val esistente = db.recurrenceQueries.selectRecurrenceById(draft.id).executeAsOneOrNull()
                 ?: return RecurrenceResult.Invalid(listOf("Il pagamento non esiste più."))
+            // Un limite piu' basso di quante se ne sono gia' fatte spegne la
+            // ricorrenza invece di proporre una scadenza che il limite stesso
+            // vieta: e' la stessa regola della data di fine, solo contata
+            // invece che datata.
+            val giaFinita = draft.maxOccurrences != null &&
+                esistente.occurrences_done >= draft.maxOccurrences
             db.recurrenceQueries.updateRecurrence(
                 name = draft.name.trim(),
                 templateJson = json.encodeToString(draft.template),
@@ -151,11 +177,12 @@ class RecurrenceService(
                 // Cambiando la regola la prossima scadenza si ricalcola, ma da
                 // dopo l'ultima volta che e' stata evasa: altrimenti tornerebbe
                 // indietro a chiedere di nuovo un pagamento gia' fatto.
-                nextDate = prossimaDopoUltimaEvasione(draft, esistente.last_run_date),
+                nextDate = if (giaFinita) null else prossimaDopoUltimaEvasione(draft, esistente.last_run_date),
                 endDate = draft.endDate?.toEpochDays()?.toLong(),
                 autoCreate = if (draft.autoCreate) 1L else 0L,
                 remindDays = draft.remindDays.toLong(),
-                active = esistente.active,
+                active = if (giaFinita) 0L else esistente.active,
+                maxOccurrences = draft.maxOccurrences?.toLong(),
                 updatedAt = istante,
                 id = draft.id,
             )
@@ -176,6 +203,8 @@ class RecurrenceService(
                 auto_create = if (draft.autoCreate) 1L else 0L,
                 remind_days = draft.remindDays.toLong(),
                 active = 1,
+                max_occurrences = draft.maxOccurrences?.toLong(),
+                occurrences_done = 0,
                 updated_at = istante,
                 deleted_at = null,
                 modified_by = null,
@@ -226,14 +255,22 @@ class RecurrenceService(
             .forEach { ricorrenza ->
                 var scadenza = ricorrenza.nextDate!!
                 var evase = 0
+                // Contatore locale: dentro lo stesso giro se ne possono evadere
+                // piu' d'una, e ognuna deve vedere quelle appena scritte dalle
+                // precedenti, non il numero con cui e' cominciato il giro.
+                var fatte = ricorrenza.occurrencesDone
                 while (scadenza <= oggi && evase < MASSIMO_ARRETRATO) {
                     if (ricorrenza.endDate != null && scadenza > ricorrenza.endDate) break
-                    val esito = transazioni.save(ricorrenza.template.toDraft(scadenza))
+                    if (ricorrenza.maxOccurrences != null && fatte >= ricorrenza.maxOccurrences) break
+
+                    val numero = ricorrenza.maxOccurrences?.let { (fatte + 1) to it }
+                    val esito = transazioni.save(ricorrenza.template.toDraft(scadenza, numero))
                     if (esito is SaveResult.Invalid) break
                     scritti++
                     evase++
+                    fatte++
                     val successiva = ricorrenza.rule.dopoDi(scadenza)
-                    segna(ricorrenza, scadenza, successiva)
+                    segna(ricorrenza.id, scadenza, successiva, fatte, ricorrenza.endDate, ricorrenza.maxOccurrences)
                     scadenza = successiva
                 }
             }
@@ -253,40 +290,62 @@ class RecurrenceService(
         val modello =
             if (importo != null && importo > 0) ricorrenza.template.copy(amount = importo)
             else ricorrenza.template
+        val numero = ricorrenza.maxOccurrences?.let { (ricorrenza.occurrencesDone + 1) to it }
 
-        return when (val esito = transazioni.save(modello.toDraft(scadenza))) {
+        return when (val esito = transazioni.save(modello.toDraft(scadenza, numero))) {
             is SaveResult.Invalid -> RecurrenceResult.Invalid(esito.problems)
             is SaveResult.Saved -> {
-                segna(ricorrenza, scadenza, ricorrenza.rule.dopoDi(scadenza))
+                segna(
+                    ricorrenza.id, scadenza, ricorrenza.rule.dopoDi(scadenza),
+                    ricorrenza.occurrencesDone + 1, ricorrenza.endDate, ricorrenza.maxOccurrences,
+                )
                 RecurrenceResult.Saved(esito.id)
             }
         }
     }
 
-    /** "Questa volta salta": si passa avanti senza scrivere niente. */
+    /**
+     * "Questa volta salta": si passa avanti senza scrivere niente.
+     *
+     * Non conta come occorrenza: il limite e' su quante volte si e' pagato
+     * davvero, non su quante volte e' arrivata la scadenza.
+     */
     fun skip(id: String): RecurrenceResult {
         val ricorrenza = view(id)
             ?: return RecurrenceResult.Invalid(listOf("Il pagamento non esiste più."))
         val scadenza = ricorrenza.nextDate
             ?: return RecurrenceResult.Invalid(listOf("Questo pagamento non ha una scadenza."))
 
-        segna(ricorrenza, scadenza, ricorrenza.rule.dopoDi(scadenza))
+        segna(
+            ricorrenza.id, scadenza, ricorrenza.rule.dopoDi(scadenza),
+            ricorrenza.occurrencesDone, ricorrenza.endDate, ricorrenza.maxOccurrences,
+        )
         return RecurrenceResult.Saved(id)
     }
 
     // ------------------------------------------------------------------ pezzi
 
-    private fun segna(ricorrenza: RecurrenceView, evasa: LocalDate, successiva: LocalDate) {
+    private fun segna(
+        id: String,
+        evasa: LocalDate,
+        successiva: LocalDate,
+        occorrenzeFatte: Int,
+        endDate: LocalDate?,
+        maxOccurrences: Int?,
+    ) {
         // Finita: si spegne invece di restare a proporre una scadenza che non
-        // arrivera' mai.
-        val oltreLaFine = ricorrenza.endDate != null && successiva > ricorrenza.endDate
+        // arrivera' mai, o che il limite di occorrenze vieta.
+        val oltreLaFine = endDate != null && successiva > endDate
+        val oltreIlLimite = maxOccurrences != null && occorrenzeFatte >= maxOccurrences
+        val finita = oltreLaFine || oltreIlLimite
         db.recurrenceQueries.markRecurrenceRun(
             lastRunDate = evasa.toEpochDays().toLong(),
-            nextDate = if (oltreLaFine) null else successiva.toEpochDays().toLong(),
+            nextDate = if (finita) null else successiva.toEpochDays().toLong(),
+            occurrencesDone = occorrenzeFatte.toLong(),
             updatedAt = now(),
-            id = ricorrenza.id,
+            id = id,
         )
-        if (oltreLaFine) setActive(ricorrenza.id, false)
+        if (finita) setActive(id, false)
     }
 
     private fun prossimaDopoUltimaEvasione(draft: RecurrenceDraft, ultima: Long?): Long? {
@@ -310,6 +369,8 @@ class RecurrenceService(
         autoCreate = auto_create == 1L,
         remindDays = remind_days.toInt(),
         active = active == 1L,
+        maxOccurrences = max_occurrences?.toInt(),
+        occurrencesDone = occurrences_done.toInt(),
     )
 
     private companion object {

@@ -2,7 +2,6 @@ package it.mybudget.core.setup
 
 import it.mybudget.core.db.Account_type
 import it.mybudget.core.db.Category
-import it.mybudget.core.db.Currency
 import it.mybudget.core.db.Ledger
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.Ids
@@ -30,7 +29,7 @@ class Bootstrap(private val db: MyBudgetDb) {
         if (existing.any { it.id == ledgerId }) return false
 
         db.transaction {
-            seedCurrencies()
+            ensureCurrencies()
             db.ledgerQueries.insertLedger(
                 Ledger(
                     id = ledgerId,
@@ -54,14 +53,15 @@ class Bootstrap(private val db: MyBudgetDb) {
         return true
     }
 
-    private fun seedCurrencies() {
-        listOf(
-            Currency("EUR", "Euro", "€", 2, 1),
-            Currency("USD", "Dollaro statunitense", "$", 2, 1),
-            Currency("GBP", "Sterlina britannica", "£", 2, 1),
-            Currency("CHF", "Franco svizzero", "CHF", 2, 1),
-            Currency("JPY", "Yen giapponese", "¥", 0, 1),
-        ).forEach(db.currencyQueries::upsertCurrency)
+    /**
+     * Mette a posto l'elenco delle valute conosciute. Non e' legato a un
+     * registro - la tabella `currency` non ha `ledger_id` - quindi va
+     * richiamato a ogni avvio e non solo alla creazione: chi ha gia' un
+     * registro non lo crea mai piu', ma deve comunque ricevere le valute
+     * aggiunte dopo la prima installazione.
+     */
+    fun ensureCurrencies() {
+        DefaultCurrencies.all.forEach(db.currencyQueries::upsertCurrency)
     }
 
     private fun seedAccountTypes(ledgerId: String, now: Long) {

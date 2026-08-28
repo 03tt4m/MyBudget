@@ -20,6 +20,12 @@ class LedgerService(private val db: MyBudgetDb) {
 
     /** Il registro su cui l'app sta lavorando, creandolo se e' il primo avvio. */
     fun currentLedger(now: Long): Ledger {
+        // Non solo alla creazione: chi ha gia' un registro non ripassa mai da
+        // createLedgerIfMissing, ma deve comunque ricevere le valute aggiunte
+        // dopo la prima installazione. E' un pugno di upsert, costa niente
+        // farlo a ogni avvio.
+        Bootstrap(db).ensureCurrencies()
+
         db.ledgerQueries.selectLedgers().executeAsList().firstOrNull()?.let { return it }
 
         val id = Ids.new()

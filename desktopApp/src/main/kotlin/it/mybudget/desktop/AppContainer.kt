@@ -5,9 +5,11 @@ import it.mybudget.core.auth.DesktopGoogleSignIn
 import it.mybudget.core.auth.FileSessionStore
 import it.mybudget.core.auth.createAuthRepository
 import it.mybudget.core.config.AppConfig
+import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
+import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.sync.SyncFactory
 import java.io.File
@@ -38,6 +40,8 @@ class AppContainer {
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
 
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "windows") }
+
+    val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
 
     /**
      * Come si chiama questo computer per la sincronizzazione.

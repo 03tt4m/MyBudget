@@ -10,10 +10,12 @@ import it.mybudget.core.auth.AuthRepository
 import it.mybudget.core.auth.PrefsSessionStore
 import it.mybudget.core.auth.createAuthRepository
 import it.mybudget.core.config.AppConfig
+import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.home.HomeRepository
+import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.search.SearchService
@@ -59,6 +61,7 @@ class AppContainer(context: Context) {
     val recurrences: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val search: SearchService by lazy { SearchService(db, ledgerId) }
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
+    val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
 
     /**
      * Svuotare tutto e ripartire.

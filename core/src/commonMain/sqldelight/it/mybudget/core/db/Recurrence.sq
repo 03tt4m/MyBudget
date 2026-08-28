@@ -7,20 +7,22 @@
 -- template_json contiene la transazione con le sue righe, gia' pronta.
 -- -----------------------------------------------------------------------------
 CREATE TABLE recurrence (
-    id             TEXT    NOT NULL PRIMARY KEY,
-    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
-    name           TEXT    NOT NULL,
-    template_json  TEXT    NOT NULL,
-    rule           TEXT    NOT NULL,               -- RFC 5545 RRULE
-    next_date      INTEGER,
-    last_run_date  INTEGER,
-    end_date       INTEGER,
-    auto_create    INTEGER NOT NULL DEFAULT 0,     -- 0 = solo promemoria
-    remind_days    INTEGER NOT NULL DEFAULT 1,
-    active         INTEGER NOT NULL DEFAULT 1,
-    updated_at     INTEGER NOT NULL,
-    deleted_at     INTEGER,
-    modified_by    TEXT
+    id                TEXT    NOT NULL PRIMARY KEY,
+    ledger_id         TEXT    NOT NULL REFERENCES ledger(id),
+    name              TEXT    NOT NULL,
+    template_json     TEXT    NOT NULL,
+    rule              TEXT    NOT NULL,               -- RFC 5545 RRULE
+    next_date         INTEGER,
+    last_run_date     INTEGER,
+    end_date          INTEGER,
+    auto_create       INTEGER NOT NULL DEFAULT 0,     -- 0 = solo promemoria
+    remind_days       INTEGER NOT NULL DEFAULT 1,
+    active            INTEGER NOT NULL DEFAULT 1,
+    max_occurrences   INTEGER,                        -- NULL = senza limite
+    occurrences_done  INTEGER NOT NULL DEFAULT 0,      -- solo scadenze evase, non quelle saltate
+    updated_at        INTEGER NOT NULL,
+    deleted_at        INTEGER,
+    modified_by       TEXT
 );
 
 -- ---------------------------------------------------------------- query
@@ -39,13 +41,17 @@ updateRecurrence:
 UPDATE recurrence
 SET name = :name, template_json = :templateJson, rule = :rule, next_date = :nextDate,
     end_date = :endDate, auto_create = :autoCreate, remind_days = :remindDays,
-    active = :active, updated_at = :updatedAt
+    active = :active, max_occurrences = :maxOccurrences, updated_at = :updatedAt
 WHERE id = :id;
 
--- Quando una scadenza e' stata evasa: si segna quando, e si sposta avanti.
+-- Quando una scadenza e' stata evasa: si segna quando, si sposta avanti, e si
+-- conta - ma solo se e' stata evasa davvero e non saltata: occurrencesDone e'
+-- gia' quello nuovo, calcolato da chi chiama, perche' "quante se ne saltano"
+-- e "quante se ne pagano" sono domande diverse e solo la seconda ha un limite.
 markRecurrenceRun:
 UPDATE recurrence
-SET last_run_date = :lastRunDate, next_date = :nextDate, updated_at = :updatedAt
+SET last_run_date = :lastRunDate, next_date = :nextDate,
+    occurrences_done = :occurrencesDone, updated_at = :updatedAt
 WHERE id = :id;
 
 setRecurrenceActive:

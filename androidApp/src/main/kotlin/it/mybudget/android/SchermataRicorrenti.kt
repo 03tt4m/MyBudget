@@ -209,6 +209,7 @@ private fun bozzaDa(ricorrenza: RecurrenceView) = RecurrenceDraft(
     endDate = ricorrenza.endDate,
     autoCreate = ricorrenza.autoCreate,
     remindDays = ricorrenza.remindDays,
+    maxOccurrences = ricorrenza.maxOccurrences,
 )
 
 @Composable
@@ -267,6 +268,9 @@ private fun RigaRicorrenza(
                         buildList {
                             add(ricorrenza.rule.descrizione())
                             add(if (ricorrenza.autoCreate) "si scrive da solo" else "promemoria")
+                            ricorrenza.maxOccurrences?.let {
+                                add("pagate ${ricorrenza.occurrencesDone} di $it")
+                            }
                             if (!ricorrenza.active) add("sospeso")
                         }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
@@ -289,15 +293,16 @@ private fun RigaRicorrenza(
 
             if (ricorrenza.active) {
                 Spacer(Modifier.height(6.dp))
+                val quandoScade = when {
+                    giorni == null -> "Non scade più."
+                    giorni < 0 -> "Era il ${dataItaliana(ricorrenza.nextDate!!)}, " +
+                        "${-giorni} giorni fa."
+                    giorni == 0L -> "Scade oggi."
+                    giorni == 1L -> "Scade domani."
+                    else -> "Fra $giorni giorni, il ${dataItaliana(ricorrenza.nextDate!!)}."
+                }
                 Text(
-                    when {
-                        giorni == null -> "Non scade più."
-                        giorni < 0 -> "Era il ${dataItaliana(ricorrenza.nextDate!!)}, " +
-                            "${-giorni} giorni fa."
-                        giorni == 0L -> "Scade oggi."
-                        giorni == 1L -> "Scade domani."
-                        else -> "Fra $giorni giorni, il ${dataItaliana(ricorrenza.nextDate!!)}."
-                    },
+                    ricorrenza.occurrencesRemaining?.let { "$quandoScade Ne restano $it." } ?: quandoScade,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (scaduta) FontWeight.Medium else FontWeight.Normal,
                     color = if (scaduta) MaterialTheme.colorScheme.error

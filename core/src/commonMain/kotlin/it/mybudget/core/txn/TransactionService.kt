@@ -42,6 +42,10 @@ class TransactionService(
 
         val istante = now()
         val id = draft.id ?: Ids.new()
+        // Non "EUR" scritto qui: e' la valuta del registro, che uno con base in
+        // dollari avrebbe visto scritta sbagliata su ogni riga fin dall'inizio.
+        val valutaBase = db.ledgerQueries.selectLedgers().executeAsList()
+            .firstOrNull { it.id == ledgerId }?.base_currency ?: "EUR"
 
         // Gli id delle righe esistenti si riusano posizione per posizione invece
         // di generarne di nuovi. Il contenuto si riscrive comunque da capo, ma
@@ -99,7 +103,7 @@ class TransactionService(
                             amount = riga.amount,
                             currency = riga.currency,
                             amount_base = riga.effectiveBase,
-                            base_currency = "EUR",
+                            base_currency = valutaBase,
                             applied_rate = riga.appliedRate,
                             reference_rate = riga.referenceRate,
                             direction = verso,
@@ -117,7 +121,7 @@ class TransactionService(
                         amount = riga.amount,
                         currency = riga.currency,
                         amountBase = riga.effectiveBase,
-                        baseCurrency = "EUR",
+                        baseCurrency = valutaBase,
                         appliedRate = riga.appliedRate,
                         referenceRate = riga.referenceRate,
                         direction = verso,
