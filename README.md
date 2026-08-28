@@ -20,20 +20,42 @@ dati finanziari a terzi non necessari.
 
 ## Stato
 
+Aggiornato al 28 agosto 2026. In una riga: **Android è un'app finita che si usa
+tutti i giorni, Windows è un importatore, e il pezzo che li unisce è scritto ma
+non è mai stato acceso contro un server vero.**
+
 | Modulo | Stato |
 |---|---|
-| 00 · Fondamenta | **fatto** — login Google incluso |
+| 00 · Fondamenta | **fatto** — accesso Google, blocco con impronta o codice |
 | 01 · Import dello storico | **fatto** — motore condiviso, schermata Windows. Si importa solo da Windows, per scelta |
-| 02 · Nucleo transazioni | **fatto su Android** — inserimento, modifica, calcolatrice |
-| 03 · Sincronizzazione | da fare |
-| 04 · Consultazione | **fatto su Android** — home, periodi, drill-down |
+| 02 · Nucleo transazioni | **fatto su Android** — inserimento, modifica, calcolatrice, split, tag |
+| 03 · Sincronizzazione | **motore fatto, mai provato sul campo** — le prove girano contro un server finto |
+| 04 · Consultazione | **fatto su Android** — home, periodi, drill-down, ricerca con filtri, torta, confronto col periodo prima, patrimonio nel tempo |
 | 05 · Crediti verso persone | **fatto su Android** — il rimborso è un'entrata vera |
-| 06 · Export | da fare |
-| 07 · Comfort | da fare |
-| 08 · Estensioni | da fare |
+| 06 · Export | da fare — blocca anche la cancellazione del registro |
+| 07 · Comfort | parziale — notifiche e ricorrenti fatti, widget da fare |
+| 08 · Estensioni | da fare — budget, investimenti, allegati |
 | 09 · Condivisione | da fare |
 
-Cosa resta, in ordine, sta in [`instructions.md`](instructions.md).
+**Cosa manca e in che ordine affrontarlo**, per Android e per Windows, sta in
+[`instructions.md`](instructions.md), nella sezione *I prossimi passi*.
+
+Il core è coperto da 358 test che girano su JVM. Le due interfacce non hanno
+test automatici, per scelta: si compila, girano i test del dominio, e l'APK si
+prova sul telefono.
+
+## Requisiti
+
+- **Android 15** (API 35) o successivo. Il pavimento è alto per scelta: sotto,
+  SQLite non conosce `ON CONFLICT DO UPDATE` e la sincronizzazione dovrebbe
+  scrivere ogni riga in tre query invece di una. `androidMinSdk` sta in
+  `gradle/libs.versions.toml`, ma **non si abbassa da solo**: va abbassato
+  insieme al dialetto SQLDelight in `core/build.gradle.kts`, altrimenti
+  l'UPSERT esplode a runtime sul telefono vecchio invece che in compilazione.
+- **Windows 11**, tramite installer MSI.
+- Un progetto **Firebase** configurato secondo [`docs/firebase.html`](docs/firebase.html).
+  Senza, l'app funziona lo stesso: i dati restano sul dispositivo e la
+  sincronizzazione si spegne.
 
 ## Architettura in breve
 
@@ -72,20 +94,30 @@ o superiore.
 
 ## Generazione, non trascrizione
 
-Due cose non vanno scritte a mano, perche' esiste gia' una fonte:
+Quattro cose non vanno scritte a mano, perche' esiste gia' una fonte:
 
 - I file `.sq` di SQLDelight si ricavano da `docs/schema.sql` con
   `python tools/genera_sq.py`.
+- Gli adattatori della sincronizzazione si ricavano dallo stesso schema con
+  `python tools/genera_adattatori.py`. Scritti a mano sarebbero nove classi che
+  elencano ognuna tutte le proprie colonne, e un campo dimenticato non farebbe
+  fallire niente: smetterebbe soltanto di viaggiare.
 - Le categorie predefinite si ricavano dall'albero calcolato sullo storico
   con `python tools/genera_default.py`.
 - Le regole di mappatura dell'import si ricavano dalle stesse regole Python
   con `python tools/genera_mappatura.py`.
 
-Se una di queste due va cambiata, si corregge la fonte e si rigenera.
+Se una di queste va cambiata, si corregge la fonte e si rigenera. Ogni file
+generato ha in cima la riga che dice da dove viene.
 
 SQLite locale come fonte di verita' su entrambe le piattaforme, sincronizzato
 verso Cloud Firestore. Nessun codice server: la logica sta sul client, la
 sicurezza nelle Firestore Security Rules.
+
+**Lo schema del database e' congelato.** Sui dispositivi ci sono dati veri: da
+`1.sqm` in avanti ogni modifica alle tabelle richiede una migrazione, perche'
+una colonna aggiunta al solo `CREATE` non comparirebbe mai in un registro che
+esiste gia'.
 
 ## Vincoli di progetto
 

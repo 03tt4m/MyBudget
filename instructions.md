@@ -1,6 +1,6 @@
 # MyBudget — cosa resta da fare
 
-Stato al 27 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
+Stato al 28 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
 fra Android, Windows e la parte condivisa. È pensato per essere aggiornato:
 quando una voce è fatta, si sposta nella sezione "Fatto" in fondo con una riga
 che dice cosa è cambiato.
@@ -14,6 +14,10 @@ che cambiano davvero l'uso quotidiano.
 
 ## Dove siamo adesso
 
+**In una riga: Android è un'app finita che si usa tutti i giorni, Windows è un
+importatore con un pulsante di sincronizzazione, e il pezzo che li unisce è
+scritto ma non è mai stato acceso contro un server vero.**
+
 | Modulo | Android | Windows | Core condiviso |
 |---|---|---|---|
 | Fondamenta, database, accesso Google | fatto | fatto | fatto |
@@ -22,28 +26,68 @@ che cambiano davvero l'uso quotidiano.
 | Inserimento e modifica movimenti | fatto | **manca** | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
+| Tag sui movimenti | fatto | **manca** | fatto |
+| Ricerca e filtri sullo storico | fatto | **manca** | fatto |
+| Grafici (torta, confronto, patrimonio) | fatto | **manca** | fatto |
 | Crediti verso persone | fatto | migrazione storico | fatto |
-| Export Excel e PDF | **manca** | **manca** | **manca** |
-| Sincronizzazione | **manca** | **manca** | **manca** |
-| Notifiche | fatto (9 su 10) | non previsto | fatto |
 | Split multi-riga nell'editor | fatto | **manca** | fatto |
 | Ricorrenti | fatto | **manca** | fatto |
+| Notifiche | fatto (9 su 10) | non previsto | fatto |
+| Impostazioni, temi, blocco | fatto | **manca** | preferenze locali |
+| **Sincronizzazione** | pulsante manuale | pulsante manuale | **fatto, mai provato** |
+| Export Excel e PDF | **manca** | **manca** | **manca** |
 | Budget e obiettivi | **manca** | **manca** | solo tabelle |
 | Investimenti | **manca** | **manca** | solo tabella |
 | Allegati su Drive | **manca** | **manca** | **manca** |
-| Impostazioni e temi | fatto | **manca** | preferenze locali |
 
 Il database prevede già tutto: `claim`, `valuation`, `recurrence`, `budget`,
-`notification_setting`, `sync_outbox` e le altre esistono e sono verificate,
-ma nessuno le legge ancora. Le funzioni si costruiscono sopra tabelle che
-non vanno più cambiate.
+`notification_setting`, `sync_outbox` e le altre esistono e sono verificate.
+Quelle che ancora nessuno legge sono `valuation`, `budget` e `savings_goal`.
+Le funzioni si costruiscono sopra tabelle che non vanno più cambiate — e da
+`1.sqm` in avanti ogni modifica richiede una migrazione.
+
+---
+
+## I prossimi passi
+
+Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
+
+### Android
+
+1. **Provare la sincronizzazione sul campo.** È il passo che viene prima di
+   tutto: finché non gira contro Firestore vero non sappiamo se regge, e ogni
+   cosa costruita sopra sarebbe costruita al buio. Come farlo sta in 3.1.
+2. **La schermata dei conflitti** (3.1). Senza, la sincronizzazione chiede di
+   fidarsi: le versioni scartate si conservano ma non le vede nessuno.
+3. **Decidere quando la sincronizzazione parte da sola** (3.1). Adesso solo a
+   mano. Da decidere dopo aver visto quanto costa un giro vero.
+4. **La firma dell'APK** (sezione 4). Adesso è di debug: è quello che separa
+   una build che si prova da una build che si installa e basta.
+5. **Widget e inserimento rapido** (1.2).
+
+### Windows
+
+1. **Provare la sincronizzazione da qui, con l'import vero.** È il verso che
+   conta: lo storico si importa dal computer e il telefono lo riceve. Il
+   pulsante c'è già in home.
+2. **Home in modalità normale** (2.1). Tutta la logica esiste già nel core, e
+   adesso comprende anche ricerca, filtri, torta e patrimonio: è interfaccia.
+3. **Inserimento e modifica da tastiera** (2.3). Senza, l'app Windows resta un
+   importatore e un visualizzatore.
+4. **Modalità griglia** (2.2). È la ragione principale per cui l'app Windows
+   esiste, ed è anche la più lunga: viene dopo che il resto funziona.
+5. **Gestione conti, categorie, tag, persone** (2.4), poi i dettagli desktop
+   (2.5), compreso provare `packageMsi` almeno una volta.
 
 ---
 
 ## 1. Android
 
-L'obiettivo dichiarato è chiudere Android prima di cominciare Windows.
-L'ordine sotto è quello consigliato.
+**Android è chiuso nelle parti che si usano ogni giorno.** L'obiettivo di
+partenza — finirlo prima di cominciare Windows — è raggiunto: quello che resta
+qui sotto sono comodità (1.2) e due voci che aspettano un altro modulo (1.1),
+e nessuna di loro tocca il core. Da qui in avanti Android e Windows possono
+procedere in parallelo.
 
 **L'import dello storico non ci sarà.** Deciso il 27 agosto 2026: si importa
 solo da Windows. Un file `.xlsx` da duemila righe si sceglie da un computer, e
@@ -85,11 +129,15 @@ Android restano solo 1.1 e 1.2.
 
 ## 2. Windows
 
-Da cominciare quando Android è chiuso. La logica è già tutta nel core: quello
-che segue è quasi solo interfaccia.
+Adesso Windows sa fare tre cose: importare lo storico, convertire i rimborsi
+storici in crediti, e sincronizzare. Tutto il resto è da costruire, ma **è
+quasi solo interfaccia**: la logica sta nel core ed è la stessa che usa Android,
+compresi i pezzi arrivati per ultimi — ricerca con i filtri, torta delle
+categorie, confronto col periodo precedente, andamento del patrimonio.
 
-Oltre a quello che segue, su Windows ci sono già l'import dello storico e la
-conversione dei rimborsi storici in crediti.
+Non serve più aspettare che Android sia chiuso: Android è finito nelle parti
+che si usano ogni giorno, e quello che gli resta (widget, firma dell'APK) non
+tocca il core.
 
 ### 2.1 ⭐ Home in modalità normale — M
 
@@ -257,12 +305,23 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
 
 ## 4. Debito tecnico e cose da non dimenticare
 
-- **Migrazioni SQLDelight.** `verifyMigrations` è spento in
-  `core/build.gradle.kts`. Va riacceso alla prima build che finisce sul
-  telefono con dentro dati veri: da quel momento ogni modifica alle tabelle
-  richiede un `.sqm`. Se ci si dimentica, il primo aggiornamento cancella
-  cinque anni di movimenti.
-- **Test su Android.** Il core è coperto da 224 test che girano solo su JVM.
+- **Migrazioni SQLDelight.** Lo schema è congelato: ci sono `1.sqm` e `2.sqm`,
+  e da qui in avanti **ogni modifica alle tabelle richiede una migrazione** —
+  una colonna aggiunta al solo `CREATE` non comparirebbe mai in un registro che
+  esiste già, e l'app morirebbe alla prima query. `verifyMigrations` resta
+  spento perché vorrebbe l'istantanea `.db` di ogni versione precedente e della
+  1 non ne è mai stata generata una; a tenere il punto ci sono le prove in
+  `DatabaseReopenTest`, che aprono davvero un registro vecchio e ci scrivono
+  dentro. **Quell'elenco va aggiornato a mano a ogni `.sqm` nuovo**:
+  dimenticarsene fa fallire il test invece di far scoprire la colonna mancante
+  sul telefono.
+- **Il minSdk e il dialetto SQLite viaggiano insieme.** Il pavimento è Android
+  15 (`androidMinSdk` in `libs.versions.toml`) e il dialetto SQLDelight è la
+  3.38 (`core/build.gradle.kts`). Sono in due file diversi e non si controllano
+  a vicenda: riabbassare il minSdk senza riabbassare il dialetto non dà nessun
+  errore di compilazione, dà un `ON CONFLICT DO UPDATE` che esplode a runtime
+  sul telefono vecchio.
+- **Test su Android.** Il core è coperto da 358 test che girano solo su JVM.
   Le due interfacce non hanno test automatici, e **non si provano più
   sull'emulatore**: le build le installa e le prova Matteo sul telefono. Vedi
   la sezione 5. Questo significa che un difetto di sola interfaccia — un testo
@@ -286,6 +345,13 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
 - **Firma dell'APK.** Adesso è di debug. Per le build definitive serve una
   keystore vera, custodita fuori dalla repository, e l'impronta SHA-1
   corrispondente va aggiunta al progetto Firebase accanto a quella di debug.
+  Senza, la build definitiva non fa nemmeno l'accesso con Google: Google
+  rifiuta la richiesta perché l'impronta non combacia, e il messaggio non lo
+  spiega.
+- **L'eco della sincronizzazione.** Una riga ricevuta dal server viene
+  riscritta in locale, quindi risulta "cambiata" e riparte identica: una
+  scrittura sprecata per ogni riga ricevuta. Ci sta nel piano gratuito, ma è il
+  primo posto dove guardare se le scritture giornaliere diventassero strette.
 - **Le tre categorie mancanti.** Hai detto che ce ne sono, senza specificare
   quali. Adesso si aggiungono dalla schermata Categorie senza toccare il codice:
   resta da dire quali sono.
@@ -294,16 +360,26 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
 
 ## 5. Come si lavora su questo progetto
 
-**Non si trascrive, si genera.** Tre cose hanno una sola fonte e vanno
+**Non si trascrive, si genera.** Quattro cose hanno una sola fonte e vanno
 rigenerate invece che modificate a mano:
 
 ```
-python tools/genera_sq.py          # i file .sq da docs/schema.sql
-python tools/genera_default.py     # le categorie predefinite dall'albero
-python tools/genera_mappatura.py   # le regole di import dalle regole Python
+python tools/genera_sq.py           # i file .sq da docs/schema.sql
+python tools/genera_adattatori.py   # gli adattatori della sync, dallo schema
+python tools/genera_default.py      # le categorie predefinite dall'albero
+python tools/genera_mappatura.py    # le regole di import dalle regole Python
 ```
 
-Se una di queste va cambiata, si corregge la fonte e si rigenera.
+Se una di queste va cambiata, si corregge la fonte e si rigenera. Un file
+generato ha in cima la riga che dice da dove viene: modificarlo a mano vuol
+dire perdere la modifica al primo che rigenera.
+
+**Aggiungendo una colonna a una tabella sincronizzata** il giro è: si tocca
+`docs/schema.sql`, si scrive il `.sqm` della migrazione, si lanciano i primi
+due generatori, si aggiorna l'elenco in `DatabaseReopenTest.riportaIndietro`.
+Le query e gli adattatori si riscrivono da soli — ed è il motivo per cui si
+generano: un campo dimenticato non farebbe fallire niente, smetterebbe
+soltanto di viaggiare.
 
 **Si verifica staticamente, non sull'emulatore.** Dal 27 agosto 2026 la
 divisione del lavoro è questa: qui si scrive il codice, si compila e si fanno
