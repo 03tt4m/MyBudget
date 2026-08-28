@@ -11,6 +11,11 @@ Restano fuori `txn` e `txn_line`, scritti a mano in TransactionAdapter.kt: un
 movimento e' **un solo documento** con dentro le sue righe e i suoi tag, perche'
 le regole di sicurezza non prevedono una collezione per le righe. Non e' una
 traduzione riga-per-riga e non si genera.
+
+Scrivere una riga arrivata dal server e' una query sola, un UPSERT. Prima erano
+tre - un SELECT per guardare se c'era, poi un UPDATE o un INSERT - perche' il
+pavimento era Android 8 e la sua SQLite non conosceva `ON CONFLICT DO UPDATE`.
+Sul primo travaso dello storico sono duemilaquattrocento interrogazioni in meno.
 """
 import io
 import os
@@ -104,34 +109,17 @@ def adattatore(schema, tabella, voce, classe):
     righe.append("")
     righe.append("    override fun scrivi(record: SyncRecord) {")
     righe.append("        val campi = record.fields")
-    righe.append("        val esiste = db.syncQueries.sync%sById(record.id)" % nome)
-    righe.append("            .executeAsOneOrNull() != null")
-    righe.append("        if (esiste) {")
-    righe.append("            db.syncQueries.syncUpdate%s(" % nome)
+    righe.append("        db.syncQueries.syncUpsert%s(" % nome)
     for c, tipo, obb in cols:
         if c == "id":
-            continue
-        if c == "ledger_id":
-            righe.append("                ledger_id = ledgerId,")
-        elif c == "updated_at":
-            righe.append("                updated_at = record.updatedAt,")
-        else:
-            righe.append("                %s = %s," % (c, scrittura(c, tipo, obb)))
-    righe.append("                id = record.id,")
-    righe.append("            )")
-    righe.append("        } else {")
-    righe.append("            db.syncQueries.syncInsert%s(" % nome)
-    for c, tipo, obb in cols:
-        if c == "id":
-            righe.append("                id = record.id,")
+            righe.append("            id = record.id,")
         elif c == "ledger_id":
-            righe.append("                ledger_id = ledgerId,")
+            righe.append("            ledger_id = ledgerId,")
         elif c == "updated_at":
-            righe.append("                updated_at = record.updatedAt,")
+            righe.append("            updated_at = record.updatedAt,")
         else:
-            righe.append("                %s = %s," % (c, scrittura(c, tipo, obb)))
-    righe.append("            )")
-    righe.append("        }")
+            righe.append("            %s = %s," % (c, scrittura(c, tipo, obb)))
+    righe.append("        )")
     righe.append("    }")
     righe.append("")
     righe.append("    private fun comeRecord(riga: %s) = SyncRecord(" % classe_kotlin(tabella))

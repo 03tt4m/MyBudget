@@ -57,32 +57,24 @@ enum class StatoBlocco {
     ASSENTE,
 }
 
-/**
- * Cosa puo' fare questo telefono.
- *
- * Si prova prima la combinazione con il codice del dispositivo, e solo se il
- * sistema la rifiuta si ripiega sulla sola biometria: su Android 9 e 10 quella
- * combinazione non e' supportata, e chiederla e basta vorrebbe dire dire "non
- * si puo' bloccare" a telefoni che invece possono.
- */
-fun statoBlocco(context: Context): StatoBlocco {
-    val gestore = BiometricManager.from(context)
-    val esito = gestore.canAuthenticate(autenticatori(context))
-    return when (esito) {
+/** Cosa puo' fare questo telefono. */
+fun statoBlocco(context: Context): StatoBlocco =
+    when (BiometricManager.from(context).canAuthenticate(AUTENTICATORI)) {
         BiometricManager.BIOMETRIC_SUCCESS -> StatoBlocco.DISPONIBILE
         BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> StatoBlocco.DA_CONFIGURARE
         else -> StatoBlocco.ASSENTE
     }
-}
 
-/** Quali serrature accettare: con il codice del telefono se il sistema lo permette. */
-private fun autenticatori(context: Context): Int {
-    val conCodice = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-    val gestore = BiometricManager.from(context)
-    return if (gestore.canAuthenticate(conCodice) != BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED)
-        conCodice
-    else BIOMETRIC_WEAK
-}
+/**
+ * Quali serrature si accettano: l'impronta **oppure** il codice del telefono.
+ *
+ * Una costante e non una scelta a tempo di esecuzione: la combinazione non era
+ * supportata su Android 9 e 10, e finche' l'app arrivava fin li' bisognava
+ * chiedere al sistema se la accettava e ripiegare sulla sola biometria. Dal
+ * pavimento di Android 11 in su e' sempre disponibile, e il ripiego era una
+ * strada che non poteva piu' percorrere nessuno.
+ */
+private const val AUTENTICATORI = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
 /**
  * Chiede di sbloccare.
@@ -96,7 +88,6 @@ fun chiediSblocco(
     onSbloccato: () -> Unit,
     onFallito: (String?) -> Unit,
 ) {
-    val autenticatori = autenticatori(activity)
     val prompt = BiometricPrompt(
         activity,
         ContextCompat.getMainExecutor(activity),
@@ -122,13 +113,10 @@ fun chiediSblocco(
     val info = BiometricPrompt.PromptInfo.Builder()
         .setTitle("MyBudget è bloccata")
         .setSubtitle("Sblocca per vedere i tuoi conti")
-        .setAllowedAuthenticators(autenticatori)
-        .apply {
-            // Con il codice del dispositivo fra le scelte, il pulsante di
-            // rifiuto lo mette il sistema e metterne un altro fa fallire la
-            // costruzione della finestra.
-            if (autenticatori == BIOMETRIC_WEAK) setNegativeButtonText("Annulla")
-        }
+        // Niente pulsante di rifiuto scritto da noi: con il codice del
+        // dispositivo fra le scelte lo mette il sistema, e metterne un secondo
+        // fa fallire la costruzione della finestra.
+        .setAllowedAuthenticators(AUTENTICATORI)
         .build()
 
     prompt.authenticate(info)

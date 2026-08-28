@@ -786,3 +786,25 @@ tranne il campione di test, che è inventato riga per riga.
   server finto — spesa divisa in due categorie, tag, credito verso una persona,
   giroconto — e controllano che dall'altra parte i saldi coincidano conto per
   conto. Poi una modifica fatta dopo, e una cancellazione che non torna indietro.
+- **Il pavimento sale ad Android 11** (28 agosto) — `minSdk` da 26 a 30.
+  Chiesto per Android 15, fatto a 11: i due soli vincoli veri che il minSdk
+  basso imponeva si sciolgono entrambi lì, e salire più in alto avrebbe solo
+  tagliato fuori dei telefoni senza dare niente in cambio.
+
+  *SQLite.* Android 8 porta la 3.18, che non conosce `ON CONFLICT DO UPDATE`:
+  scrivere una riga arrivata dal server erano tre query — un SELECT per
+  guardare se c'era, poi un UPDATE oppure un INSERT. Android 11 porta la 3.28 e
+  l'UPSERT c'è dalla 3.24, quindi il dialetto SQLDelight sale alla 3.25 e la
+  scrittura torna una query sola. Sul primo travaso dello storico sono 2.400
+  interrogazioni in meno. Sul computer non c'era il problema: JDBC porta la sua
+  SQLite, molto più recente.
+
+  *Biometria.* Impronta e codice del telefono insieme non erano supportati su
+  Android 9 e 10, e serviva chiedere al sistema se accettava la combinazione e
+  ripiegare sulla sola impronta. Da Android 11 in su è sempre disponibile, e
+  quel ripiego era una strada che non poteva più percorrere nessuno.
+
+  **Quello che invece è rimasto**, e non per dimenticanza: Material You è API 31
+  e il permesso notifiche è API 33, quindi i loro controlli servono ancora su
+  Android 11 e 12. Toglierli avrebbe voluto dire un colore che non si può
+  chiedere e un permesso che non esiste — cioè un errore, non una semplificazione.

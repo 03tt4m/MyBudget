@@ -51,41 +51,21 @@ class AdattatoreTipiConto(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncAccountTypeById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateAccountType(
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                icon = campi.testo("icon"),
-                color = campi.testo("color"),
-                default_liquid = campi.numero("default_liquid") ?: 0L,
-                default_net_worth = campi.numero("default_net_worth") ?: 0L,
-                allows_negative = campi.numero("allows_negative") ?: 0L,
-                is_system = campi.numero("is_system") ?: 0L,
-                sort_order = campi.numero("sort_order") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertAccountType(
-                id = record.id,
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                icon = campi.testo("icon"),
-                color = campi.testo("color"),
-                default_liquid = campi.numero("default_liquid") ?: 0L,
-                default_net_worth = campi.numero("default_net_worth") ?: 0L,
-                allows_negative = campi.numero("allows_negative") ?: 0L,
-                is_system = campi.numero("is_system") ?: 0L,
-                sort_order = campi.numero("sort_order") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertAccountType(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            icon = campi.testo("icon"),
+            color = campi.testo("color"),
+            default_liquid = campi.numero("default_liquid") ?: 0L,
+            default_net_worth = campi.numero("default_net_worth") ?: 0L,
+            allows_negative = campi.numero("allows_negative") ?: 0L,
+            is_system = campi.numero("is_system") ?: 0L,
+            sort_order = campi.numero("sort_order") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Account_type) = SyncRecord(
@@ -128,39 +108,20 @@ class AdattatoreCategorie(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncCategoryById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateCategory(
-                ledger_id = ledgerId,
-                parent_id = campi.testo("parent_id"),
-                name = campi.testo("name") ?: "",
-                kind = campi.testo("kind") ?: "",
-                icon = campi.testo("icon"),
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                sort_order = campi.numero("sort_order") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertCategory(
-                id = record.id,
-                ledger_id = ledgerId,
-                parent_id = campi.testo("parent_id"),
-                name = campi.testo("name") ?: "",
-                kind = campi.testo("kind") ?: "",
-                icon = campi.testo("icon"),
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                sort_order = campi.numero("sort_order") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertCategory(
+            id = record.id,
+            ledger_id = ledgerId,
+            parent_id = campi.testo("parent_id"),
+            name = campi.testo("name") ?: "",
+            kind = campi.testo("kind") ?: "",
+            icon = campi.testo("icon"),
+            color = campi.testo("color"),
+            archived = campi.numero("archived") ?: 0L,
+            sort_order = campi.numero("sort_order") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Category) = SyncRecord(
@@ -202,31 +163,16 @@ class AdattatoreTag(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncTagById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateTag(
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertTag(
-                id = record.id,
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertTag(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            color = campi.testo("color"),
+            archived = campi.numero("archived") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Tag) = SyncRecord(
@@ -264,33 +210,17 @@ class AdattatorePersone(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncPersonById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdatePerson(
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                notes = campi.testo("notes"),
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertPerson(
-                id = record.id,
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                notes = campi.testo("notes"),
-                color = campi.testo("color"),
-                archived = campi.numero("archived") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertPerson(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            notes = campi.testo("notes"),
+            color = campi.testo("color"),
+            archived = campi.numero("archived") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Person) = SyncRecord(
@@ -329,63 +259,32 @@ class AdattatoreConti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncAccountById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateAccount(
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                type_id = campi.testo("type_id") ?: "",
-                currency = campi.testo("currency") ?: "",
-                opening_balance = campi.numero("opening_balance") ?: 0L,
-                opening_date = campi.numero("opening_date") ?: 0L,
-                needs_opening_balance = campi.numero("needs_opening_balance") ?: 0L,
-                counts_liquidity = campi.numero("counts_liquidity") ?: 0L,
-                counts_net_worth = campi.numero("counts_net_worth") ?: 0L,
-                archived = campi.numero("archived") ?: 0L,
-                archived_at = campi.numero("archived_at"),
-                closed = campi.numero("closed") ?: 0L,
-                closed_at = campi.numero("closed_at"),
-                low_balance_alert = campi.numero("low_balance_alert"),
-                color = campi.testo("color"),
-                icon = campi.testo("icon"),
-                notes = campi.testo("notes"),
-                sort_order = campi.numero("sort_order") ?: 0L,
-                cached_balance = campi.numero("cached_balance") ?: 0L,
-                cached_at = campi.numero("cached_at"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertAccount(
-                id = record.id,
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                type_id = campi.testo("type_id") ?: "",
-                currency = campi.testo("currency") ?: "",
-                opening_balance = campi.numero("opening_balance") ?: 0L,
-                opening_date = campi.numero("opening_date") ?: 0L,
-                needs_opening_balance = campi.numero("needs_opening_balance") ?: 0L,
-                counts_liquidity = campi.numero("counts_liquidity") ?: 0L,
-                counts_net_worth = campi.numero("counts_net_worth") ?: 0L,
-                archived = campi.numero("archived") ?: 0L,
-                archived_at = campi.numero("archived_at"),
-                closed = campi.numero("closed") ?: 0L,
-                closed_at = campi.numero("closed_at"),
-                low_balance_alert = campi.numero("low_balance_alert"),
-                color = campi.testo("color"),
-                icon = campi.testo("icon"),
-                notes = campi.testo("notes"),
-                sort_order = campi.numero("sort_order") ?: 0L,
-                cached_balance = campi.numero("cached_balance") ?: 0L,
-                cached_at = campi.numero("cached_at"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertAccount(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            type_id = campi.testo("type_id") ?: "",
+            currency = campi.testo("currency") ?: "",
+            opening_balance = campi.numero("opening_balance") ?: 0L,
+            opening_date = campi.numero("opening_date") ?: 0L,
+            needs_opening_balance = campi.numero("needs_opening_balance") ?: 0L,
+            counts_liquidity = campi.numero("counts_liquidity") ?: 0L,
+            counts_net_worth = campi.numero("counts_net_worth") ?: 0L,
+            archived = campi.numero("archived") ?: 0L,
+            archived_at = campi.numero("archived_at"),
+            closed = campi.numero("closed") ?: 0L,
+            closed_at = campi.numero("closed_at"),
+            low_balance_alert = campi.numero("low_balance_alert"),
+            color = campi.testo("color"),
+            icon = campi.testo("icon"),
+            notes = campi.testo("notes"),
+            sort_order = campi.numero("sort_order") ?: 0L,
+            cached_balance = campi.numero("cached_balance") ?: 0L,
+            cached_at = campi.numero("cached_at"),
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Account) = SyncRecord(
@@ -439,41 +338,21 @@ class AdattatoreCrediti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncClaimById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateClaim(
-                ledger_id = ledgerId,
-                txn_line_id = campi.testo("txn_line_id") ?: "",
-                person_id = campi.testo("person_id") ?: "",
-                expected_amount = campi.numero("expected_amount") ?: 0L,
-                currency = campi.testo("currency") ?: "",
-                status = campi.testo("status") ?: "",
-                opened_date = campi.numero("opened_date") ?: 0L,
-                closed_date = campi.numero("closed_date"),
-                notes = campi.testo("notes"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertClaim(
-                id = record.id,
-                ledger_id = ledgerId,
-                txn_line_id = campi.testo("txn_line_id") ?: "",
-                person_id = campi.testo("person_id") ?: "",
-                expected_amount = campi.numero("expected_amount") ?: 0L,
-                currency = campi.testo("currency") ?: "",
-                status = campi.testo("status") ?: "",
-                opened_date = campi.numero("opened_date") ?: 0L,
-                closed_date = campi.numero("closed_date"),
-                notes = campi.testo("notes"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertClaim(
+            id = record.id,
+            ledger_id = ledgerId,
+            txn_line_id = campi.testo("txn_line_id") ?: "",
+            person_id = campi.testo("person_id") ?: "",
+            expected_amount = campi.numero("expected_amount") ?: 0L,
+            currency = campi.testo("currency") ?: "",
+            status = campi.testo("status") ?: "",
+            opened_date = campi.numero("opened_date") ?: 0L,
+            closed_date = campi.numero("closed_date"),
+            notes = campi.testo("notes"),
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Claim) = SyncRecord(
@@ -516,35 +395,18 @@ class AdattatoreSaldature(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncClaimSettlementById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateClaimSettlement(
-                ledger_id = ledgerId,
-                claim_id = campi.testo("claim_id") ?: "",
-                txn_id = campi.testo("txn_id"),
-                amount = campi.numero("amount") ?: 0L,
-                settled_date = campi.numero("settled_date") ?: 0L,
-                notes = campi.testo("notes"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertClaimSettlement(
-                id = record.id,
-                ledger_id = ledgerId,
-                claim_id = campi.testo("claim_id") ?: "",
-                txn_id = campi.testo("txn_id"),
-                amount = campi.numero("amount") ?: 0L,
-                settled_date = campi.numero("settled_date") ?: 0L,
-                notes = campi.testo("notes"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertClaimSettlement(
+            id = record.id,
+            ledger_id = ledgerId,
+            claim_id = campi.testo("claim_id") ?: "",
+            txn_id = campi.testo("txn_id"),
+            amount = campi.numero("amount") ?: 0L,
+            settled_date = campi.numero("settled_date") ?: 0L,
+            notes = campi.testo("notes"),
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Claim_settlement) = SyncRecord(
@@ -584,43 +446,22 @@ class AdattatoreRicorrenti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncRecurrenceById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateRecurrence(
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                template_json = campi.testo("template_json") ?: "",
-                rule = campi.testo("rule") ?: "",
-                next_date = campi.numero("next_date"),
-                last_run_date = campi.numero("last_run_date"),
-                end_date = campi.numero("end_date"),
-                auto_create = campi.numero("auto_create") ?: 0L,
-                remind_days = campi.numero("remind_days") ?: 0L,
-                active = campi.numero("active") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertRecurrence(
-                id = record.id,
-                ledger_id = ledgerId,
-                name = campi.testo("name") ?: "",
-                template_json = campi.testo("template_json") ?: "",
-                rule = campi.testo("rule") ?: "",
-                next_date = campi.numero("next_date"),
-                last_run_date = campi.numero("last_run_date"),
-                end_date = campi.numero("end_date"),
-                auto_create = campi.numero("auto_create") ?: 0L,
-                remind_days = campi.numero("remind_days") ?: 0L,
-                active = campi.numero("active") ?: 0L,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertRecurrence(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            template_json = campi.testo("template_json") ?: "",
+            rule = campi.testo("rule") ?: "",
+            next_date = campi.numero("next_date"),
+            last_run_date = campi.numero("last_run_date"),
+            end_date = campi.numero("end_date"),
+            auto_create = campi.numero("auto_create") ?: 0L,
+            remind_days = campi.numero("remind_days") ?: 0L,
+            active = campi.numero("active") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     private fun comeRecord(riga: Recurrence) = SyncRecord(
@@ -664,45 +505,23 @@ class AdattatoreAvvisi(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        val esiste = db.syncQueries.syncNotificationSettingById(record.id)
-            .executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateNotificationSetting(
-                ledger_id = ledgerId,
-                kind = campi.testo("kind") ?: "",
-                enabled = campi.numero("enabled") ?: 0L,
-                frequency = campi.testo("frequency") ?: "",
-                time_of_day = campi.numero("time_of_day"),
-                day_of_week = campi.numero("day_of_week"),
-                day_of_month = campi.numero("day_of_month"),
-                threshold = campi.numero("threshold"),
-                scope_id = campi.testo("scope_id"),
-                last_fired_at = campi.numero("last_fired_at"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                interval_days = campi.numero("interval_days"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertNotificationSetting(
-                id = record.id,
-                ledger_id = ledgerId,
-                kind = campi.testo("kind") ?: "",
-                enabled = campi.numero("enabled") ?: 0L,
-                frequency = campi.testo("frequency") ?: "",
-                time_of_day = campi.numero("time_of_day"),
-                day_of_week = campi.numero("day_of_week"),
-                day_of_month = campi.numero("day_of_month"),
-                threshold = campi.numero("threshold"),
-                scope_id = campi.testo("scope_id"),
-                last_fired_at = campi.numero("last_fired_at"),
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                interval_days = campi.numero("interval_days"),
-            )
-        }
+        db.syncQueries.syncUpsertNotificationSetting(
+            id = record.id,
+            ledger_id = ledgerId,
+            kind = campi.testo("kind") ?: "",
+            enabled = campi.numero("enabled") ?: 0L,
+            frequency = campi.testo("frequency") ?: "",
+            time_of_day = campi.numero("time_of_day"),
+            day_of_week = campi.numero("day_of_week"),
+            day_of_month = campi.numero("day_of_month"),
+            threshold = campi.numero("threshold"),
+            scope_id = campi.testo("scope_id"),
+            last_fired_at = campi.numero("last_fired_at"),
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+            interval_days = campi.numero("interval_days"),
+        )
     }
 
     private fun comeRecord(riga: Notification_setting) = SyncRecord(

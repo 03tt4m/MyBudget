@@ -1,10 +1,10 @@
 package it.mybudget.android
 
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Build
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -102,15 +102,16 @@ private fun Root(
 
     var accessoInCorso by remember { mutableStateOf(false) }
 
-    // Da Android 13 le notifiche sono un permesso a parte. Si chiede quando lo
-    // si vuole usare e non all'avvio: un permesso chiesto prima di aver
-    // acceso niente e' un permesso negato.
+    // Le notifiche sono un permesso a parte. Si chiede quando lo si vuole usare
+    // e non all'avvio: un permesso chiesto prima di aver acceso niente e' un
+    // permesso negato.
     val contesto = LocalContext.current
     var permessoNotifiche by remember { mutableStateOf(puoAvvisare(contesto)) }
     val chiediPermesso = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { concesso -> permessoNotifiche = concesso }
     fun chiediPermessoNotifiche() {
+        // Prima di Android 13 il permesso non esiste: chiederlo fallirebbe.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             chiediPermesso.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -414,6 +415,9 @@ private fun MyBudgetTheme(
         Tema.CHIARO -> false
         else -> true
     }
+    // Material You esiste da Android 12, e il pavimento e' Android 11: il
+    // controllo resta, perche' chiamare quelle funzioni su un telefono che non
+    // le ha non e' un colore sbagliato, e' un errore.
     val dinamico = coloreDiSistema && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     var colors = when {

@@ -74,6 +74,15 @@ sqldelight {
             packageName.set("it.mybudget.core.db")
             srcDirs.setFrom("src/commonMain/sqldelight")
 
+            // Il dialetto e' il pavimento di SQLite su cui si puo' contare, e lo
+            // fissa il minSdk: Android 11 porta la 3.28, quindi la 3.25 e' la piu'
+            // alta che c'e' di sicuro anche sul telefono piu' vecchio ammesso.
+            // Serve per UPSERT (`ON CONFLICT DO UPDATE`, dalla 3.24), che e'
+            // quello che permette di scrivere una riga arrivata dal server con
+            // una query invece di due. Sul computer non c'e' mai stato un
+            // problema: JDBC porta la sua SQLite, molto piu' recente.
+            dialect("app.cash.sqldelight:sqlite-3-25-dialect:${libs.versions.sqldelight.get()}")
+
             // Lo schema e' congelato: sul telefono ci sono dati veri, e da
             // `1.sqm` in avanti ogni modifica alle tabelle richiede una
             // migrazione. Questa verifica controllerebbe che migrazione e

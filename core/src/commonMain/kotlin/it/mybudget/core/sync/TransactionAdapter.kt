@@ -106,40 +106,21 @@ class TransactionAdapter(
     }
 
     private fun scriviTesta(record: SyncRecord, campi: Map<String, SyncValue>) {
-        val esiste = db.syncQueries.syncTxnById(record.id).executeAsOneOrNull() != null
-        if (esiste) {
-            db.syncQueries.syncUpdateTxn(
-                ledger_id = ledgerId,
-                kind = campi.testo("kind") ?: "expense",
-                txn_date = campi.numero("txn_date") ?: 0L,
-                txn_time = campi.numero("txn_time"),
-                note = campi.testo("note"),
-                person_id = campi.testo("person_id"),
-                recurrence_id = campi.testo("recurrence_id"),
-                import_batch_id = campi.testo("import_batch_id"),
-                created_at = campi.numero("created_at") ?: record.updatedAt,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-                id = record.id,
-            )
-        } else {
-            db.syncQueries.syncInsertTxn(
-                id = record.id,
-                ledger_id = ledgerId,
-                kind = campi.testo("kind") ?: "expense",
-                txn_date = campi.numero("txn_date") ?: 0L,
-                txn_time = campi.numero("txn_time"),
-                note = campi.testo("note"),
-                person_id = campi.testo("person_id"),
-                recurrence_id = campi.testo("recurrence_id"),
-                import_batch_id = campi.testo("import_batch_id"),
-                created_at = campi.numero("created_at") ?: record.updatedAt,
-                updated_at = record.updatedAt,
-                deleted_at = campi.numero("deleted_at"),
-                modified_by = campi.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertTxn(
+            id = record.id,
+            ledger_id = ledgerId,
+            kind = campi.testo("kind") ?: "expense",
+            txn_date = campi.numero("txn_date") ?: 0L,
+            txn_time = campi.numero("txn_time"),
+            note = campi.testo("note"),
+            person_id = campi.testo("person_id"),
+            recurrence_id = campi.testo("recurrence_id"),
+            import_batch_id = campi.testo("import_batch_id"),
+            created_at = campi.numero("created_at") ?: record.updatedAt,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
     }
 
     /** @return gli id delle righe che il documento porta, quelle da tenere vive. */
@@ -149,52 +130,28 @@ class TransactionAdapter(
         quando: Long,
     ): List<String> = righe.mapIndexed { posto, linea ->
         val id = linea.testo("id") ?: "$txnId-$posto"
-        val esiste = db.syncQueries.syncTxnLineById(id).executeAsOneOrNull() != null
-
-        if (esiste) {
-            db.syncQueries.syncUpdateTxnLine(
-                txn_id = txnId,
-                ledger_id = ledgerId,
-                account_id = linea.testo("account_id") ?: "",
-                category_id = linea.testo("category_id"),
-                amount = linea.numero("amount") ?: 0L,
-                currency = linea.testo("currency") ?: "EUR",
-                amount_base = linea.numero("amount_base") ?: 0L,
-                base_currency = linea.testo("base_currency") ?: "EUR",
-                applied_rate = linea.decimale("applied_rate"),
-                reference_rate = linea.decimale("reference_rate"),
-                direction = linea.testo("direction") ?: "out",
-                line_note = linea.testo("line_note"),
-                sort_order = linea.numero("sort_order") ?: posto.toLong(),
-                updated_at = linea.numero("updated_at") ?: quando,
-                // Una riga che arriva dentro il documento e' viva: se fosse
-                // stata cancellata non ci sarebbe. Rimetterla a nullo e' quello
-                // che la fa tornare dopo un ripensamento.
-                deleted_at = null,
-                modified_by = linea.testo("modified_by"),
-                id = id,
-            )
-        } else {
-            db.syncQueries.syncInsertTxnLine(
-                id = id,
-                txn_id = txnId,
-                ledger_id = ledgerId,
-                account_id = linea.testo("account_id") ?: "",
-                category_id = linea.testo("category_id"),
-                amount = linea.numero("amount") ?: 0L,
-                currency = linea.testo("currency") ?: "EUR",
-                amount_base = linea.numero("amount_base") ?: 0L,
-                base_currency = linea.testo("base_currency") ?: "EUR",
-                applied_rate = linea.decimale("applied_rate"),
-                reference_rate = linea.decimale("reference_rate"),
-                direction = linea.testo("direction") ?: "out",
-                line_note = linea.testo("line_note"),
-                sort_order = linea.numero("sort_order") ?: posto.toLong(),
-                updated_at = linea.numero("updated_at") ?: quando,
-                deleted_at = null,
-                modified_by = linea.testo("modified_by"),
-            )
-        }
+        db.syncQueries.syncUpsertTxnLine(
+            id = id,
+            txn_id = txnId,
+            ledger_id = ledgerId,
+            account_id = linea.testo("account_id") ?: "",
+            category_id = linea.testo("category_id"),
+            amount = linea.numero("amount") ?: 0L,
+            currency = linea.testo("currency") ?: "EUR",
+            amount_base = linea.numero("amount_base") ?: 0L,
+            base_currency = linea.testo("base_currency") ?: "EUR",
+            applied_rate = linea.decimale("applied_rate"),
+            reference_rate = linea.decimale("reference_rate"),
+            direction = linea.testo("direction") ?: "out",
+            line_note = linea.testo("line_note"),
+            sort_order = linea.numero("sort_order") ?: posto.toLong(),
+            updated_at = linea.numero("updated_at") ?: quando,
+            // Una riga che arriva dentro il documento e' viva: se fosse stata
+            // cancellata non ci sarebbe. Rimetterla a nullo e' quello che la fa
+            // tornare dopo un ripensamento.
+            deleted_at = null,
+            modified_by = linea.testo("modified_by"),
+        )
         id
     }
 

@@ -128,25 +128,22 @@ LIMIT :limite;
 syncAccountTypeById:
 SELECT * FROM account_type WHERE id = :id;
 
-syncInsertAccountType:
+syncUpsertAccountType:
 INSERT INTO account_type (id, ledger_id, name, icon, color, default_liquid, default_net_worth, allows_negative, is_system, sort_order, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :icon, :color, :default_liquid, :default_net_worth, :allows_negative, :is_system, :sort_order, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateAccountType:
-UPDATE account_type SET
-    ledger_id = :ledger_id,
-    name = :name,
-    icon = :icon,
-    color = :color,
-    default_liquid = :default_liquid,
-    default_net_worth = :default_net_worth,
-    allows_negative = :allows_negative,
-    is_system = :is_system,
-    sort_order = :sort_order,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :name, :icon, :color, :default_liquid, :default_net_worth, :allows_negative, :is_system, :sort_order, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    icon = excluded.icon,
+    color = excluded.color,
+    default_liquid = excluded.default_liquid,
+    default_net_worth = excluded.default_net_worth,
+    allows_negative = excluded.allows_negative,
+    is_system = excluded.is_system,
+    sort_order = excluded.sort_order,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -160,36 +157,33 @@ LIMIT :limite;
 syncAccountById:
 SELECT * FROM account WHERE id = :id;
 
-syncInsertAccount:
+syncUpsertAccount:
 INSERT INTO account (id, ledger_id, name, type_id, currency, opening_balance, opening_date, needs_opening_balance, counts_liquidity, counts_net_worth, archived, archived_at, closed, closed_at, low_balance_alert, color, icon, notes, sort_order, cached_balance, cached_at, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :type_id, :currency, :opening_balance, :opening_date, :needs_opening_balance, :counts_liquidity, :counts_net_worth, :archived, :archived_at, :closed, :closed_at, :low_balance_alert, :color, :icon, :notes, :sort_order, :cached_balance, :cached_at, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateAccount:
-UPDATE account SET
-    ledger_id = :ledger_id,
-    name = :name,
-    type_id = :type_id,
-    currency = :currency,
-    opening_balance = :opening_balance,
-    opening_date = :opening_date,
-    needs_opening_balance = :needs_opening_balance,
-    counts_liquidity = :counts_liquidity,
-    counts_net_worth = :counts_net_worth,
-    archived = :archived,
-    archived_at = :archived_at,
-    closed = :closed,
-    closed_at = :closed_at,
-    low_balance_alert = :low_balance_alert,
-    color = :color,
-    icon = :icon,
-    notes = :notes,
-    sort_order = :sort_order,
-    cached_balance = :cached_balance,
-    cached_at = :cached_at,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :name, :type_id, :currency, :opening_balance, :opening_date, :needs_opening_balance, :counts_liquidity, :counts_net_worth, :archived, :archived_at, :closed, :closed_at, :low_balance_alert, :color, :icon, :notes, :sort_order, :cached_balance, :cached_at, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    type_id = excluded.type_id,
+    currency = excluded.currency,
+    opening_balance = excluded.opening_balance,
+    opening_date = excluded.opening_date,
+    needs_opening_balance = excluded.needs_opening_balance,
+    counts_liquidity = excluded.counts_liquidity,
+    counts_net_worth = excluded.counts_net_worth,
+    archived = excluded.archived,
+    archived_at = excluded.archived_at,
+    closed = excluded.closed,
+    closed_at = excluded.closed_at,
+    low_balance_alert = excluded.low_balance_alert,
+    color = excluded.color,
+    icon = excluded.icon,
+    notes = excluded.notes,
+    sort_order = excluded.sort_order,
+    cached_balance = excluded.cached_balance,
+    cached_at = excluded.cached_at,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -203,24 +197,21 @@ LIMIT :limite;
 syncCategoryById:
 SELECT * FROM category WHERE id = :id;
 
-syncInsertCategory:
+syncUpsertCategory:
 INSERT INTO category (id, ledger_id, parent_id, name, kind, icon, color, archived, sort_order, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :parent_id, :name, :kind, :icon, :color, :archived, :sort_order, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateCategory:
-UPDATE category SET
-    ledger_id = :ledger_id,
-    parent_id = :parent_id,
-    name = :name,
-    kind = :kind,
-    icon = :icon,
-    color = :color,
-    archived = :archived,
-    sort_order = :sort_order,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :parent_id, :name, :kind, :icon, :color, :archived, :sort_order, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    parent_id = excluded.parent_id,
+    name = excluded.name,
+    kind = excluded.kind,
+    icon = excluded.icon,
+    color = excluded.color,
+    archived = excluded.archived,
+    sort_order = excluded.sort_order,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -234,20 +225,17 @@ LIMIT :limite;
 syncTagById:
 SELECT * FROM tag WHERE id = :id;
 
-syncInsertTag:
+syncUpsertTag:
 INSERT INTO tag (id, ledger_id, name, color, archived, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :color, :archived, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateTag:
-UPDATE tag SET
-    ledger_id = :ledger_id,
-    name = :name,
-    color = :color,
-    archived = :archived,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :name, :color, :archived, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    color = excluded.color,
+    archived = excluded.archived,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -261,21 +249,18 @@ LIMIT :limite;
 syncPersonById:
 SELECT * FROM person WHERE id = :id;
 
-syncInsertPerson:
+syncUpsertPerson:
 INSERT INTO person (id, ledger_id, name, notes, color, archived, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :notes, :color, :archived, :updated_at, :deleted_at, :modified_by);
-
-syncUpdatePerson:
-UPDATE person SET
-    ledger_id = :ledger_id,
-    name = :name,
-    notes = :notes,
-    color = :color,
-    archived = :archived,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :name, :notes, :color, :archived, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    notes = excluded.notes,
+    color = excluded.color,
+    archived = excluded.archived,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -289,25 +274,22 @@ LIMIT :limite;
 syncTxnById:
 SELECT * FROM txn WHERE id = :id;
 
-syncInsertTxn:
+syncUpsertTxn:
 INSERT INTO txn (id, ledger_id, kind, txn_date, txn_time, note, person_id, recurrence_id, import_batch_id, created_at, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :kind, :txn_date, :txn_time, :note, :person_id, :recurrence_id, :import_batch_id, :created_at, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateTxn:
-UPDATE txn SET
-    ledger_id = :ledger_id,
-    kind = :kind,
-    txn_date = :txn_date,
-    txn_time = :txn_time,
-    note = :note,
-    person_id = :person_id,
-    recurrence_id = :recurrence_id,
-    import_batch_id = :import_batch_id,
-    created_at = :created_at,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :kind, :txn_date, :txn_time, :note, :person_id, :recurrence_id, :import_batch_id, :created_at, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    kind = excluded.kind,
+    txn_date = excluded.txn_date,
+    txn_time = excluded.txn_time,
+    note = excluded.note,
+    person_id = excluded.person_id,
+    recurrence_id = excluded.recurrence_id,
+    import_batch_id = excluded.import_batch_id,
+    created_at = excluded.created_at,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -321,29 +303,26 @@ LIMIT :limite;
 syncTxnLineById:
 SELECT * FROM txn_line WHERE id = :id;
 
-syncInsertTxnLine:
+syncUpsertTxnLine:
 INSERT INTO txn_line (id, txn_id, ledger_id, account_id, category_id, amount, currency, amount_base, base_currency, applied_rate, reference_rate, direction, line_note, sort_order, updated_at, deleted_at, modified_by)
-VALUES (:id, :txn_id, :ledger_id, :account_id, :category_id, :amount, :currency, :amount_base, :base_currency, :applied_rate, :reference_rate, :direction, :line_note, :sort_order, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateTxnLine:
-UPDATE txn_line SET
-    txn_id = :txn_id,
-    ledger_id = :ledger_id,
-    account_id = :account_id,
-    category_id = :category_id,
-    amount = :amount,
-    currency = :currency,
-    amount_base = :amount_base,
-    base_currency = :base_currency,
-    applied_rate = :applied_rate,
-    reference_rate = :reference_rate,
-    direction = :direction,
-    line_note = :line_note,
-    sort_order = :sort_order,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :txn_id, :ledger_id, :account_id, :category_id, :amount, :currency, :amount_base, :base_currency, :applied_rate, :reference_rate, :direction, :line_note, :sort_order, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    txn_id = excluded.txn_id,
+    ledger_id = excluded.ledger_id,
+    account_id = excluded.account_id,
+    category_id = excluded.category_id,
+    amount = excluded.amount,
+    currency = excluded.currency,
+    amount_base = excluded.amount_base,
+    base_currency = excluded.base_currency,
+    applied_rate = excluded.applied_rate,
+    reference_rate = excluded.reference_rate,
+    direction = excluded.direction,
+    line_note = excluded.line_note,
+    sort_order = excluded.sort_order,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -357,25 +336,22 @@ LIMIT :limite;
 syncClaimById:
 SELECT * FROM claim WHERE id = :id;
 
-syncInsertClaim:
+syncUpsertClaim:
 INSERT INTO claim (id, ledger_id, txn_line_id, person_id, expected_amount, currency, status, opened_date, closed_date, notes, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :txn_line_id, :person_id, :expected_amount, :currency, :status, :opened_date, :closed_date, :notes, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateClaim:
-UPDATE claim SET
-    ledger_id = :ledger_id,
-    txn_line_id = :txn_line_id,
-    person_id = :person_id,
-    expected_amount = :expected_amount,
-    currency = :currency,
-    status = :status,
-    opened_date = :opened_date,
-    closed_date = :closed_date,
-    notes = :notes,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :txn_line_id, :person_id, :expected_amount, :currency, :status, :opened_date, :closed_date, :notes, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    txn_line_id = excluded.txn_line_id,
+    person_id = excluded.person_id,
+    expected_amount = excluded.expected_amount,
+    currency = excluded.currency,
+    status = excluded.status,
+    opened_date = excluded.opened_date,
+    closed_date = excluded.closed_date,
+    notes = excluded.notes,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -389,22 +365,19 @@ LIMIT :limite;
 syncClaimSettlementById:
 SELECT * FROM claim_settlement WHERE id = :id;
 
-syncInsertClaimSettlement:
+syncUpsertClaimSettlement:
 INSERT INTO claim_settlement (id, ledger_id, claim_id, txn_id, amount, settled_date, notes, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :claim_id, :txn_id, :amount, :settled_date, :notes, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateClaimSettlement:
-UPDATE claim_settlement SET
-    ledger_id = :ledger_id,
-    claim_id = :claim_id,
-    txn_id = :txn_id,
-    amount = :amount,
-    settled_date = :settled_date,
-    notes = :notes,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :claim_id, :txn_id, :amount, :settled_date, :notes, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    claim_id = excluded.claim_id,
+    txn_id = excluded.txn_id,
+    amount = excluded.amount,
+    settled_date = excluded.settled_date,
+    notes = excluded.notes,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -418,26 +391,23 @@ LIMIT :limite;
 syncRecurrenceById:
 SELECT * FROM recurrence WHERE id = :id;
 
-syncInsertRecurrence:
+syncUpsertRecurrence:
 INSERT INTO recurrence (id, ledger_id, name, template_json, rule, next_date, last_run_date, end_date, auto_create, remind_days, active, updated_at, deleted_at, modified_by)
-VALUES (:id, :ledger_id, :name, :template_json, :rule, :next_date, :last_run_date, :end_date, :auto_create, :remind_days, :active, :updated_at, :deleted_at, :modified_by);
-
-syncUpdateRecurrence:
-UPDATE recurrence SET
-    ledger_id = :ledger_id,
-    name = :name,
-    template_json = :template_json,
-    rule = :rule,
-    next_date = :next_date,
-    last_run_date = :last_run_date,
-    end_date = :end_date,
-    auto_create = :auto_create,
-    remind_days = :remind_days,
-    active = :active,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by
-WHERE id = :id;
+VALUES (:id, :ledger_id, :name, :template_json, :rule, :next_date, :last_run_date, :end_date, :auto_create, :remind_days, :active, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    template_json = excluded.template_json,
+    rule = excluded.rule,
+    next_date = excluded.next_date,
+    last_run_date = excluded.last_run_date,
+    end_date = excluded.end_date,
+    auto_create = excluded.auto_create,
+    remind_days = excluded.remind_days,
+    active = excluded.active,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
 
 -- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
 -- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
@@ -451,27 +421,24 @@ LIMIT :limite;
 syncNotificationSettingById:
 SELECT * FROM notification_setting WHERE id = :id;
 
-syncInsertNotificationSetting:
+syncUpsertNotificationSetting:
 INSERT INTO notification_setting (id, ledger_id, kind, enabled, frequency, time_of_day, day_of_week, day_of_month, threshold, scope_id, last_fired_at, updated_at, deleted_at, modified_by, interval_days)
-VALUES (:id, :ledger_id, :kind, :enabled, :frequency, :time_of_day, :day_of_week, :day_of_month, :threshold, :scope_id, :last_fired_at, :updated_at, :deleted_at, :modified_by, :interval_days);
-
-syncUpdateNotificationSetting:
-UPDATE notification_setting SET
-    ledger_id = :ledger_id,
-    kind = :kind,
-    enabled = :enabled,
-    frequency = :frequency,
-    time_of_day = :time_of_day,
-    day_of_week = :day_of_week,
-    day_of_month = :day_of_month,
-    threshold = :threshold,
-    scope_id = :scope_id,
-    last_fired_at = :last_fired_at,
-    updated_at = :updated_at,
-    deleted_at = :deleted_at,
-    modified_by = :modified_by,
-    interval_days = :interval_days
-WHERE id = :id;
+VALUES (:id, :ledger_id, :kind, :enabled, :frequency, :time_of_day, :day_of_week, :day_of_month, :threshold, :scope_id, :last_fired_at, :updated_at, :deleted_at, :modified_by, :interval_days)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    kind = excluded.kind,
+    enabled = excluded.enabled,
+    frequency = excluded.frequency,
+    time_of_day = excluded.time_of_day,
+    day_of_week = excluded.day_of_week,
+    day_of_month = excluded.day_of_month,
+    threshold = excluded.threshold,
+    scope_id = excluded.scope_id,
+    last_fired_at = excluded.last_fired_at,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by,
+    interval_days = excluded.interval_days;
 
 syncLinesOfTxn:
 SELECT * FROM txn_line WHERE txn_id = :txnId ORDER BY sort_order;

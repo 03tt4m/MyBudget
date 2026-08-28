@@ -100,7 +100,6 @@ private const val CANALE = "mybudget.avvisi"
  * dentro l'app.
  */
 fun preparaCanale(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val canale = NotificationChannel(
         CANALE,
         "Promemoria",
@@ -112,7 +111,13 @@ fun preparaCanale(context: Context) {
         ?.createNotificationChannel(canale)
 }
 
-/** Se il sistema ci lascia parlare. Da Android 13 e' un permesso da chiedere. */
+/**
+ * Se il sistema ci lascia parlare.
+ *
+ * Da Android 13 le notifiche sono un permesso a parte; prima non esisteva
+ * proprio, e chiederlo lo stesso vorrebbe dire vederselo negare - su Android 11
+ * e 12 l'app direbbe di non poter avvisare mentre le notifiche funzionano.
+ */
 fun puoAvvisare(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

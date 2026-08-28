@@ -9,7 +9,7 @@ serialization = "1.11.0"
 ktor = "3.5.2"
 
 androidCompileSdk = "37"
-androidMinSdk = "26"
+androidMinSdk = "30"
 androidTargetSdk = "37"
 
 activityCompose = "1.13.0"

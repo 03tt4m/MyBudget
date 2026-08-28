@@ -7,18 +7,15 @@ sarebbe un dato che smette di viaggiare senza che nessuno se ne accorga - e in
 una sincronizzazione un dato che non viaggia e' un dato perso su un dispositivo
 e vivo sull'altro. Qui l'elenco lo legge lo schema.
 
-Scrivere una riga arrivata dal server sono **due** query, un UPDATE e un
-INSERT, e chi chiama sceglie dopo aver guardato se la riga c'e' gia'. Le due
-scorciatoie non si possono usare:
+Scrivere una riga arrivata dal server e' un UPSERT: `ON CONFLICT DO UPDATE`.
+Non `INSERT OR REPLACE`, che cancella la riga in conflitto prima di riscriverla
+- e con le chiavi esterne accese cancellare un conto a cui puntano dei movimenti
+fallisce, mentre su una transazione staccherebbe i crediti attaccati alle sue
+righe. Aggiornare al suo posto non tocca nessun riferimento.
 
-- `INSERT OR REPLACE` cancella la riga in conflitto prima di riscriverla, e con
-  le chiavi esterne accese cancellare un conto a cui puntano dei movimenti
-  fallisce. Su una transazione staccherebbe anche i crediti attaccati alle sue
-  righe.
-- `ON CONFLICT DO UPDATE` risolverebbe tutto in una query sola, ma esiste da
-  SQLite 3.24 e l'app arriva ad Android 8, che ne ha la 3.18. Una sincronizzazione
-  che funziona sul telefono nuovo e muore su quello vecchio e' peggio di due
-  query.
+L'UPSERT esiste da SQLite 3.24, e ci si puo' contare da quando il pavimento e'
+Android 11, che porta la 3.28. Prima erano due query: un SELECT per guardare se
+la riga c'era, e poi un UPDATE oppure un INSERT.
 """
 import io
 import os
@@ -97,22 +94,18 @@ def genera(schema):
         pezzi.append(
             "sync{n}ById:\nSELECT * FROM {t} WHERE id = :id;".format(n=nome, t=tabella)
         )
+        aggiornamenti = ",\n    ".join(
+            "{c} = excluded.{c}".format(c=c) for c in cols if c != "id"
+        )
         pezzi.append(
-            "syncInsert{n}:\n"
-            "INSERT INTO {t} ({cols})\nVALUES ({par});".format(
+            "syncUpsert{n}:\n"
+            "INSERT INTO {t} ({cols})\nVALUES ({par})\n"
+            "ON CONFLICT(id) DO UPDATE SET\n    {agg};".format(
                 n=nome,
                 t=tabella,
                 cols=", ".join(cols),
                 par=", ".join(":" + c for c in cols),
-            )
-        )
-        aggiornamenti = ",\n    ".join(
-            "{c} = :{c}".format(c=c) for c in cols if c != "id"
-        )
-        pezzi.append(
-            "syncUpdate{n}:\n"
-            "UPDATE {t} SET\n    {agg}\nWHERE id = :id;".format(
-                n=nome, t=tabella, agg=aggiornamenti
+                agg=aggiornamenti,
             )
         )
 
