@@ -75,13 +75,12 @@ sqldelight {
             srcDirs.setFrom("src/commonMain/sqldelight")
 
             // Il dialetto e' il pavimento di SQLite su cui si puo' contare, e lo
-            // fissa il minSdk: Android 11 porta la 3.28, quindi la 3.25 e' la piu'
-            // alta che c'e' di sicuro anche sul telefono piu' vecchio ammesso.
-            // Serve per UPSERT (`ON CONFLICT DO UPDATE`, dalla 3.24), che e'
-            // quello che permette di scrivere una riga arrivata dal server con
-            // una query invece di due. Sul computer non c'e' mai stato un
-            // problema: JDBC porta la sua SQLite, molto piu' recente.
-            dialect("app.cash.sqldelight:sqlite-3-25-dialect:${libs.versions.sqldelight.get()}")
+            // fissa il minSdk: Android 15 porta una 3.4x, quindi si puo' usare la
+            // piu' alta che SQLDelight offra. Serve soprattutto per UPSERT
+            // (`ON CONFLICT DO UPDATE`), che permette di scrivere una riga
+            // arrivata dal server con una query invece di tre. Sul computer non
+            // c'e' mai stato un problema: JDBC porta la sua SQLite.
+            dialect("app.cash.sqldelight:sqlite-3-38-dialect:${libs.versions.sqldelight.get()}")
 
             // Lo schema e' congelato: sul telefono ci sono dati veri, e da
             // `1.sqm` in avanti ogni modifica alle tabelle richiede una

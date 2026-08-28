@@ -251,15 +251,10 @@ fun SchermataImpostazioni(
                         // all'app. Qui e' una tendina di nove voci.
                         val diSistema = remember(revisione) { preferenze.coloreDiSistema }
                         val scelto = remember(revisione) { preferenze.colore }
-                        val vecchio =
-                            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
                         RigaTendina(
                             etichetta = "Colore principale",
-                            nota = when {
-                                !diSistema -> "Uno degli otto che si leggono sul chiaro e sullo scuro"
-                                vecchio -> "Il tuo Android è troppo vecchio: vale il colore scelto a mano"
-                                else -> "Segue lo sfondo del telefono"
-                            },
+                            nota = if (diSistema) "Segue lo sfondo del telefono"
+                            else "Uno degli otto che si leggono sul chiaro e sullo scuro",
                             scelto = if (diSistema) null else Preferenze.COLORI.firstOrNull { it.hex == scelto },
                             voci = listOf<ColorePreferito?>(null) + Preferenze.COLORI,
                             nome = { it?.nome ?: "Quello del sistema" },

@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.os.Build
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -111,10 +110,7 @@ private fun Root(
         ActivityResultContracts.RequestPermission()
     ) { concesso -> permessoNotifiche = concesso }
     fun chiediPermessoNotifiche() {
-        // Prima di Android 13 il permesso non esiste: chiederlo fallirebbe.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            chiediPermesso.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
+        chiediPermesso.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
@@ -398,9 +394,9 @@ private data class Editor(
  * dove arriva il colore principale. Tenerle separate evita la combinazione
  * assurda - "AMOLED chiaro" - senza doverla vietare a mano.
  *
- * Il colore di sistema (Material You) esiste solo da Android 12 in su: sotto,
- * la spunta non cambierebbe niente e il colore arriva comunque da quello
- * scelto a mano.
+ * Il colore di sistema (Material You) c'e' sempre: esiste da Android 12 e il
+ * pavimento dell'app e' Android 15, quindi nessun telefono che possa
+ * installarla ne e' senza.
  */
 @Composable
 private fun MyBudgetTheme(
@@ -415,14 +411,9 @@ private fun MyBudgetTheme(
         Tema.CHIARO -> false
         else -> true
     }
-    // Material You esiste da Android 12, e il pavimento e' Android 11: il
-    // controllo resta, perche' chiamare quelle funzioni su un telefono che non
-    // le ha non e' un colore sbagliato, e' un errore.
-    val dinamico = coloreDiSistema && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
     var colors = when {
-        dinamico && scuro -> dynamicDarkColorScheme(context)
-        dinamico -> dynamicLightColorScheme(context)
+        coloreDiSistema && scuro -> dynamicDarkColorScheme(context)
+        coloreDiSistema -> dynamicLightColorScheme(context)
         scuro -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = true)
         else -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = false)
     }

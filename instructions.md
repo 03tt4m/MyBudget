@@ -786,25 +786,28 @@ tranne il campione di test, che è inventato riga per riga.
   server finto — spesa divisa in due categorie, tag, credito verso una persona,
   giroconto — e controllano che dall'altra parte i saldi coincidano conto per
   conto. Poi una modifica fatta dopo, e una cancellazione che non torna indietro.
-- **Il pavimento sale ad Android 11** (28 agosto) — `minSdk` da 26 a 30.
-  Chiesto per Android 15, fatto a 11: i due soli vincoli veri che il minSdk
-  basso imponeva si sciolgono entrambi lì, e salire più in alto avrebbe solo
-  tagliato fuori dei telefoni senza dare niente in cambio.
+- **Il pavimento sale ad Android 15** (28 agosto) — `minSdk` da 26 a 35, e via
+  ogni ramo che esisteva solo per i telefoni sotto quella soglia. Nel codice
+  Android non resta **nessun** `SDK_INT`: quello che si può chiamare, si chiama.
 
   *SQLite.* Android 8 porta la 3.18, che non conosce `ON CONFLICT DO UPDATE`:
   scrivere una riga arrivata dal server erano tre query — un SELECT per
-  guardare se c'era, poi un UPDATE oppure un INSERT. Android 11 porta la 3.28 e
-  l'UPSERT c'è dalla 3.24, quindi il dialetto SQLDelight sale alla 3.25 e la
-  scrittura torna una query sola. Sul primo travaso dello storico sono 2.400
-  interrogazioni in meno. Sul computer non c'era il problema: JDBC porta la sua
-  SQLite, molto più recente.
+  guardare se c'era, poi un UPDATE oppure un INSERT. Adesso il dialetto
+  SQLDelight è alla 3.38 e la scrittura è una query sola: sul primo travaso
+  dello storico sono 2.400 interrogazioni in meno. Sul computer non c'era il
+  problema: JDBC porta la sua SQLite.
 
   *Biometria.* Impronta e codice del telefono insieme non erano supportati su
   Android 9 e 10, e serviva chiedere al sistema se accettava la combinazione e
-  ripiegare sulla sola impronta. Da Android 11 in su è sempre disponibile, e
-  quel ripiego era una strada che non poteva più percorrere nessuno.
+  ripiegare sulla sola impronta. Adesso è una costante.
 
-  **Quello che invece è rimasto**, e non per dimenticanza: Material You è API 31
-  e il permesso notifiche è API 33, quindi i loro controlli servono ancora su
-  Android 11 e 12. Toglierli avrebbe voluto dire un colore che non si può
-  chiedere e un permesso che non esiste — cioè un errore, non una semplificazione.
+  *Material You* e il *permesso notifiche* non hanno più il loro controllo: il
+  primo esiste da Android 12, il secondo da Android 13, e sotto il pavimento
+  non c'è più niente. Sparisce anche la riga "Il tuo Android è troppo vecchio"
+  dalle impostazioni, che non poteva più comparire a nessuno.
+
+  **Il prezzo, detto una volta:** l'app si installa solo da Android 15 in su.
+  Non è un problema per il telefono di adesso, ed è un numero solo in
+  `libs.versions.toml` se un domani servisse riabbassarlo — ma il dialetto
+  SQLite andrebbe riabbassato con lui, altrimenti l'UPSERT muore sul telefono
+  vecchio invece che in compilazione.

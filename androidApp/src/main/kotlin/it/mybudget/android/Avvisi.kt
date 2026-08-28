@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -111,16 +110,9 @@ fun preparaCanale(context: Context) {
         ?.createNotificationChannel(canale)
 }
 
-/**
- * Se il sistema ci lascia parlare.
- *
- * Da Android 13 le notifiche sono un permesso a parte; prima non esisteva
- * proprio, e chiederlo lo stesso vorrebbe dire vederselo negare - su Android 11
- * e 12 l'app direbbe di non poter avvisare mentre le notifiche funzionano.
- */
+/** Se il sistema ci lascia parlare: le notifiche sono un permesso da chiedere. */
 fun puoAvvisare(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
 /** @return se la notifica e' uscita davvero. */
