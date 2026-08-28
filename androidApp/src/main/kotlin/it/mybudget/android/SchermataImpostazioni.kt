@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,9 +86,12 @@ fun SchermataImpostazioni(
     erroreAccesso: String?,
     onAccedi: () -> Unit,
     onEsci: () -> Unit,
+    /** Cancella l'account dal progetto, non solo la sessione di qui. */
+    onRevoca: () -> Unit,
     onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
 ) {
+    var confermaRevoca by remember { mutableStateOf(false) }
     val elenco = remember { conti.overview() }
     val saldo = remember { conti.balanceFor() }
     // Le preferenze si rileggono a ogni tocco: sono quattro valori in un file,
@@ -119,6 +123,32 @@ fun SchermataImpostazioni(
         if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
         else AvvisiWorker.spegni(contesto)
         revisione++
+    }
+
+    // Non si disfa rientrando, quindi si dice prima cosa succede - e
+    // soprattutto cosa **non** succede: i movimenti non si toccano.
+    if (confermaRevoca) {
+        AlertDialog(
+            onDismissRequest = { confermaRevoca = false },
+            title = { Text("Revocare l'accesso?") },
+            text = {
+                Text(
+                    "L'account viene cancellato dal progetto: MyBudget non saprà più chi sei, " +
+                        "e Google smetterà di proporlo in automatico.\n\n" +
+                        "I tuoi movimenti restano dove sono, su questo dispositivo: " +
+                        "non sono nell'account, sono nel telefono.\n\n" +
+                        "Rientrando si parte da un account nuovo. Non si torna indietro."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confermaRevoca = false; onRevoca() }) {
+                    Text("Revoca", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaRevoca = false }) { Text("Annulla") }
+            },
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -169,7 +199,19 @@ fun SchermataImpostazioni(
                                 Text("Accesso in corso…", style = MaterialTheme.typography.bodySmall)
                             }
                         } else if (emailAccount != null) {
-                            OutlinedButton(onClick = onEsci) { Text("Esci dall'account") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(onClick = onEsci) { Text("Esci") }
+                                Spacer(Modifier.width(8.dp))
+                                // Uscire e revocare sono due cose diverse e la
+                                // differenza conta: la prima si disfa
+                                // rientrando, la seconda no.
+                                TextButton(onClick = { confermaRevoca = true }) {
+                                    Text(
+                                        "Revoca l'accesso",
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                         } else {
                             OutlinedButton(onClick = onAccedi) { Text("Accedi con Google") }
                         }
@@ -224,6 +266,74 @@ fun SchermataImpostazioni(
                                 }
                                 cambiata()
                             },
+                        )
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Sicurezza")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        val stato = remember { statoBlocco(contesto) }
+                        val acceso = remember(revisione) { preferenze.bloccoConImpronta }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Chiedi di sbloccare", fontWeight = FontWeight.Medium)
+                                Text(
+                                    when (stato) {
+                                        StatoBlocco.DISPONIBILE ->
+                                            "All'apertura e ogni volta che l'app torna in " +
+                                                "primo piano. Vale l'impronta o il codice del " +
+                                                "telefono: con la sola impronta, un sensore " +
+                                                "rotto chiuderebbe fuori dai propri conti."
+                                        StatoBlocco.DA_CONFIGURARE ->
+                                            "Prima serve un'impronta o un codice di sblocco " +
+                                                "nelle impostazioni del telefono: MyBudget usa " +
+                                                "quelli, non ne aggiunge di suoi."
+                                        StatoBlocco.ASSENTE ->
+                                            "Questo telefono non ha nessuna serratura che si " +
+                                                "possa usare."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(
+                                checked = acceso && stato == StatoBlocco.DISPONIBILE,
+                                enabled = stato == StatoBlocco.DISPONIBILE,
+                                onCheckedChange = {
+                                    preferenze.bloccoConImpronta = it
+                                    cambiata()
+                                },
+                            )
+                        }
+
+                        if (acceso && stato == StatoBlocco.DISPONIBILE) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Comincia dalla prossima apertura: adesso sei già dentro, e " +
+                                    "sbatterti fuori nel momento in cui accendi l'interruttore " +
+                                    "non avrebbe senso.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Tiene fuori chi ha il telefono in mano, non chi sa dove cercare: " +
+                                "i movimenti stanno in un file non cifrato, e cifrarli è una " +
+                                "decisione a parte che non è ancora stata presa.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

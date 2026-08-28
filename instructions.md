@@ -51,21 +51,18 @@ la schermata di anteprima con il rilevamento delle anomalie ha bisogno di
 spazio per essere letta davvero prima di scrivere. Il motore resta nel core e
 funziona su entrambe: se un giorno servisse, manca solo il selettore file.
 
-### 1.1 Quello che restava nelle impostazioni — M
+### 1.1 Quello che restava nelle impostazioni — quasi fatta
 
-Tema, colore e i due valori predefiniti ci sono. Quello che resta non sono
-righe da aggiungere a una schermata ma lavori a sé, ed è il motivo per cui
-stanno qui separati:
+Blocco e revoca ci sono (in fondo, nel Fatto). Restano due voci, e restano
+perché aspettano un altro modulo, non perché siano state saltate:
 
-- **Blocco con impronta digitale.** `BiometricPrompt`, più la decisione su cosa
-  succede quando l'impronta non c'è o non funziona.
-- **Revoca dell'accesso Google.** Adesso c'è "Esci", che chiude la sessione ma
-  non toglie il permesso lato Google: per quello serve una chiamata di revoca
-  del token e la gestione di cosa resta sul dispositivo.
 - **Valuta base.** Cambiarla su cinque anni di storico non è un interruttore ma
   una conversione: da affrontare quando ci saranno i tassi di cambio (3.3).
 - **Export dei dati e cancellazione del registro.** L'export è il modulo 3.2 per
-  intero.
+  intero. La cancellazione **non si è fatta apposta**, pur essendo poche righe:
+  finché non c'è un export, "cancella tutto" è l'unica porta d'uscita dall'app
+  e porta a perdere cinque anni di movimenti senza modo di riaverli. Le due
+  voci vanno insieme, e vanno insieme dopo 3.2.
 
 Le preferenze stanno nelle **preferenze locali del dispositivo** e non a
 database: sono di come si guarda l'app, non dei soldi, e una tabella nuova
@@ -678,3 +675,27 @@ tranne il campione di test, che è inventato riga per riga.
   annullano. Vero delle righe, falso del movimento: con zero nessun giroconto
   sarebbe mai rientrato in una ricerca per importo, e in elenco diceva di non
   aver mosso niente.
+- **Blocco all'apertura** (28 agosto) — impronta, volto **o codice del
+  telefono**, e non la sola impronta: con quella soltanto, un sensore rotto o
+  un dito tagliato chiuderebbero fuori dai propri conti senza nessuna via di
+  rientro che non sia reinstallare l'app, cioè perdere tutto. Si richiude ogni
+  volta che l'app va in secondo piano — sbloccare una volta e restare aperti
+  finché il sistema non uccide il processo vorrebbe dire non essere quasi mai
+  bloccati — e non c'è nessun "salta": un blocco con accanto una via d'uscita
+  non è un blocco, l'unica uscita è chiudere l'app. Accendendo l'interruttore
+  non ci si chiude fuori all'istante: comincia dalla prossima apertura, perché
+  in quel momento si è già dentro e si è già dimostrato di poterci essere.
+  Sotto Android 11 la combinazione con il codice non è supportata e si ripiega
+  sulla sola biometria, invece di dire "non si può" a telefoni che invece
+  possono. `MainActivity` è diventata una `FragmentActivity`: è l'unico modo di
+  ospitare la finestra di `BiometricPrompt`.
+- **Revoca dell'accesso** (28 agosto) — accanto a "Esci", che chiude la
+  sessione di questo dispositivo e basta. Questa cancella l'account dal
+  progetto Firebase **e** dice al sistema di dimenticarlo: cancellare solo lato
+  Firebase lascerebbe il selettore di Google pronto a rimettere dentro con lo
+  stesso account al primo tocco. La sessione locale si chiude comunque, anche
+  se la parte remota fallisce: chi ha premuto "revoca" ha chiesto di tagliare
+  il legame, e lasciarlo dentro perché la rete non c'era vorrebbe dire non aver
+  fatto niente di quello che ha chiesto. Cosa non è riuscito glielo si dice.
+  Il dialogo dice prima cosa succede e soprattutto cosa non succede: i
+  movimenti non sono nell'account, sono nel telefono, e restano.

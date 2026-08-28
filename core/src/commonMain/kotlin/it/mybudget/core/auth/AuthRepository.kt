@@ -78,6 +78,29 @@ class AuthRepository(
     }
 
     /**
+     * Toglie all'applicazione il diritto di sapere chi sei.
+     *
+     * "Esci" chiude la sessione su questo dispositivo e basta: l'account nel
+     * progetto Firebase resta, e rientrando si ritrova lo stesso uid. Questo
+     * invece lo cancella.
+     *
+     * **La sessione locale si chiude comunque**, anche se la parte remota
+     * fallisce. Chi ha premuto "revoca" ha chiesto di tagliare il legame, e
+     * lasciarlo dentro perche' la rete non c'era vorrebbe dire non aver fatto
+     * niente di quello che ha chiesto. Cosa non e' riuscito glielo si dice.
+     */
+    suspend fun revoke(): RevokeResult {
+        val token = validIdToken()
+        val esito =
+            if (token == null) RevokeResult.Done   // gia' fuori: non c'e' niente da revocare
+            else client.deleteAccount(token)
+
+        store.clear()
+        _state.value = AuthState.SignedOut
+        return esito
+    }
+
+    /**
      * Restituisce un idToken valido, rinnovandolo se serve.
      * E' il metodo che ogni chiamata a Firestore usera'.
      */

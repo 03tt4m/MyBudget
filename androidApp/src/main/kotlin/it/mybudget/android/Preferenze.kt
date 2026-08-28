@@ -67,6 +67,18 @@ class Preferenze(context: Context) {
         }.apply()
 
     /**
+     * Se all'apertura si deve sbloccare.
+     *
+     * Sta nelle preferenze del dispositivo e non a database apposta: e' una
+     * scelta **di questo telefono**, non del registro. Un blocco che
+     * arrivasse anche sul computer chiuderebbe fuori da li' senza che nessuno
+     * l'abbia chiesto, e il computer una serratura come questa non ce l'ha.
+     */
+    var bloccoConImpronta: Boolean
+        get() = prefs.getBoolean(BLOCCO, false)
+        set(valore) = prefs.edit().putBoolean(BLOCCO, valore).apply()
+
+    /**
      * Il periodo su cui si apre la home.
      *
      * Prima ripartiva da "Mese" a ogni avvio: chi guarda sempre la settimana
@@ -83,6 +95,7 @@ class Preferenze(context: Context) {
         private const val COLORE = "colore"
         private const val CONTO = "conto_predefinito"
         private const val PERIODO = "periodo"
+        private const val BLOCCO = "blocco_con_impronta"
 
         /**
          * I colori fra cui scegliere quando non si vuole quello di sistema.

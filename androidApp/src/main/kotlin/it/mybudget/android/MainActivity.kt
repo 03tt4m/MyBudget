@@ -2,11 +2,11 @@ package it.mybudget.android
 
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerValue
@@ -34,12 +34,19 @@ import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
+import it.mybudget.core.auth.RevokeResult
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
-class MainActivity : ComponentActivity() {
+/**
+ * `FragmentActivity` e non `ComponentActivity`: `BiometricPrompt` mostra la sua
+ * finestra come frammento, e con una activity che non li sa ospitare il blocco
+ * non si puo' costruire. E' l'unico motivo del cambio - qui dentro di frammenti
+ * non ce ne sono altri.
+ */
+class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,11 +67,22 @@ class MainActivity : ComponentActivity() {
 
             MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
                 Surface(Modifier.fillMaxSize()) {
-                    Root(
-                        container = app.container,
-                        preferenze = preferenze,
-                        onPreferenzeCambiate = { revisionePreferenze++ },
-                    )
+                    Bloccata(
+                        attivita = this,
+                        richiesto = remember(revisionePreferenze) {
+                            preferenze.bloccoConImpronta
+                        },
+                        // Letto una volta sola, senza chiave: e' com'era il
+                        // blocco quando l'app e' partita, e non deve cambiare
+                        // sotto i piedi quando lo si accende dalle impostazioni.
+                        attivoAllAvvio = remember { preferenze.bloccoConImpronta },
+                    ) {
+                        Root(
+                            container = app.container,
+                            preferenze = preferenze,
+                            onPreferenzeCambiate = { revisionePreferenze++ },
+                        )
+                    }
                 }
             }
         }
@@ -122,6 +140,23 @@ private fun Root(
                 GoogleTokenResult.Cancelled -> container.auth.cancelled()
                 is GoogleTokenResult.Failure -> container.auth.failed(token.message)
             }
+            accessoInCorso = false
+        }
+    }
+
+    /**
+     * Cancella l'account e dice al sistema di dimenticarlo.
+     *
+     * Le due cose vanno insieme: cancellare solo lato Firebase lascerebbe il
+     * selettore di Google pronto a rimettere dentro con lo stesso account al
+     * primo tocco, senza chiedere niente a nessuno.
+     */
+    fun revoca() {
+        accessoInCorso = true
+        scope.launch {
+            val esito = container.auth.revoke()
+            container.googleSignIn.dimenticaAccount()
+            if (esito is RevokeResult.Failure) container.auth.failed(esito.message)
             accessoInCorso = false
         }
     }
@@ -255,6 +290,7 @@ private fun Root(
                 erroreAccesso = (stato as? AuthState.Error)?.message,
                 onAccedi = { accedi() },
                 onEsci = { container.auth.signOut() },
+                onRevoca = { revoca() },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
             )

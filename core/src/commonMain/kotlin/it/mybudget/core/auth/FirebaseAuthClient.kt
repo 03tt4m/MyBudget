@@ -70,6 +70,33 @@ class FirebaseAuthClient(
         )
     }
 
+    /**
+     * Cancella l'account dal progetto Firebase.
+     *
+     * E' la differenza fra "esci" e "revoca l'accesso": uscire chiude la
+     * sessione su questo dispositivo, questo toglie all'applicazione il diritto
+     * di sapere chi sei. Dopo, accedere di nuovo crea un account nuovo con un
+     * uid diverso - non e' un ripensamento reversibile, e va detto prima.
+     *
+     * I dati restano dove sono: stanno nel database del dispositivo, non
+     * nell'account.
+     */
+    suspend fun deleteAccount(idToken: String): RevokeResult {
+        val esito = runCatchingAuth {
+            val response = http.post("$IDENTITY_BASE/accounts:delete") {
+                parameter("key", apiKey)
+                contentType(ContentType.Application.Json)
+                setBody(JsonObject(mapOf("idToken" to JsonPrimitive(idToken))))
+            }
+            if (!response.status.isSuccess()) return@runCatchingAuth errorFrom(response)
+            AuthResult.Cancelled
+        }
+        return when (esito) {
+            is AuthResult.Failure -> RevokeResult.Failure(esito.message, esito.cause)
+            else -> RevokeResult.Done
+        }
+    }
+
     /** Rinnova un idToken scaduto senza disturbare l'utente. */
     suspend fun refresh(previous: AuthSession): AuthResult = runCatchingAuth {
         val response = http.post(TOKEN_URL) {
@@ -113,6 +140,8 @@ class FirebaseAuthClient(
                 "Si abilita da Authentication, scheda Sign-in method."
         code.startsWith("USER_DISABLED") ->
             "Questo account e' stato disabilitato nel progetto Firebase."
+        code.startsWith("USER_NOT_FOUND") ->
+            "Questo account non esiste piu' nel progetto Firebase: era gia' stato revocato."
         code.startsWith("TOKEN_EXPIRED") || code.startsWith("INVALID_REFRESH_TOKEN") ->
             "La sessione e' scaduta. Serve accedere di nuovo."
         code.startsWith("API_KEY_INVALID") || status == HttpStatusCode.Forbidden ->

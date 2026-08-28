@@ -1,6 +1,7 @@
 package it.mybudget.core.auth
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
@@ -69,6 +70,23 @@ class AndroidGoogleSignIn(
             GoogleTokenResult.Failure(traduci(e), e)
         } catch (e: Throwable) {
             GoogleTokenResult.Failure("Accesso con Google non riuscito.", e)
+        }
+    }
+
+    /**
+     * Dice al sistema di dimenticare l'account scelto per questa app.
+     *
+     * Senza, il prossimo accesso ripropone in silenzio lo stesso account: chi
+     * ha appena revocato e vuole entrare con un altro si ritroverebbe di nuovo
+     * dentro con quello di prima, senza che nessuno gli abbia chiesto niente.
+     *
+     * Se fallisce non si fa niente: e' una comodita' del selettore, e l'account
+     * lato Firebase e' gia' stato cancellato comunque.
+     */
+    suspend fun dimenticaAccount() {
+        runCatching {
+            CredentialManager.create(context)
+                .clearCredentialState(ClearCredentialStateRequest())
         }
     }
 
