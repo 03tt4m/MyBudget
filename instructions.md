@@ -24,7 +24,7 @@ acceso contro un server vero.**
 | Fondamenta, database, accesso Google | fatto | fatto | fatto |
 | Import dello storico | non previsto | fatto | fatto |
 | Home, periodi, drill-down | fatto | fatto | fatto |
-| Inserimento e modifica movimenti | fatto | **manca** | fatto |
+| Inserimento e modifica movimenti | fatto | fatto | fatto |
 | Gestione conti | fatto | **manca** | fatto |
 | Gestione categorie e tag | fatto | **manca** | fatto |
 | Tag sui movimenti | fatto | **manca** | fatto |
@@ -73,8 +73,7 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
    conta: lo storico si importa dal computer e il telefono lo riceve. Il
    pulsante c'è già in home.
 2. ~~**Home in modalità normale** (2.1).~~ Fatta: sta in fondo, nel Fatto.
-3. **Inserimento e modifica da tastiera** (2.3). Senza, l'app Windows resta un
-   importatore e un visualizzatore.
+3. ~~**Inserimento e modifica da tastiera** (2.3).~~ Fatta: sta in fondo, nel Fatto.
 4. **Modalità griglia** (2.2). È la ragione principale per cui l'app Windows
    esiste, ed è anche la più lunga: viene dopo che il resto funziona.
 5. **Gestione conti, categorie, tag, persone** (2.4), poi i dettagli desktop
@@ -155,13 +154,6 @@ di fila senza toccare il mouse.
 - Selezione multipla e modifica in blocco.
 - **Incolla di più righe da Excel**, con anteprima prima di scrivere.
 - Annullamento dell'ultima operazione.
-
-### 2.3 Inserimento e modifica — M
-
-L'equivalente dell'editor Android, ma pensato per la tastiera: campi in
-sequenza raggiungibili con Tab, importo che accetta espressioni digitate
-("12,50+8"), invio per salvare. Niente tastierino a schermo, che su desktop
-non serve.
 
 ### 2.4 Gestione conti, categorie, tag, persone — M
 
@@ -515,11 +507,20 @@ tranne il campione di test, che è inventato riga per riga.
   Selezione multipla con casella sempre visibile (niente pressione lunga, che
   su desktop non esiste) e "Sposta in…" per ricategorizzare in blocco.
   Giroconti e patrimonio (con il grafico a due linee) hanno la loro sezione a
-  piena larghezza. Manca ancora il pulsante per aggiungere un movimento:
-  arriva con l'inserimento da tastiera (2.3).
+  piena larghezza.
 - **Inserimento e modifica Android** — tastierino con le quattro operazioni,
   suggerimenti dallo storico che portano con sé conto e categoria,
   validazioni che rifiutano invece di correggere in silenzio.
+- **Inserimento e modifica Windows** (2.3) — stessa logica dell'editor
+  Android (stesso `TransactionService`, `ClaimService`, `CategoryService`),
+  ma pensato per la tastiera: l'importo si digita come un'espressione intera
+  ("12,50+8", valutata da sinistra a destra come il tastierino di Android, in
+  `valutaEspressione` nel core apposta per essere condivisa), Invio salva, e i
+  conti/categorie/valuta/tag/data si scelgono da un menu o da un dialogo
+  invece che da una schermata a tutto schermo. Split, crediti da farsi
+  rimborsare, saldature di crediti aperti e cambio valuta sono tutti presenti
+  fin da questa prima versione. Il "+" e il doppio clic su un movimento in
+  home aprono l'editor, nuovo o esistente.
 - **Regole di sicurezza Firestore** — scritte e pubblicate, con le collezioni
   elencate una per una invece di un jolly.
 - **Gestione conti Android** — elenco con i saldi raggruppati per tipo e le tre

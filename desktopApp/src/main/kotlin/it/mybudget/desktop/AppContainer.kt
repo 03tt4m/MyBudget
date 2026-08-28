@@ -1,9 +1,12 @@
 package it.mybudget.desktop
 
+import it.mybudget.core.account.AccountService
 import it.mybudget.core.auth.AuthRepository
 import it.mybudget.core.auth.DesktopGoogleSignIn
 import it.mybudget.core.auth.FileSessionStore
 import it.mybudget.core.auth.createAuthRepository
+import it.mybudget.core.category.CategoryService
+import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.config.AppConfig
 import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
@@ -12,6 +15,8 @@ import it.mybudget.core.db.openDatabase
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.sync.SyncFactory
+import it.mybudget.core.txn.SuggestionService
+import it.mybudget.core.txn.TransactionService
 import java.io.File
 
 /**
@@ -42,6 +47,12 @@ class AppContainer {
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "windows") }
 
     val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
+
+    val accounts: AccountService by lazy { AccountService(db, ledgerId) }
+    val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
+    val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
+    val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
+    val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
 
     /**
      * Come si chiama questo computer per la sincronizzazione.

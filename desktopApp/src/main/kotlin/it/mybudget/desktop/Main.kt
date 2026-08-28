@@ -41,8 +41,14 @@ import androidx.compose.ui.window.rememberWindowState
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
+import it.mybudget.core.home.oggi
+import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.SyncReport
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+
+/** Cosa aprire nell'editor: un movimento esistente, o uno nuovo di questo tipo e questa data. */
+private data class RichiestaEditor(val id: String?, val data: LocalDate, val tipo: TxnKind)
 
 fun main() = application {
     val container = remember { AppContainer().also { it.auth.restore(); it.ledgers.currentLedger(System.currentTimeMillis()) } }
@@ -64,6 +70,10 @@ private fun Root(container: AppContainer) {
     var saltato by remember { mutableStateOf(false) }
     var schermataImport by remember { mutableStateOf(false) }
     var schermataRimborsi by remember { mutableStateOf(false) }
+    // Un ramo a parte di `when`, come import e rimborsi: chiudendosi la home
+    // si ricompone da zero e rilegge da sola saldi e riepiloghi, senza
+    // bisogno di un contatore di revisione passato da qui.
+    var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
 
     fun accedi() {
         accessoInCorso = true
@@ -108,6 +118,14 @@ private fun Root(container: AppContainer) {
         schermataRimborsi ->
             MigrazioneRimborsiScreen(container) { schermataRimborsi = false }
 
+        editor != null -> EditorTransazione(
+            container = container,
+            transazioneDaModificare = editor!!.id,
+            dataProposta = editor!!.data,
+            tipoProposto = editor!!.tipo,
+            onChiudi = { editor = null },
+        )
+
         stato is AuthState.SignedIn || saltato -> HomeScreen(
             container = container,
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
@@ -118,6 +136,11 @@ private fun Root(container: AppContainer) {
             syncInCorso = syncInCorso,
             esitoSync = esitoSync,
             onSincronizza = { sincronizza() },
+            onNuovaTransazione = { data, tipo -> editor = RichiestaEditor(null, data, tipo) },
+            // Data e tipo qui non contano: aprendo un movimento esistente
+            // l'editor li ricava da quello che carica, e li usa solo quando
+            // non c'e' niente da caricare.
+            onApriTransazione = { id -> editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
         )
 
         else -> SchermataAccesso(

@@ -3,6 +3,7 @@ package it.mybudget.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
 import it.mybudget.core.home.variazione
 import it.mybudget.core.model.CategoryKind
+import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.SyncReport
 import kotlinx.datetime.LocalDate
 
@@ -85,11 +87,13 @@ import kotlinx.datetime.LocalDate
  * qui si legge, non si scrive.
  */
 
-private enum class SezioneHome(val etichetta: String) {
-    USCITE("Uscite"),
-    ENTRATE("Entrate"),
-    GIROCONTI("Giroconti"),
-    PATRIMONIO("Patrimonio"),
+private enum class SezioneHome(val etichetta: String, val tipo: TxnKind) {
+    USCITE("Uscite", TxnKind.EXPENSE),
+    ENTRATE("Entrate", TxnKind.INCOME),
+    GIROCONTI("Giroconti", TxnKind.TRANSFER),
+    // Il patrimonio non e' un tipo di movimento: il + da qui apre una spesa,
+    // come dalla sezione con cui la home si apre.
+    PATRIMONIO("Patrimonio", TxnKind.EXPENSE),
 }
 
 private sealed interface FiltroConti {
@@ -122,6 +126,8 @@ fun HomeScreen(
     syncInCorso: Boolean,
     esitoSync: SyncReport?,
     onSincronizza: () -> Unit,
+    onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
+    onApriTransazione: (String) -> Unit,
 ) {
     val db = container.db
     val ledgerId = remember { container.ledgerId }
@@ -184,7 +190,8 @@ fun HomeScreen(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onImporta) { Text("Importa storico") }
+                Button(onClick = { onNuovaTransazione(dataOggi, sezione.tipo) }) { Text("+  Nuovo movimento") }
+                TextButton(onClick = onImporta) { Text("Importa storico") }
                 TextButton(onClick = onRimborsi) { Text("Rimborsi dello storico") }
                 if (emailAccount != null) {
                     TextButton(onClick = onSincronizza, enabled = !syncInCorso) {
@@ -283,6 +290,7 @@ fun HomeScreen(
                                         periodoTesto = periodo.describe(dataOggi),
                                         onChiudi = { categoriaAperta = null },
                                         onRicategorizzate = { revisione++ },
+                                        onApriTransazione = onApriTransazione,
                                     )
                                 }
                             }
@@ -763,6 +771,7 @@ private fun DettaglioCategoriaPane(
     periodoTesto: String,
     onChiudi: () -> Unit,
     onRicategorizzate: () -> Unit,
+    onApriTransazione: (String) -> Unit,
 ) {
     val righe = remember(categoria, intervallo, filtro, revisione) {
         home.transactions(intervallo, categoria.categoryId, filtro.ids)
@@ -840,16 +849,18 @@ private fun DettaglioCategoriaPane(
                     onClick = {
                         selezione = if (riga.txnId in selezione) selezione - riga.txnId else selezione + riga.txnId
                     },
+                    onApri = { onApriTransazione(riga.txnId) },
                 )
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit) {
+private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit, onApri: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onDoubleClick = onApri),
         colors = CardDefaults.cardColors(
             containerColor = if (scelta) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -890,7 +901,7 @@ private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit) {
 
 /** Il modulo per scegliere dove spostare le righe selezionate. */
 @Composable
-private fun SelettoreCategoriaDialog(
+internal fun SelettoreCategoriaDialog(
     albero: List<CategoryNode>,
     quanti: Int,
     onChiudi: () -> Unit,
