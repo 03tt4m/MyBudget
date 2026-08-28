@@ -80,6 +80,61 @@ class LedgerService(private val db: MyBudgetDb) {
         )
     }
 
+    /**
+     * Adotta il registro che l'account usa gia' su un altro dispositivo.
+     *
+     * Serve perche' il registro nasce prima dell'accesso: l'app e' utilizzabile
+     * subito, quindi telefono e computer se ne creano ognuno uno con un
+     * identificatore casuale. Al primo accesso in comune bisogna decidere quale
+     * dei due e' "il" registro, altrimenti i due dispositivi spediscono in due
+     * cartelle diverse e vedono sincronizzazioni perfettamente riuscite che non
+     * portano niente.
+     *
+     * **Si adotta solo un registro vuoto**, cioe' senza movimenti e senza conti
+     * creati a mano: quello che si butta via sono le categorie predefinite, che
+     * si rifanno identiche. Con dei dati dentro non si tocca niente e si
+     * risponde di no: unire due archivi non e' una cosa che si fa di nascosto,
+     * e quale delle due storie tenere non lo puo' decidere il codice.
+     */
+    fun adotta(ledgerId: String, session: AuthSession, now: Long): AdoptOutcome {
+        val locale = currentLedger(now)
+        if (locale.id == ledgerId) return AdoptOutcome.GiaQuello
+
+        val movimenti = db.txnQueries
+            .selectTxnsBetween(locale.id, Long.MIN_VALUE, Long.MAX_VALUE).executeAsList()
+        val conti = db.accountQueries.selectAllAccounts(locale.id).executeAsList()
+        if (movimenti.isNotEmpty() || conti.isNotEmpty()) {
+            return AdoptOutcome.NonVuoto(movimenti.size, conti.size)
+        }
+
+        db.transaction {
+            // Prima il nuovo, poi via il vecchio: le categorie predefinite
+            // hanno identificatori derivati dal registro, quindi non si
+            // scontrano fra loro.
+            Bootstrap(db).createLedgerIfMissing(
+                ledgerId = ledgerId,
+                name = locale.name,
+                ownerUid = session.uid,
+                now = now,
+            )
+            db.ledgerQueries.hardDeleteLedgerContents(locale.id)
+            db.ledgerQueries.hardDeleteLedgerTags(locale.id)
+            db.ledgerQueries.hardDeleteLedgerTypes(locale.id)
+            db.ledgerQueries.hardDeleteLedgerMembers(locale.id)
+            db.ledgerQueries.hardDeleteLedger(locale.id)
+        }
+        claim(session, now)
+        return AdoptOutcome.Adottato(ledgerId)
+    }
+
+    sealed interface AdoptOutcome {
+        data object GiaQuello : AdoptOutcome
+        data class Adottato(val ledgerId: String) : AdoptOutcome
+
+        /** Qui dentro c'e' gia' un archivio: unirli e' una decisione, non un automatismo. */
+        data class NonVuoto(val movimenti: Int, val conti: Int) : AdoptOutcome
+    }
+
     sealed interface ClaimOutcome {
         /** Il registro locale e' stato intestato all'account: i dati restano dove sono. */
         data class Claimed(val ledgerId: String) : ClaimOutcome

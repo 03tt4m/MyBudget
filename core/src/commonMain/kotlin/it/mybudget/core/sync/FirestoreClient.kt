@@ -1,7 +1,7 @@
 package it.mybudget.core.sync
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.delete
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -118,6 +118,53 @@ class FirestoreClient(
                 recordDa(entity, documento)
             }
         }
+    }
+
+    /**
+     * Quale registro usa questo account, se qualcuno l'ha gia' detto.
+     *
+     * Serve perche' il registro nasce **prima** dell'accesso: l'app funziona
+     * subito e chiede l'account dopo, quindi telefono e computer si creano
+     * ognuno il proprio con un identificatore casuale. Senza un posto dove
+     * scrivere "il registro di questo account e' quello", i due non si
+     * troverebbero mai: ognuno spedirebbe in una cartella sua e vedrebbe
+     * sincronizzazioni perfettamente riuscite che non portano niente.
+     *
+     * @return l'identificatore, oppure nullo se nessun dispositivo l'ha ancora
+     *   registrato - il che vuol dire che il primo ad arrivare decide.
+     */
+    suspend fun registroDellAccount(uid: String): SyncCall<String?> = provando {
+        val risposta = http.get("$base/userIndex/$uid") { autorizza() }
+        // Non c'e' ancora: e' il primo accesso, non un errore.
+        if (risposta.status.value == 404) return@provando SyncCall.Ok(null)
+        esito(risposta) { testo ->
+            runCatching {
+                json.parseToJsonElement(testo).jsonObject["fields"]?.jsonObject
+                    ?.get("ledger_id")?.jsonObject
+                    ?.get("stringValue")?.jsonPrimitive?.content
+            }.getOrNull()
+        }
+    }
+
+    /** Dice che il registro di questo account e' quello. */
+    suspend fun registraIlRegistro(
+        uid: String,
+        ledgerId: String,
+        adesso: Long,
+    ): SyncCall<Unit> = provando {
+        val risposta = http.patch("$base/userIndex/$uid") {
+            autorizza()
+            contentType(ContentType.Application.Json)
+            setBody(
+                documento(
+                    mapOf(
+                        "ledger_id" to SyncValue.Testo(ledgerId),
+                        "updated_at" to SyncValue.Numero(adesso),
+                    )
+                )
+            )
+        }
+        esito(risposta) { }
     }
 
     /** Registra il documento del registro e l'iscrizione di chi lo possiede. */
@@ -242,6 +289,7 @@ class FirestoreClient(
         is SyncValue.Numero -> buildJsonObject { put("integerValue", valore.value.toString()) }
         is SyncValue.Testo -> buildJsonObject { put("stringValue", valore.value) }
         is SyncValue.Booleano -> buildJsonObject { put("booleanValue", valore.value) }
+        is SyncValue.Decimale -> buildJsonObject { put("doubleValue", valore.value) }
         SyncValue.Niente -> buildJsonObject { put("nullValue", JsonPrimitive(null as String?)) }
         is SyncValue.Elenco -> buildJsonObject {
             put("arrayValue", buildJsonObject {
@@ -286,6 +334,9 @@ class FirestoreClient(
                 ?.let { SyncValue.Testo(it) } ?: SyncValue.Niente
         valore.containsKey("booleanValue") ->
             SyncValue.Booleano(valore["booleanValue"]?.jsonPrimitive?.contentOrNull() == "true")
+        valore.containsKey("doubleValue") ->
+            valore["doubleValue"]?.jsonPrimitive?.contentOrNull()?.toDoubleOrNull()
+                ?.let { SyncValue.Decimale(it) } ?: SyncValue.Niente
         valore.containsKey("arrayValue") -> SyncValue.Elenco(
             valore["arrayValue"]?.jsonObject?.get("values")?.jsonArray.orEmpty()
                 .mapNotNull { elemento ->

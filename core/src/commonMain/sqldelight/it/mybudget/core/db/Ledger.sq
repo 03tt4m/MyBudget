@@ -55,6 +55,27 @@ setOwner:
 UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
 WHERE id = :id;
 
+-- Buttare via un registro vuoto per adottare quello che l'account usa gia'
+-- altrove. Cancellazione **vera** e non logica, ed e' l'unico posto in tutta
+-- l'applicazione: qui non c'e' niente da propagare, perche' questo registro
+-- non e' mai esistito per nessun altro dispositivo. Una cancellazione logica
+-- lascerebbe in giro un secondo albero di categorie predefinite che
+-- ricomparirebbe in ogni elenco costruito senza filtrare il registro.
+hardDeleteLedgerContents:
+DELETE FROM category WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTypes:
+DELETE FROM account_type WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTags:
+DELETE FROM tag WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerMembers:
+DELETE FROM ledger_member WHERE ledger_id = :ledgerId;
+
+hardDeleteLedger:
+DELETE FROM ledger WHERE id = :id;
+
 insertMember:
 INSERT OR REPLACE INTO ledger_member VALUES ?;
 

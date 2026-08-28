@@ -144,45 +144,48 @@ tenerle tutte in una finestra sola con schede laterali.
 
 Vale per entrambe le piattaforme e va scritta una volta sola nel core.
 
-### 3.1 ⭐⭐ Sincronizzazione — L, cominciata
+### 3.1 ⭐⭐ Sincronizzazione — L, da provare sul campo
 
-**Le fondamenta ci sono e sono sotto test; l'app non le usa ancora**, ed è di
-proposito: una sincronizzazione a metà su cinque anni di movimenti veri fa più
-danni di una che non c'è. Finché mancano gli adattatori, `SyncEngine` non è
-raggiungibile da nessuna schermata.
+**C'è tutto quello che serve perché funzioni, e non è mai stata provata contro
+Firestore vero.** Tutte le prove girano contro un server finto: la logica è
+coperta, le chiamate REST no. È il prossimo passo, e va fatto guardando.
 
-Fatto (in fondo, nel Fatto):
+Fatto (in fondo, nel Fatto): il motore, il client REST, gli adattatori per tutti
+e dieci i tipi di dato, l'accordo su quale registro sia il registro, la
+registrazione del dispositivo, e il pulsante "Sincronizza" su tutte e due le
+applicazioni.
 
-- Il motore, con la coda, i due segnalibri, i conflitti e i lotti.
-- Il client Firestore via REST, con i valori tipati uno per uno.
-- La registrazione del dispositivo.
+**Come provarla, nell'ordine.** Lo storico si importa da Windows, il telefono lo
+riceve:
+
+1. Su Windows: accedi con Google, importa lo storico, poi "Sincronizza". Sono
+   circa 2.400 scritture contro un limite di 20.000 al giorno: ci stanno, ma
+   guarda la console Firebase la prima volta.
+2. Sul telefono: accedi **con lo stesso account**, poi Impostazioni →
+   Sincronizzazione → "Sincronizza adesso".
+3. Se il telefono ha già dei movimenti suoi, si fermerà e lo dirà: due archivi
+   non si uniscono di nascosto. Va svuotato reinstallando l'app, oppure va
+   deciso quale delle due storie tenere.
+4. Poi prova il giro corto: aggiungi una spesa sul telefono, sincronizza,
+   sincronizza su Windows, e guarda che arrivi. E il contrario.
 
 Resta:
 
-- **Gli adattatori, uno per tipo di dato** — dieci, uno per ogni collezione
-  delle regole. Sono la parte meccanica ma è dove si sbaglia: un campo
-  dimenticato è un dato che non viaggia e non lo dice nessuno. Il movimento è
-  il caso difficile, perché è **un solo documento** con dentro le sue righe e i
-  suoi tag: le regole non prevedono una collezione per le righe, e diviso in
-  tre documenti una connessione che cade a metà lascerebbe mezza spesa
-  sull'altro dispositivo.
-- **Il primo aggancio**: creare `ledgers/{id}` e `members/{uid}` sul server
-  (`FirestoreClient.preparaRegistro` c'è già, non è ancora chiamato da
-  nessuno), e `userIndex/{uid}` per ritrovare il registro da un dispositivo
-  nuovo.
-- **L'interfaccia**: indicatore di stato, sincronizzazione manuale, e la
-  schermata dei conflitti — che è la ragione per cui i conflitti si conservano.
-- **Quando parte da sola**: adesso non parte mai. Serve decidere se all'avvio,
-  a ogni salvataggio, o con un lavoro periodico come gli avvisi.
-- **Il primo giro dopo l'import**: 2.400 movimenti contro 20.000 scritture al
-  giorno. Ci sta, ma va guardato davvero la prima volta.
-
-**Attenzione al piano gratuito.** L'import iniziale sono 2.400 scritture
-contro un limite di 20.000 al giorno: sta dentro, ma va fatto a lotti e non
-tutto insieme, e va evitato di risincronizzare tutto a ogni avvio.
-
-Il lato Windows non ha un SDK Firebase e deve usare le API REST: è la parte
-con più lavoro non banale del progetto.
+- **La schermata dei conflitti.** Le versioni scartate si conservano in
+  `sync_conflict` e il numero si vede nelle impostazioni, ma non c'è ancora
+  niente che le mostri. È la ragione per cui si conservano.
+- **Quando parte da sola.** Adesso parte solo a mano. Le tre possibilità sono
+  all'avvio, dopo ogni salvataggio, o un lavoro periodico come gli avvisi: la
+  terza è quella che si sposa meglio con il piano gratuito, ma va decisa dopo
+  aver visto quanto costa un giro vero.
+- **Le collezioni che nessuno scrive ancora**: budget, obiettivi, valutazioni,
+  allegati, lotti di import. Le regole le prevedono già; gli adattatori si
+  aggiungono al generatore quando quei moduli esisteranno.
+- **L'eco.** Una riga ricevuta risulta "cambiata" e riparte identica verso il
+  server: una scrittura sprecata per ogni riga ricevuta. Sul primo giro grosso
+  sono 2.400 scritture in più sul telefono. Ci stanno nel limite, ma se dovesse
+  diventare un problema si risolve tenendo traccia di quale versione il server
+  già conosce.
 
 ### 3.2 ⭐ Export — M
 
@@ -749,3 +752,37 @@ tranne il campione di test, che è inventato riga per riga.
   disfa tutte le migrazioni, e l'elenco va aggiornato a mano a ogni `.sqm`:
   dimenticarsene fa fallire il test invece di far scoprire la colonna mancante
   sul telefono.
+- **La sincronizzazione, tutta** (28 agosto) — adattatori, accordo sul registro,
+  aggancio alle due applicazioni. Quattro cose che meritano di essere scritte:
+
+  *Gli adattatori si generano.* Nove classi che elencano ognuna tutte le proprie
+  colonne quattro volte sono il posto perfetto per dimenticarne una, e un campo
+  dimenticato non fa fallire niente: smette soltanto di viaggiare, e diventa un
+  dato vivo su un dispositivo e perso sull'altro che si scopre mesi dopo.
+  `tools/genera_adattatori.py` li ricava dallo schema, come già si fa per le
+  `.sq` e per le categorie predefinite.
+
+  *Il movimento è un solo documento*, con dentro le sue righe e i suoi tag, ed è
+  l'unico scritto a mano. Le regole di sicurezza non prevedono una collezione
+  per le righe: spedito come tre documenti, una connessione che cade a metà
+  lascerebbe due voci su tre — un movimento che esiste, sembra a posto, e dice
+  una cifra sbagliata.
+
+  *Scrivere una riga ricevuta sono due query*, un UPDATE e un INSERT.
+  `INSERT OR REPLACE` cancella la riga prima di riscriverla, e con le chiavi
+  esterne accese cancellare un conto a cui puntano dei movimenti fallisce;
+  `ON CONFLICT DO UPDATE` risolverebbe tutto in una query ma esiste da SQLite
+  3.24, e l'app arriva ad Android 8, che ha la 3.18.
+
+  *I due dispositivi devono accordarsi su quale registro sia il registro.* Nasce
+  prima dell'accesso — l'app è utilizzabile subito — quindi telefono e computer
+  se ne creano ognuno uno con un identificatore casuale. Senza `userIndex`
+  ognuno spedirebbe nella propria cartella e vedrebbe sincronizzazioni
+  perfettamente riuscite che non portano niente: il modo peggiore di non
+  funzionare, perché non sembra un guasto. Il primo che arriva decide; il
+  secondo adotta, ma solo se non ha niente da perdere.
+
+  Cinque prove passano un registro intero da un database all'altro attraverso un
+  server finto — spesa divisa in due categorie, tag, credito verso una persona,
+  giroconto — e controllano che dall'altra parte i saldi coincidano conto per
+  conto. Poi una modifica fatta dopo, e una cancellazione che non torna indietro.

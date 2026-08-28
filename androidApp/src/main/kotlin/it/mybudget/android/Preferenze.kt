@@ -67,6 +67,19 @@ class Preferenze(context: Context) {
         }.apply()
 
     /**
+     * Come si chiama questo dispositivo per la sincronizzazione.
+     *
+     * Nasce alla prima richiesta e non cambia piu': serve a distinguere il
+     * telefono dal computer quando due totali non tornano, e un identificatore
+     * che cambia a ogni avvio riempirebbe l'elenco dei dispositivi di fantasmi
+     * tutti uguali.
+     */
+    val idDispositivo: String
+        get() = prefs.getString(DISPOSITIVO, null) ?: it.mybudget.core.Ids.new().also {
+            prefs.edit().putString(DISPOSITIVO, it).apply()
+        }
+
+    /**
      * Se all'apertura si deve sbloccare.
      *
      * Sta nelle preferenze del dispositivo e non a database apposta: e' una
@@ -96,6 +109,7 @@ class Preferenze(context: Context) {
         private const val CONTO = "conto_predefinito"
         private const val PERIODO = "periodo"
         private const val BLOCCO = "blocco_con_impronta"
+        private const val DISPOSITIVO = "id_dispositivo"
 
         /**
          * I colori fra cui scegliere quando non si vuole quello di sistema.

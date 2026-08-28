@@ -114,3 +114,378 @@ INSERT OR REPLACE INTO device VALUES ?;
 
 selectDevices:
 SELECT * FROM device ORDER BY last_seen_at DESC;
+
+-- ----------------------------------- le tabelle da sincronizzare
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedAccountType:
+SELECT * FROM account_type
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncAccountTypeById:
+SELECT * FROM account_type WHERE id = :id;
+
+syncInsertAccountType:
+INSERT INTO account_type (id, ledger_id, name, icon, color, default_liquid, default_net_worth, allows_negative, is_system, sort_order, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :icon, :color, :default_liquid, :default_net_worth, :allows_negative, :is_system, :sort_order, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateAccountType:
+UPDATE account_type SET
+    ledger_id = :ledger_id,
+    name = :name,
+    icon = :icon,
+    color = :color,
+    default_liquid = :default_liquid,
+    default_net_worth = :default_net_worth,
+    allows_negative = :allows_negative,
+    is_system = :is_system,
+    sort_order = :sort_order,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedAccount:
+SELECT * FROM account
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncAccountById:
+SELECT * FROM account WHERE id = :id;
+
+syncInsertAccount:
+INSERT INTO account (id, ledger_id, name, type_id, currency, opening_balance, opening_date, needs_opening_balance, counts_liquidity, counts_net_worth, archived, archived_at, closed, closed_at, low_balance_alert, color, icon, notes, sort_order, cached_balance, cached_at, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :type_id, :currency, :opening_balance, :opening_date, :needs_opening_balance, :counts_liquidity, :counts_net_worth, :archived, :archived_at, :closed, :closed_at, :low_balance_alert, :color, :icon, :notes, :sort_order, :cached_balance, :cached_at, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateAccount:
+UPDATE account SET
+    ledger_id = :ledger_id,
+    name = :name,
+    type_id = :type_id,
+    currency = :currency,
+    opening_balance = :opening_balance,
+    opening_date = :opening_date,
+    needs_opening_balance = :needs_opening_balance,
+    counts_liquidity = :counts_liquidity,
+    counts_net_worth = :counts_net_worth,
+    archived = :archived,
+    archived_at = :archived_at,
+    closed = :closed,
+    closed_at = :closed_at,
+    low_balance_alert = :low_balance_alert,
+    color = :color,
+    icon = :icon,
+    notes = :notes,
+    sort_order = :sort_order,
+    cached_balance = :cached_balance,
+    cached_at = :cached_at,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedCategory:
+SELECT * FROM category
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncCategoryById:
+SELECT * FROM category WHERE id = :id;
+
+syncInsertCategory:
+INSERT INTO category (id, ledger_id, parent_id, name, kind, icon, color, archived, sort_order, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :parent_id, :name, :kind, :icon, :color, :archived, :sort_order, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateCategory:
+UPDATE category SET
+    ledger_id = :ledger_id,
+    parent_id = :parent_id,
+    name = :name,
+    kind = :kind,
+    icon = :icon,
+    color = :color,
+    archived = :archived,
+    sort_order = :sort_order,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedTag:
+SELECT * FROM tag
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncTagById:
+SELECT * FROM tag WHERE id = :id;
+
+syncInsertTag:
+INSERT INTO tag (id, ledger_id, name, color, archived, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :color, :archived, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateTag:
+UPDATE tag SET
+    ledger_id = :ledger_id,
+    name = :name,
+    color = :color,
+    archived = :archived,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedPerson:
+SELECT * FROM person
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncPersonById:
+SELECT * FROM person WHERE id = :id;
+
+syncInsertPerson:
+INSERT INTO person (id, ledger_id, name, notes, color, archived, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :notes, :color, :archived, :updated_at, :deleted_at, :modified_by);
+
+syncUpdatePerson:
+UPDATE person SET
+    ledger_id = :ledger_id,
+    name = :name,
+    notes = :notes,
+    color = :color,
+    archived = :archived,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedTxn:
+SELECT * FROM txn
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncTxnById:
+SELECT * FROM txn WHERE id = :id;
+
+syncInsertTxn:
+INSERT INTO txn (id, ledger_id, kind, txn_date, txn_time, note, person_id, recurrence_id, import_batch_id, created_at, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :kind, :txn_date, :txn_time, :note, :person_id, :recurrence_id, :import_batch_id, :created_at, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateTxn:
+UPDATE txn SET
+    ledger_id = :ledger_id,
+    kind = :kind,
+    txn_date = :txn_date,
+    txn_time = :txn_time,
+    note = :note,
+    person_id = :person_id,
+    recurrence_id = :recurrence_id,
+    import_batch_id = :import_batch_id,
+    created_at = :created_at,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedTxnLine:
+SELECT * FROM txn_line
+WHERE updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncTxnLineById:
+SELECT * FROM txn_line WHERE id = :id;
+
+syncInsertTxnLine:
+INSERT INTO txn_line (id, txn_id, ledger_id, account_id, category_id, amount, currency, amount_base, base_currency, applied_rate, reference_rate, direction, line_note, sort_order, updated_at, deleted_at, modified_by)
+VALUES (:id, :txn_id, :ledger_id, :account_id, :category_id, :amount, :currency, :amount_base, :base_currency, :applied_rate, :reference_rate, :direction, :line_note, :sort_order, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateTxnLine:
+UPDATE txn_line SET
+    txn_id = :txn_id,
+    ledger_id = :ledger_id,
+    account_id = :account_id,
+    category_id = :category_id,
+    amount = :amount,
+    currency = :currency,
+    amount_base = :amount_base,
+    base_currency = :base_currency,
+    applied_rate = :applied_rate,
+    reference_rate = :reference_rate,
+    direction = :direction,
+    line_note = :line_note,
+    sort_order = :sort_order,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedClaim:
+SELECT * FROM claim
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncClaimById:
+SELECT * FROM claim WHERE id = :id;
+
+syncInsertClaim:
+INSERT INTO claim (id, ledger_id, txn_line_id, person_id, expected_amount, currency, status, opened_date, closed_date, notes, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :txn_line_id, :person_id, :expected_amount, :currency, :status, :opened_date, :closed_date, :notes, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateClaim:
+UPDATE claim SET
+    ledger_id = :ledger_id,
+    txn_line_id = :txn_line_id,
+    person_id = :person_id,
+    expected_amount = :expected_amount,
+    currency = :currency,
+    status = :status,
+    opened_date = :opened_date,
+    closed_date = :closed_date,
+    notes = :notes,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedClaimSettlement:
+SELECT * FROM claim_settlement
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncClaimSettlementById:
+SELECT * FROM claim_settlement WHERE id = :id;
+
+syncInsertClaimSettlement:
+INSERT INTO claim_settlement (id, ledger_id, claim_id, txn_id, amount, settled_date, notes, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :claim_id, :txn_id, :amount, :settled_date, :notes, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateClaimSettlement:
+UPDATE claim_settlement SET
+    ledger_id = :ledger_id,
+    claim_id = :claim_id,
+    txn_id = :txn_id,
+    amount = :amount,
+    settled_date = :settled_date,
+    notes = :notes,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedRecurrence:
+SELECT * FROM recurrence
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncRecurrenceById:
+SELECT * FROM recurrence WHERE id = :id;
+
+syncInsertRecurrence:
+INSERT INTO recurrence (id, ledger_id, name, template_json, rule, next_date, last_run_date, end_date, auto_create, remind_days, active, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :name, :template_json, :rule, :next_date, :last_run_date, :end_date, :auto_create, :remind_days, :active, :updated_at, :deleted_at, :modified_by);
+
+syncUpdateRecurrence:
+UPDATE recurrence SET
+    ledger_id = :ledger_id,
+    name = :name,
+    template_json = :template_json,
+    rule = :rule,
+    next_date = :next_date,
+    last_run_date = :last_run_date,
+    end_date = :end_date,
+    auto_create = :auto_create,
+    remind_days = :remind_days,
+    active = :active,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by
+WHERE id = :id;
+
+-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il
+-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedNotificationSetting:
+SELECT * FROM notification_setting
+WHERE ledger_id = :ledgerId AND updated_at > :dopo
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncNotificationSettingById:
+SELECT * FROM notification_setting WHERE id = :id;
+
+syncInsertNotificationSetting:
+INSERT INTO notification_setting (id, ledger_id, kind, enabled, frequency, time_of_day, day_of_week, day_of_month, threshold, scope_id, last_fired_at, updated_at, deleted_at, modified_by, interval_days)
+VALUES (:id, :ledger_id, :kind, :enabled, :frequency, :time_of_day, :day_of_week, :day_of_month, :threshold, :scope_id, :last_fired_at, :updated_at, :deleted_at, :modified_by, :interval_days);
+
+syncUpdateNotificationSetting:
+UPDATE notification_setting SET
+    ledger_id = :ledger_id,
+    kind = :kind,
+    enabled = :enabled,
+    frequency = :frequency,
+    time_of_day = :time_of_day,
+    day_of_week = :day_of_week,
+    day_of_month = :day_of_month,
+    threshold = :threshold,
+    scope_id = :scope_id,
+    last_fired_at = :last_fired_at,
+    updated_at = :updated_at,
+    deleted_at = :deleted_at,
+    modified_by = :modified_by,
+    interval_days = :interval_days
+WHERE id = :id;
+
+syncLinesOfTxn:
+SELECT * FROM txn_line WHERE txn_id = :txnId ORDER BY sort_order;
+
+syncSoftDeleteLinesNotIn:
+UPDATE txn_line SET deleted_at = :quando, updated_at = :quando
+WHERE txn_id = :txnId AND deleted_at IS NULL AND id NOT IN :vive;
+
+syncSoftDeleteAllLines:
+UPDATE txn_line SET deleted_at = :quando, updated_at = :quando
+WHERE txn_id = :txnId AND deleted_at IS NULL;
+
+syncTagsOfTxn:
+SELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL;
+
+syncClearTagsOfTxn:
+UPDATE txn_tag SET deleted_at = :quando, updated_at = :quando WHERE txn_id = :txnId;

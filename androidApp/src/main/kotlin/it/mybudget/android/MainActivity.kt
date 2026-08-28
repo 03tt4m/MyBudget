@@ -37,6 +37,7 @@ import it.mybudget.core.auth.GoogleTokenResult
 import it.mybudget.core.auth.RevokeResult
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.sync.SyncReport
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -141,6 +142,27 @@ private fun Root(
                 is GoogleTokenResult.Failure -> container.auth.failed(token.message)
             }
             accessoInCorso = false
+        }
+    }
+
+    // La sincronizzazione: un compito lungo che si lancia da una schermata ma
+    // vive qui, come l'accesso. Il risultato resta visibile finche' non se ne
+    // fa un altro: "riuscita" che sparisce dopo un secondo non la legge nessuno.
+    var syncInCorso by remember { mutableStateOf(false) }
+    var esitoSync by remember { mutableStateOf<SyncReport?>(null) }
+
+    fun sincronizza() {
+        if (syncInCorso) return
+        syncInCorso = true
+        scope.launch {
+            esitoSync = container.sync.sincronizza(
+                deviceId = preferenze.idDispositivo,
+                etichetta = android.os.Build.MODEL,
+            )
+            syncInCorso = false
+            // Quello che e' arrivato dal server cambia i totali di tutte le
+            // schermate: senza, resterebbero ferme su quelli di prima.
+            revisione++
         }
     }
 
@@ -291,6 +313,10 @@ private fun Root(
                 onAccedi = { accedi() },
                 onEsci = { container.auth.signOut() },
                 onRevoca = { revoca() },
+                statoSync = remember(revisione) { container.sync.stato() },
+                syncInCorso = syncInCorso,
+                esitoSync = esitoSync,
+                onSincronizza = { sincronizza() },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
             )

@@ -49,14 +49,21 @@ enum class SyncEntity(
  * centesimi che passa da `1250` a `"1250"` e poi a `1250.0` e' esattamente il
  * modo in cui, dopo tre sincronizzazioni, un conto non torna piu'.
  *
- * Non c'e' un tipo per i decimali fra questi apposta: in questo progetto i
- * soldi sono interi in centesimi, e l'unico decimale che esiste - un tasso di
- * cambio - non c'e' ancora.
+ * I soldi non hanno un tipo decimale e non lo avranno: sono interi in
+ * centesimi, e su cinque anni di movimenti la differenza fra le due cose si
+ * vede. [Decimale] esiste per i tassi di cambio, che decimali lo sono davvero.
  */
 sealed interface SyncValue {
     data class Testo(val value: String) : SyncValue
     data class Numero(val value: Long) : SyncValue
     data class Booleano(val value: Boolean) : SyncValue
+
+    /**
+     * L'unico posto dove servono i decimali sono i tassi di cambio, che stanno
+     * nelle righe come sono arrivati dalla banca. I soldi no: quelli sono
+     * interi in centesimi, e non passano mai di qui.
+     */
+    data class Decimale(val value: Double) : SyncValue
     data object Niente : SyncValue
 
     /** Le righe di una transazione: un elenco di gruppetti di campi. */
@@ -74,6 +81,9 @@ fun Map<String, SyncValue>.testo(nome: String): String? =
 
 fun Map<String, SyncValue>.numero(nome: String): Long? =
     (this[nome] as? SyncValue.Numero)?.value
+
+fun Map<String, SyncValue>.decimale(nome: String): Double? =
+    (this[nome] as? SyncValue.Decimale)?.value
 
 fun Map<String, SyncValue>.elenco(nome: String): List<Map<String, SyncValue>> =
     (this[nome] as? SyncValue.Elenco)?.values.orEmpty()
@@ -111,6 +121,7 @@ fun SyncRecord.comeJson(): String {
         is SyncValue.Testo -> "\"" + v.value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         is SyncValue.Numero -> v.value.toString()
         is SyncValue.Booleano -> v.value.toString()
+        is SyncValue.Decimale -> v.value.toString()
         SyncValue.Niente -> "null"
         is SyncValue.Elenco -> v.values.joinToString(",", "[", "]") { riga ->
             riga.entries.joinToString(",", "{", "}") { "\"${it.key}\":${valore(it.value)}" }

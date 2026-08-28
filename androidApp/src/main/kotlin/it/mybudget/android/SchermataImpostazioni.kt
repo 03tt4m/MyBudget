@@ -54,6 +54,8 @@ import it.mybudget.core.notify.GIORNI_DELLA_SETTIMANA
 import it.mybudget.core.notify.NotificationFrequency
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.notify.NotificationSetting
+import it.mybudget.core.sync.SyncReport
+import it.mybudget.core.sync.SyncStato
 
 /**
  * Le impostazioni.
@@ -88,6 +90,11 @@ fun SchermataImpostazioni(
     onEsci: () -> Unit,
     /** Cancella l'account dal progetto, non solo la sessione di qui. */
     onRevoca: () -> Unit,
+    statoSync: SyncStato,
+    syncInCorso: Boolean,
+    /** Com'e' andato l'ultimo giro, o nullo se non se n'e' ancora fatto uno. */
+    esitoSync: SyncReport?,
+    onSincronizza: () -> Unit,
     onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
 ) {
@@ -267,6 +274,91 @@ fun SchermataImpostazioni(
                                 cambiata()
                             },
                         )
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Sincronizzazione")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        if (emailAccount == null) {
+                            Text(
+                                "Serve l'accesso con Google: è quello che dice al server " +
+                                    "quale registro è il tuo.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            val guaio = esitoSync?.errore
+                            Text(
+                                when {
+                                    guaio != null -> guaio
+                                    esitoSync == null && statoSync.tuttoAPosto ->
+                                        "Non hai ancora sincronizzato da questo telefono."
+                                    esitoSync == null -> "C'è qualcosa in attesa."
+                                    !esitoSync.qualcosaEFatto -> "Era già tutto allineato."
+                                    else ->
+                                        "Mandati ${esitoSync.spedite}, ricevuti " +
+                                            "${esitoSync.ricevute}."
+                                },
+                                fontWeight = FontWeight.Medium,
+                                color = if (guaio != null) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                // La coda che resta piena non e' un dettaglio
+                                // tecnico: e' la risposta a "perche' sul
+                                // computer non lo vedo".
+                                when {
+                                    statoSync.inCoda == 1 -> "1 modifica ancora da mandare."
+                                    statoSync.inCoda > 1 ->
+                                        "${statoSync.inCoda} modifiche ancora da mandare."
+                                    else -> "Niente in attesa di partire."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (statoSync.conflitti > 0) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "${statoSync.conflitti} " +
+                                        (if (statoSync.conflitti == 1) "modifica è stata"
+                                        else "modifiche sono state") +
+                                        " sovrascritta da una più recente fatta altrove. " +
+                                        "La versione scartata è conservata: la schermata " +
+                                        "per rileggerla non c'è ancora.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            if (syncInCorso) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        Modifier.size(18.dp), strokeWidth = 2.dp,
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "Sto sincronizzando…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(onClick = onSincronizza) {
+                                    Text("Sincronizza adesso")
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Per ora parte solo da qui, quando lo chiedi tu.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

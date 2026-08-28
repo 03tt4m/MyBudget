@@ -9,6 +9,7 @@ import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.SyncFactory
 import java.io.File
 
 /**
@@ -35,6 +36,23 @@ class AppContainer {
     )
 
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
+
+    val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "windows") }
+
+    /**
+     * Come si chiama questo computer per la sincronizzazione.
+     *
+     * In un file accanto al database e non generato a ogni avvio: serve a
+     * distinguere il computer dal telefono quando due totali non tornano, e un
+     * identificatore nuovo a ogni apertura riempirebbe l'elenco dei dispositivi
+     * di fantasmi tutti uguali.
+     */
+    val idDispositivo: String by lazy {
+        val file = File(dataDir(), "dispositivo.txt")
+        val salvato = if (file.isFile) file.readText().trim() else ""
+        if (salvato.isNotBlank()) salvato
+        else it.mybudget.core.Ids.new().also { file.writeText(it) }
+    }
 
     companion object {
         fun dataDir(): File {

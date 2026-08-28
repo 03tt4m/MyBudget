@@ -46,6 +46,7 @@ import androidx.compose.ui.window.rememberWindowState
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
+import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.setup.LedgerService
 import kotlinx.coroutines.launch
@@ -88,6 +89,24 @@ private fun Root(container: AppContainer) {
         }
     }
 
+    // La sincronizzazione: da qui parte lo storico verso il telefono, ed e' il
+    // verso che conta - l'import si fa su questo computer, e il telefono non
+    // deve fare altro che ricevere.
+    var syncInCorso by remember { mutableStateOf(false) }
+    var esitoSync by remember { mutableStateOf<SyncReport?>(null) }
+
+    fun sincronizza() {
+        if (syncInCorso) return
+        syncInCorso = true
+        scope.launch {
+            esitoSync = container.sync.sincronizza(
+                deviceId = container.idDispositivo,
+                etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+            )
+            syncInCorso = false
+        }
+    }
+
     when {
         stato is AuthState.Loading -> Unit
 
@@ -103,6 +122,9 @@ private fun Root(container: AppContainer) {
             onAccedi = { accedi() },
             onImporta = { schermataImport = true },
             onRimborsi = { schermataRimborsi = true },
+            syncInCorso = syncInCorso,
+            esitoSync = esitoSync,
+            onSincronizza = { sincronizza() },
         )
 
         else -> SchermataAccesso(
@@ -197,6 +219,9 @@ private fun Home(
     onAccedi: () -> Unit,
     onImporta: () -> Unit,
     onRimborsi: () -> Unit,
+    syncInCorso: Boolean,
+    esitoSync: SyncReport?,
+    onSincronizza: () -> Unit,
 ) {
     val db = container.db
     val ledgerId = remember { container.ledgerId }
@@ -236,10 +261,30 @@ private fun Home(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = onImporta) { Text("Importa storico") }
                     TextButton(onClick = onRimborsi) { Text("Rimborsi dello storico") }
+                    if (emailAccount != null) {
+                        TextButton(onClick = onSincronizza, enabled = !syncInCorso) {
+                            Text(if (syncInCorso) "Sincronizzo…" else "Sincronizza")
+                        }
+                    }
                     if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
                     else TextButton(onClick = onAccedi) { Text("Accedi con Google") }
                 }
             }
+            esitoSync?.let { esito ->
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    esito.errore ?: when {
+                        !esito.qualcosaEFatto -> "Sincronizzato: era già tutto allineato."
+                        else -> "Sincronizzato: ${esito.spedite} mandati, " +
+                            "${esito.ricevute} ricevuti." +
+                            (if (esito.inCoda > 0) " ${esito.inCoda} ancora in coda." else "")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (esito.errore != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Riquadro("Movimenti", movimenti.toString())

@@ -5,6 +5,7 @@ Lo schema resta la fonte unica: qui si taglia soltanto cio' che SQLDelight
 non accetta (le PRAGMA) e si raggruppano gli oggetti per dominio.
 """
 import io, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 ROOT = r"C:\Users\matte\Desktop\MyBudget"
@@ -497,6 +498,27 @@ setOwner:
 UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
 WHERE id = :id;
 
+-- Buttare via un registro vuoto per adottare quello che l'account usa gia'
+-- altrove. Cancellazione **vera** e non logica, ed e' l'unico posto in tutta
+-- l'applicazione: qui non c'e' niente da propagare, perche' questo registro
+-- non e' mai esistito per nessun altro dispositivo. Una cancellazione logica
+-- lascerebbe in giro un secondo albero di categorie predefinite che
+-- ricomparirebbe in ogni elenco costruito senza filtrare il registro.
+hardDeleteLedgerContents:
+DELETE FROM category WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTypes:
+DELETE FROM account_type WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTags:
+DELETE FROM tag WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerMembers:
+DELETE FROM ledger_member WHERE ledger_id = :ledgerId;
+
+hardDeleteLedger:
+DELETE FROM ledger WHERE id = :id;
+
 insertMember:
 INSERT OR REPLACE INTO ledger_member VALUES ?;
 
@@ -697,6 +719,20 @@ upsertSetting:
 INSERT OR REPLACE INTO notification_setting VALUES ?;
 """,
 }
+
+# Le query della sincronizzazione si ricavano dalle colonne dello schema
+# invece di essere trascritte: undici tabelle per tre query con l'elenco
+# completo dei campi ripetuto ogni volta e' esattamente il posto dove una
+# colonna nuova viene dimenticata, e in una sincronizzazione un campo che
+# non viaggia e' un dato perso su un dispositivo e vivo sull'altro.
+import sync_queries
+
+QUERIES["Sync"] = (
+    QUERIES["Sync"].rstrip()
+    + "\n\n-- ----------------------------------- le tabelle da sincronizzare\n"
+    + sync_queries.genera(schema)
+    + "\n"
+)
 
 HEADER = (u"-- MyBudget - %s\n"
           u"-- Generato da tools/genera_sq.py a partire da docs/schema.sql.\n"

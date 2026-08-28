@@ -16,6 +16,7 @@ import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.search.SearchService
+import it.mybudget.core.sync.SyncFactory
 import it.mybudget.core.txn.SuggestionService
 import it.mybudget.core.txn.TransactionService
 import it.mybudget.core.setup.LedgerService
@@ -54,4 +55,5 @@ class AppContainer(context: Context) {
     val avvisi: NotificationService by lazy { NotificationService(db, ledgerId) }
     val recurrences: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val search: SearchService by lazy { SearchService(db, ledgerId) }
+    val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
 }
