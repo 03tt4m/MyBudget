@@ -33,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +84,12 @@ import java.awt.datatransfer.DataFlavor
  * clic le apre nell'editor completo.
  */
 @Composable
-fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEditor: (String) -> Unit) {
+fun GrigliaTransazioni(
+    container: AppContainer,
+    onChiudi: () -> Unit,
+    onApriEditor: (String) -> Unit,
+    onModificatoCambia: (Boolean) -> Unit = {},
+) {
     val oggi = remember { oggi() }
     val valutaLedger = remember { container.accounts.baseCurrency() }
     val gruppiConti = remember { container.accounts.overview().active }
@@ -106,6 +113,10 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
     var ultimoComando by remember { mutableStateOf<ComandoGriglia?>(null) }
     var scegliCategoriaBulk by remember { mutableStateOf(false) }
     var anteprimaIncolla by remember { mutableStateOf<List<RigaGriglia>?>(null) }
+    // Le righe toccate ma non ancora scritte a database: usciti da qui senza
+    // premere Salva le si perde, ed e' proprio per questo che serve saperlo.
+    var indiciModificati by remember(intervallo) { mutableStateOf(emptySet<Int>()) }
+    var confermaUscita by remember { mutableStateOf(false) }
 
     var colonneVisibili by remember { mutableStateOf(setOf(Colonna.DATA, Colonna.TIPO, Colonna.CONTO, Colonna.CATEGORIA, Colonna.IMPORTO, Colonna.NOTA)) }
     var menuColonne by remember { mutableStateOf(false) }
@@ -117,13 +128,23 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
     fun ricarica() {
         righe = caricaRighe()
         selezione = emptySet()
+        indiciModificati = emptySet()
     }
 
     fun aggiorna(indice: Int, nuova: RigaGriglia) {
         righe = righe.toMutableList().also { it[indice] = nuova }
+        indiciModificati = indiciModificati + indice
     }
 
-    fun salvaSePronta(indice: Int) {
+    fun chiudiVerificando() { if (indiciModificati.isNotEmpty()) confermaUscita = true else onChiudi() }
+    LaunchedEffect(indiciModificati) { onModificatoCambia(indiciModificati.isNotEmpty()) }
+    DisposableEffect(Unit) { onDispose { onModificatoCambia(false) } }
+
+    // Niente salvataggio da solo: si scrive a database solo premendo Invio
+    // sulla riga o il suo tasto Salva. Prima ogni cella confermata scriveva
+    // subito, e una correzione a meta' finiva a database prima di essere
+    // finita di correggere.
+    fun salvaRiga(indice: Int) {
         val riga = righe.getOrNull(indice) ?: return
         if (!riga.pronta(elencoValute)) return
         val vecchio = riga.id?.let { container.transactions.load(it) }
@@ -135,6 +156,7 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
                     it[indice] = riga.copy(id = esito.id, voci = 1)
                     if (eraNuova) it.add(rigaVuota(oggi, valutaLedger))
                 }
+                indiciModificati = indiciModificati - indice
             }
             is SaveResult.Invalid -> Unit // resta com'e': manca ancora qualcosa, o non torna
         }
@@ -193,6 +215,13 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
         elenco
     }
 
+    if (confermaUscita) {
+        DialogoConfermaUscita(
+            onScarta = { confermaUscita = false; onChiudi() },
+            onAnnulla = { confermaUscita = false },
+        )
+    }
+
     if (scegliCategoriaBulk) {
         val tipoComune = righe.filter { it.id in selezione }.map { it.tipo }.toSet().singleOrNull() ?: TxnKind.EXPENSE
         SelettoreCategoriaDialog(
@@ -228,7 +257,7 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onChiudi) { Text("‹  Home") }
+                    TextButton(onClick = { chiudiVerificando() }) { Text("‹  Home") }
                     Spacer(Modifier.width(12.dp))
                     Text("Griglia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
@@ -307,8 +336,9 @@ fun GrigliaTransazioni(container: AppContainer, onChiudi: () -> Unit, onApriEdit
                             onSelezionaCambia = { sel ->
                                 riga.id?.let { id -> selezione = if (sel) selezione + id else selezione - id }
                             },
+                            pronta = riga.pronta(elencoValute),
                             onCambia = { nuova -> if (indice >= 0) aggiorna(indice, nuova) },
-                            onCommit = { if (indice >= 0) salvaSePronta(indice) },
+                            onSalva = { if (indice >= 0) salvaRiga(indice) },
                             onApri = { riga.id?.let(onApriEditor) },
                         )
                     }
@@ -477,9 +507,10 @@ private fun RigaGrigliaVista(
     tag: List<it.mybudget.core.category.TagNode>,
     valute: List<it.mybudget.core.db.Currency>,
     selezionata: Boolean,
+    pronta: Boolean,
     onSelezionaCambia: (Boolean) -> Unit,
     onCambia: (RigaGriglia) -> Unit,
-    onCommit: () -> Unit,
+    onSalva: () -> Unit,
     onApri: () -> Unit,
 ) {
     Card(
@@ -521,9 +552,10 @@ private fun RigaGrigliaVista(
             } else {
                 colonne.forEach { c ->
                     Box(Modifier.width(larghezze.getValue(c)).padding(end = 4.dp)) {
-                        CellaGriglia(riga, c, conti, categorie, tag, valute, onCambia, onCommit)
+                        CellaGriglia(riga, c, conti, categorie, tag, valute, onCambia, onSalva)
                     }
                 }
+                TextButton(onClick = onSalva, enabled = pronta) { Text("Salva") }
             }
         }
     }
@@ -538,12 +570,15 @@ private fun CellaGriglia(
     tag: List<it.mybudget.core.category.TagNode>,
     valute: List<it.mybudget.core.db.Currency>,
     onCambia: (RigaGriglia) -> Unit,
-    onCommit: () -> Unit,
+    onSalva: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
 
-    fun avanti() {
-        onCommit()
+    // Invio e' il tasto di salvataggio: scrive la riga se e' pronta, e in ogni
+    // caso passa al campo dopo. Tab da solo muove senza scrivere niente - solo
+    // Invio, o il pulsante Salva, mandano qualcosa a database.
+    fun salvaEAvanti() {
+        onSalva()
         focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
     }
 
@@ -558,7 +593,6 @@ private fun CellaGriglia(
                         else -> TxnKind.EXPENSE
                     }
                     onCambia(riga.copy(tipo = successivo, categoriaId = null))
-                    onCommit()
                 }.padding(vertical = 10.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -578,7 +612,7 @@ private fun CellaGriglia(
                     escluso = if (riga.tipo == TxnKind.TRANSFER) riga.contoArrivoId else null,
                     titolo = if (riga.tipo == TxnKind.TRANSFER) "Conto di partenza" else "Conto",
                     onChiudi = { apri = false },
-                    onScegli = { onCambia(riga.copy(contoId = it.id, valuta = if (riga.id == null) it.currency else riga.valuta)); apri = false; onCommit() },
+                    onScegli = { onCambia(riga.copy(contoId = it.id, valuta = if (riga.id == null) it.currency else riga.valuta)); apri = false },
                 )
             }
         }
@@ -597,7 +631,7 @@ private fun CellaGriglia(
                         gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
                         escluso = riga.contoId, titolo = "Conto di arrivo",
                         onChiudi = { apri = false },
-                        onScegli = { onCambia(riga.copy(contoArrivoId = it.id)); apri = false; onCommit() },
+                        onScegli = { onCambia(riga.copy(contoArrivoId = it.id)); apri = false },
                     )
                 }
             } else {
@@ -610,7 +644,7 @@ private fun CellaGriglia(
                 if (apri) {
                     SelettoreCategoriaDialog(
                         albero = categorie, quanti = 0, onChiudi = { apri = false },
-                        onScegli = { onCambia(riga.copy(categoriaId = it.id)); apri = false; onCommit() },
+                        onScegli = { onCambia(riga.copy(categoriaId = it.id)); apri = false },
                     )
                 }
             }
@@ -622,7 +656,7 @@ private fun CellaGriglia(
             if (apri) {
                 SelettoreValutaDialog(
                     valute = valute, onChiudi = { apri = false },
-                    onScegli = { onCambia(riga.copy(valuta = it)); apri = false; onCommit() },
+                    onScegli = { onCambia(riga.copy(valuta = it)); apri = false },
                 )
             }
         }
@@ -630,11 +664,12 @@ private fun CellaGriglia(
         Colonna.DATA -> {
             var testo by remember(riga.id, riga.data) { mutableStateOf(dataDigitata(riga.data)) }
             OutlinedTextField(
-                value = testo, onValueChange = { testo = it }, singleLine = true,
+                value = testo,
+                onValueChange = { testo = it; leggiData(it)?.let { d -> onCambia(riga.copy(data = d)) } },
+                singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth()
-                    .onFocusChanged { if (!it.isFocused) { leggiData(testo)?.let { d -> onCambia(riga.copy(data = d)) }; onCommit() } }
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { leggiData(testo)?.let { d -> onCambia(riga.copy(data = d)) }; avanti(); true } else false },
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
             )
         }
 
@@ -644,8 +679,7 @@ private fun CellaGriglia(
                 value = testo, onValueChange = { testo = it; onCambia(riga.copy(importoTesto = it)) }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth()
-                    .onFocusChanged { if (!it.isFocused) onCommit() }
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { avanti(); true } else false },
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
             )
         }
 
@@ -655,8 +689,7 @@ private fun CellaGriglia(
                 value = testo, onValueChange = { testo = it; onCambia(riga.copy(nota = it)) }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth()
-                    .onFocusChanged { if (!it.isFocused) onCommit() }
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { avanti(); true } else false },
+                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
             )
         }
 
@@ -671,7 +704,7 @@ private fun CellaGriglia(
                 SelettoreTagDialog(
                     tutti = tag.filter { !it.archived }, scelti = riga.tagIds,
                     onChiudi = { apri = false },
-                    onConferma = { onCambia(riga.copy(tagIds = it)); apri = false; onCommit() },
+                    onConferma = { onCambia(riga.copy(tagIds = it)); apri = false },
                 )
             }
         }

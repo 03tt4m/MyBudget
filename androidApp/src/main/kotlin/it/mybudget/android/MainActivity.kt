@@ -1,6 +1,8 @@
 package it.mybudget.android
 
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -326,6 +328,28 @@ private fun Root(
     }
 
     if (stato is AuthState.Loading) return
+
+    // La regola generale: indietro torna alla home da qualunque sezione - qui
+    // sono tutte sorelle sotto il menu, quindi un passo solo basta - e da li'
+    // in poi serve un secondo indietro entro due secondi per uscire davvero.
+    // Questo gestore e' il piu' esterno: una sezione con un modulo aperto ha
+    // il proprio BackHandler piu' interno, che vince finche' resta attivo.
+    var ultimoIndietro by remember { mutableStateOf(0L) }
+    BackHandler(enabled = true) {
+        if (drawer.isOpen) {
+            scope.launch { drawer.close() }
+        } else if (destinazione != Destinazione.HOME) {
+            destinazione = Destinazione.HOME
+        } else {
+            val adesso = System.currentTimeMillis()
+            if (adesso - ultimoIndietro < 2000) {
+                (contesto as? android.app.Activity)?.finish()
+            } else {
+                ultimoIndietro = adesso
+                Toast.makeText(contesto, "Premi di nuovo per uscire", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawer,

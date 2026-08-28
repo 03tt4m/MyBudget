@@ -94,8 +94,6 @@ fun SchermataCategorie(
         onModificato()
     }
 
-    BackHandler(enabled = inModifica != null) { inModifica = null }
-
     val modulo = inModifica
     if (modulo != null) {
         SchedaCategoria(
@@ -476,6 +474,16 @@ private fun SchedaCategoria(
     var colore by remember(draft) { mutableStateOf(draft.color) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
     var menuFamiglie by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val modificato = nome != draft.name || padre != draft.parentId ||
+        icona != draft.icon || colore != draft.color
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+
+    BackHandler(enabled = true) { chiudiVerificando() }
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
+    }
 
     // Una famiglia non puo' diventare figlia di se stessa: fuori dall'elenco.
     val scegliibili = famiglie.filter { it.id != draft.id }
@@ -490,7 +498,7 @@ private fun SchedaCategoria(
             item {
                 IntestazioneSelettore(
                     if (draft.id == null) "Nuova categoria" else "Modifica categoria",
-                    onChiudi,
+                    ::chiudiVerificando,
                     etichettaChiudi = "Annulla",
                 )
             }

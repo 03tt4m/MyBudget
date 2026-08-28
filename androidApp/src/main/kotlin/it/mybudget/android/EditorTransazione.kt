@@ -228,6 +228,33 @@ fun EditorTransazione(
     var confermaCancellazione by remember { mutableStateOf(false) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
+    // Qualcosa e' cambiato rispetto a quando l'editor si e' aperto: su un
+    // movimento nuovo basta che ci sia scritto qualcosa, su uno esistente si
+    // confronta con quello che c'era. Serve a decidere se indietro deve
+    // chiedere conferma o puo' chiudere senza fare domande.
+    var confermaUscita by remember { mutableStateOf(false) }
+    val modificato = remember(
+        tipo, data, nota, contoId, contoDestinazione, categoriaId, voci, tagScelti,
+        rimborso, saldature, versioneCalc, valuta, valutaManuale, baseManuale, arrivoManuale,
+    ) {
+        if (esistente == null) {
+            nota.isNotBlank() || contoId != contoPredefinito || categoriaId != null ||
+                calc.value != 0L || voci.isNotEmpty() || tagScelti.isNotEmpty() ||
+                rimborso.attivo || saldature.isNotEmpty() || valutaManuale
+        } else {
+            val importoIniziale = esistente.lines.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0L
+            tipo != esistente.kind || data != esistente.date || nota != esistente.note ||
+                contoId != esistente.lines.firstOrNull()?.accountId ||
+                contoDestinazione != esistente.lines.getOrNull(1)?.accountId ||
+                categoriaId != esistente.lines.firstOrNull()?.categoryId ||
+                calc.value != importoIniziale ||
+                voci != esistente.lines.drop(1) ||
+                tagScelti != esistente.tagIds ||
+                rimborso.attivo != (creditoEsistente != null) ||
+                saldature.isNotEmpty()
+        }
+    }
+
     val suggerimenti = remember(nota, tipo) {
         if (nota.length < 2) emptyList() else container.suggestions.notes(nota, tipo, limite = 3)
     }
@@ -320,6 +347,8 @@ fun EditorTransazione(
 
     // Il tasto indietro deve riportare da dove si e' arrivati, non chiudere
     // l'applicazione: senza, un movimento a meta' si perde e si finisce fuori.
+    // Se pero' c'e' qualcosa di scritto che non e' ancora salvato, prima si
+    // chiede: uscire da qui senza salvare butta via quello che si e' fatto.
     BackHandler(enabled = true) {
         when {
             selettoreCategorie -> selettoreCategorie = false
@@ -328,6 +357,7 @@ fun EditorTransazione(
             selettoreData -> selettoreData = false
             confermaCancellazione -> confermaCancellazione = false
             voceAperta != null -> voceAperta = null
+            modificato -> confermaUscita = true
             else -> onChiudi()
         }
     }
@@ -510,6 +540,13 @@ fun EditorTransazione(
         )
     }
 
+    if (confermaUscita) {
+        DialogoConfermaUscita(
+            onScarta = { confermaUscita = false; onChiudi() },
+            onAnnulla = { confermaUscita = false },
+        )
+    }
+
     // Quando si scrive la nota si apre la tastiera di sistema, che coprirebbe
     // sia il tastierino sia il pulsante Salva. In quel momento il tastierino
     // non serve - si sta scrivendo testo, non cifre - quindi sparisce e lascia
@@ -526,7 +563,7 @@ fun EditorTransazione(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("Annulla") }
+                TextButton(onClick = { if (modificato) confermaUscita = true else onChiudi() }) { Text("Annulla") }
                 Text(
                     if (esistente == null) "Nuovo movimento" else "Modifica",
                     fontWeight = FontWeight.SemiBold,

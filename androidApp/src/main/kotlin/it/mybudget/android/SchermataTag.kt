@@ -193,9 +193,18 @@ private fun DialogoTag(
     var nome by remember(draft) { mutableStateOf(draft.name) }
     var colore by remember(draft) { mutableStateOf(draft.color) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val modificato = nome != draft.name || colore != draft.color
+    fun annullaVerificando() { if (modificato) confermaUscita = true else onAnnulla() }
+
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onAnnulla() }, onAnnulla = { confermaUscita = false })
+        return
+    }
 
     AlertDialog(
-        onDismissRequest = onAnnulla,
+        onDismissRequest = { annullaVerificando() },
         title = { Text(if (draft.id == null) "Nuovo tag" else "Modifica tag") },
         text = {
             Column {
@@ -231,6 +240,6 @@ private fun DialogoTag(
                 problemi = onSalva(draft.copy(name = nome, color = colore))
             }) { Text(if (draft.id == null) "Crea" else "Salva") }
         },
-        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = { annullaVerificando() }) { Text("Annulla") } },
     )
 }

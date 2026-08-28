@@ -130,13 +130,6 @@ fun SchermataConti(
         onModificato()
     }
 
-    BackHandler(enabled = nuovoConto || apertoId != null) {
-        when {
-            nuovoConto -> nuovoConto = false
-            else -> apertoId = null
-        }
-    }
-
     if (nuovoConto) {
         SchedaConto(
             conto = null,
@@ -509,12 +502,26 @@ private fun SchedaConto(
     var messaggio by remember { mutableStateOf<String?>(null) }
     var dialogoApertura by remember { mutableStateOf(false) }
     var dialogoRettifica by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
 
     val simbolo = simboli[valuta] ?: valuta
 
-    BackHandler(enabled = dialogoApertura || dialogoRettifica) {
-        dialogoApertura = false
-        dialogoRettifica = false
+    val sogliaIniziale = conto?.lowBalanceAlert?.let { Money(it, conto.currency).format() }.orEmpty()
+    val modificato = nome != conto?.name.orEmpty() || tipoId != (conto?.typeId ?: tipi.firstOrNull()?.id.orEmpty()) ||
+        valuta != (conto?.currency ?: "EUR") || colore != conto?.color || icona != conto?.icon ||
+        note != conto?.notes.orEmpty() || liquidita != conto?.countsLiquidity || patrimonio != conto?.countsNetWorth ||
+        apertura != OpeningBalance.Undecided || soglia != sogliaIniziale
+    fun indietroVerificando() { if (modificato) confermaUscita = true else onIndietro() }
+
+    BackHandler(enabled = true) {
+        when {
+            dialogoApertura -> dialogoApertura = false
+            dialogoRettifica -> dialogoRettifica = false
+            else -> indietroVerificando()
+        }
+    }
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onIndietro() }, onAnnulla = { confermaUscita = false })
     }
 
     fun modulo() = AccountDraft(
@@ -594,7 +601,7 @@ private fun SchedaConto(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onIndietro) { Text("Annulla") }
+                TextButton(onClick = { indietroVerificando() }) { Text("Annulla") }
                 Text(
                     if (conto == null) "Nuovo conto" else "Conto",
                     fontWeight = FontWeight.SemiBold,

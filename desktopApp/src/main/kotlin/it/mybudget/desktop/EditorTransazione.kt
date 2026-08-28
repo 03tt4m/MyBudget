@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,8 @@ fun EditorTransazione(
     dataProposta: LocalDate,
     tipoProposto: TxnKind = TxnKind.EXPENSE,
     onChiudi: () -> Unit,
+    /** Avvisa la finestra se c'e' qualcosa da perdere chiudendola dalla X. */
+    onModificatoCambia: (Boolean) -> Unit = {},
 ) {
     val esistente = remember(transazioneDaModificare) {
         transazioneDaModificare?.let { container.transactions.load(it) }
@@ -182,6 +185,32 @@ fun EditorTransazione(
     var correzioneArrivo by remember { mutableStateOf(false) }
     var confermaCancellazione by remember { mutableStateOf(false) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // Qualcosa e' cambiato rispetto a quando l'editor si e' aperto: su un
+    // movimento nuovo basta che ci sia scritto qualcosa, su uno esistente si
+    // confronta con quello che c'era. Decide se Annulla o la chiusura della
+    // finestra devono chiedere conferma.
+    var confermaUscita by remember { mutableStateOf(false) }
+    val modificato = if (esistente == null) {
+        importoTesto.isNotBlank() || nota.isNotBlank() || contoId != null || categoriaId != null ||
+            contoDestinazione != null || voci.isNotEmpty() || tagScelti.isNotEmpty() ||
+            rimborsoAttivo || saldature.isNotEmpty() || valutaManuale
+    } else {
+        val importoIniziale = esistente.lines.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0L
+        val importoAttuale = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta))
+        tipo != esistente.kind || data != esistente.date || nota != esistente.note ||
+            contoId != esistente.lines.firstOrNull()?.accountId ||
+            contoDestinazione != esistente.lines.getOrNull(1)?.accountId ||
+            categoriaId != esistente.lines.firstOrNull()?.categoryId ||
+            importoAttuale != importoIniziale ||
+            voci != esistente.lines.drop(1) ||
+            tagScelti != esistente.tagIds ||
+            rimborsoAttivo != (creditoEsistente != null) ||
+            saldature.isNotEmpty()
+    }
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+    LaunchedEffect(modificato) { onModificatoCambia(modificato) }
+    DisposableEffect(Unit) { onDispose { onModificatoCambia(false) } }
 
     val suggerimenti = remember(nota, tipo) {
         if (nota.length < 2) emptyList() else container.suggestions.notes(nota, tipo, limite = 5)
@@ -409,16 +438,25 @@ fun EditorTransazione(
         )
     }
 
+    if (confermaUscita) {
+        DialogoConfermaUscita(
+            onScarta = { confermaUscita = false; onChiudi() },
+            onAnnulla = { confermaUscita = false },
+        )
+    }
+
     val nienteAperto = qualeConto == null && !selettoreCategorie && !selettoreValuta && !selettoreTag &&
         !selettoreData && !correzioneBase && !correzioneArrivo && voceInModifica == null &&
-        !confermaCancellazione && !nuovaPersona
+        !confermaCancellazione && !nuovaPersona && !confermaUscita
 
     Surface(
         Modifier.fillMaxSize().onPreviewKeyEvent { evento ->
-            if (nienteAperto && evento.type == KeyEventType.KeyDown && evento.key == Key.Enter) {
-                salva()
-                true
-            } else false
+            when {
+                !nienteAperto || evento.type != KeyEventType.KeyDown -> false
+                evento.key == Key.Enter -> { salva(); true }
+                evento.key == Key.Escape -> { chiudiVerificando(); true }
+                else -> false
+            }
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -427,7 +465,7 @@ fun EditorTransazione(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("Annulla") }
+                TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
                 Text(
                     if (esistente == null) "Nuovo movimento" else "Modifica movimento",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,

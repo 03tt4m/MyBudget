@@ -98,11 +98,6 @@ fun SchermataBudget(
         onModificato()
     }
 
-    BackHandler(enabled = inModifica != null || obiettivoInModifica != null) {
-        inModifica = null
-        obiettivoInModifica = null
-    }
-
     inModifica?.let { modulo ->
         SchedaBudget(
             container = container,
@@ -489,6 +484,24 @@ private fun SchedaBudget(
     var selettoreCategorie by remember { mutableStateOf(false) }
     var selettoreInizio by remember { mutableStateOf(false) }
     var selettoreFine by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val importoIniziale = if (draft.amount > 0) Money(draft.amount, "EUR").format() else ""
+    val modificato = nome != draft.name || importoTesto != importoIniziale || categoriaId != draft.categoryId ||
+        periodo != draft.period || inizio != draft.startDate || fine != draft.endDate || rollover != draft.rollover
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+
+    BackHandler(enabled = true) {
+        when {
+            selettoreCategorie -> selettoreCategorie = false
+            selettoreInizio -> selettoreInizio = false
+            selettoreFine -> selettoreFine = false
+            else -> chiudiVerificando()
+        }
+    }
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
+    }
 
     val categorie = remember {
         container.db.categoryQueries.selectAllCategories(container.ledgerId).executeAsList()
@@ -529,7 +542,7 @@ private fun SchedaBudget(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("Annulla") }
+                TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
                 Text(
                     if (draft.id == null) "Nuovo budget" else "Modifica",
                     fontWeight = FontWeight.SemiBold,
@@ -690,6 +703,23 @@ private fun SchedaObiettivo(
 
     var selettoreConti by remember { mutableStateOf(false) }
     var selettoreData by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val importoIniziale = if (draft.targetAmount > 0) Money(draft.targetAmount, "EUR").format() else ""
+    val modificato = nome != draft.name || importoTesto != importoIniziale ||
+        contoId != draft.accountId || scadenza != draft.targetDate
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+
+    BackHandler(enabled = true) {
+        when {
+            selettoreConti -> selettoreConti = false
+            selettoreData -> selettoreData = false
+            else -> chiudiVerificando()
+        }
+    }
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
+    }
 
     val gruppi = remember { container.accounts.overview().active }
     val conti = remember(gruppi) { gruppi.flatMap { it.accounts } }
@@ -721,7 +751,7 @@ private fun SchedaObiettivo(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("Annulla") }
+                TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
                 Text(
                     if (draft.id == null) "Nuovo obiettivo" else "Modifica",
                     fontWeight = FontWeight.SemiBold,

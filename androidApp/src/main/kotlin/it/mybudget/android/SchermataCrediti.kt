@@ -98,9 +98,11 @@ fun SchermataCrediti(
         onModificato()
     }
 
-    BackHandler(enabled = personaInModifica != null || daSaldare != null || selezione.isNotEmpty()) {
+    // `personaInModifica` non serve qui: e' un AlertDialog, e la sua finestra
+    // intercetta gia' da sola il tasto indietro tramite onDismissRequest, che
+    // ora controlla anche se c'e' qualcosa da perdere prima di chiudere.
+    BackHandler(enabled = daSaldare != null || selezione.isNotEmpty()) {
         when {
-            personaInModifica != null -> personaInModifica = null
             daSaldare != null -> daSaldare = null
             else -> selezione = emptySet()
         }
@@ -592,9 +594,18 @@ private fun DialogoPersona(
     var note by remember(draft) { mutableStateOf(draft.notes.orEmpty()) }
     var colore by remember(draft) { mutableStateOf(draft.color) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val modificato = nome != draft.name || note != draft.notes.orEmpty() || colore != draft.color
+    fun annullaVerificando() { if (modificato) confermaUscita = true else onAnnulla() }
+
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onAnnulla() }, onAnnulla = { confermaUscita = false })
+        return
+    }
 
     AlertDialog(
-        onDismissRequest = onAnnulla,
+        onDismissRequest = { annullaVerificando() },
         title = { Text(if (draft.id == null) "Nuova persona" else "Modifica persona") },
         text = {
             Column {
@@ -635,7 +646,7 @@ private fun DialogoPersona(
                 problemi = onSalva(draft.copy(name = nome, notes = note, color = colore))
             }) { Text(if (draft.id == null) "Crea" else "Salva") }
         },
-        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = { annullaVerificando() }) { Text("Annulla") } },
     )
 }
 

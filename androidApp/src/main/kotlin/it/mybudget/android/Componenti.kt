@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -251,6 +252,24 @@ fun RigaCategoriaTrovata(
             }
         }
     }
+}
+
+/**
+ * "Uscire senza salvare?" - la stessa domanda, ovunque nell'app si stia
+ * modificando qualcosa e si prema indietro, Annulla, o si chiuda la finestra.
+ *
+ * Una sola volta invece che scritta a mano in ogni schermata: la frase deve
+ * restare la stessa dappertutto, e un domani che cambia cambia in un posto solo.
+ */
+@Composable
+fun DialogoConfermaUscita(onScarta: () -> Unit, onAnnulla: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Uscire senza salvare?") },
+        text = { Text("Le modifiche fatte finora andranno perse.") },
+        confirmButton = { TextButton(onClick = onScarta) { Text("Esci senza salvare") } },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Continua a modificare") } },
+    )
 }
 
 /** L'intestazione di una schermata che si apre sopra un'altra e si chiude. */

@@ -88,9 +88,7 @@ fun SchermataRicorrenti(
         onModificato()
     }
 
-    BackHandler(enabled = inModifica != null || daConfermare != null) {
-        if (daConfermare != null) daConfermare = null else inModifica = null
-    }
+    BackHandler(enabled = daConfermare != null) { daConfermare = null }
 
     val modulo = inModifica
     if (modulo != null) {

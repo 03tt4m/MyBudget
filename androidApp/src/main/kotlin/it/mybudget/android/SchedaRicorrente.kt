@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,28 @@ fun SchedaRicorrente(
     var selettoreConti by remember { mutableStateOf(false) }
     var selettoreCategorie by remember { mutableStateOf(false) }
     var selettoreData by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val importoIniziale = if (draft.template.amount > 0) Money(draft.template.amount, "EUR").format() else ""
+    val modificato = nome != draft.name || tipo != TxnKind.from(draft.template.kind) ||
+        importoTesto != importoIniziale || nota != draft.template.note ||
+        contoId != draft.template.accountId.ifBlank { null } || categoriaId != draft.template.categoryId ||
+        regola != draft.rule || inizio != draft.startDate || automatico != draft.autoCreate ||
+        anticipo != draft.remindDays || limitata != (draft.maxOccurrences != null) ||
+        (limitata && numeroOccorrenze != (draft.maxOccurrences ?: 12))
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+
+    BackHandler(enabled = true) {
+        when {
+            selettoreConti -> selettoreConti = false
+            selettoreCategorie -> selettoreCategorie = false
+            selettoreData -> selettoreData = false
+            else -> chiudiVerificando()
+        }
+    }
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
+    }
 
     val gruppiConti = remember { container.accounts.overview().active }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
@@ -141,7 +164,7 @@ fun SchedaRicorrente(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("Annulla") }
+                TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
                 Text(
                     if (draft.id == null) "Nuovo pagamento" else "Modifica",
                     fontWeight = FontWeight.SemiBold,

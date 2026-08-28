@@ -53,17 +53,29 @@ private data class RichiestaEditor(val id: String?, val data: LocalDate, val tip
 fun main() = application {
     val container = remember { AppContainer().also { it.auth.restore(); it.ledgers.currentLedger(System.currentTimeMillis()) } }
     val state = rememberWindowState(width = 1360.dp, height = 860.dp)
+    // Vero quando l'editor o la griglia hanno qualcosa non ancora salvato:
+    // la X della finestra deve chiederlo, non chiudere e basta.
+    var contenutoNonSalvato by remember { mutableStateOf(false) }
+    var confermaChiusura by remember { mutableStateOf(false) }
 
-    Window(onCloseRequest = ::exitApplication, state = state, title = "MyBudget") {
+    Window(
+        onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else exitApplication() },
+        state = state, title = "MyBudget",
+    ) {
         val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
         MaterialTheme(colorScheme = colors) {
-            Surface(Modifier.fillMaxSize()) { Root(container) }
+            Surface(Modifier.fillMaxSize()) {
+                if (confermaChiusura) {
+                    DialogoConfermaUscita(onScarta = ::exitApplication, onAnnulla = { confermaChiusura = false })
+                }
+                Root(container, onModificatoCambia = { contenutoNonSalvato = it })
+            }
         }
     }
 }
 
 @Composable
-private fun Root(container: AppContainer) {
+private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
     var accessoInCorso by remember { mutableStateOf(false) }
@@ -125,12 +137,14 @@ private fun Root(container: AppContainer) {
             dataProposta = editor!!.data,
             tipoProposto = editor!!.tipo,
             onChiudi = { editor = null },
+            onModificatoCambia = onModificatoCambia,
         )
 
         griglia -> GrigliaTransazioni(
             container = container,
             onChiudi = { griglia = false },
             onApriEditor = { id -> griglia = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+            onModificatoCambia = onModificatoCambia,
         )
 
         stato is AuthState.SignedIn || saltato -> HomeScreen(
