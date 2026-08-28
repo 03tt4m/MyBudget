@@ -1,0 +1,340 @@
+package it.mybudget.core.sync
+
+import it.mybudget.core.Ids
+import it.mybudget.core.db.Device
+import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.Sync_conflict
+
+/**
+ * Com'e' andata una sincronizzazione.
+ *
+ * [errore] valorizzato non vuol dire che non e' successo niente: quello che era
+ * gia' partito e' partito, e il numero lo dice. Una sincronizzazione che si
+ * interrompe a meta' e riprende dal punto giusto e' il caso normale su un
+ * telefono, non l'eccezione.
+ */
+data class SyncReport(
+    val spedite: Int = 0,
+    val ricevute: Int = 0,
+    val conflitti: Int = 0,
+    val inCoda: Int = 0,
+    val errore: String? = null,
+) {
+    val riuscita: Boolean get() = errore == null
+    val qualcosaEFatto: Boolean get() = spedite > 0 || ricevute > 0
+}
+
+/**
+ * Il motore della sincronizzazione.
+ *
+ * **Offline-first.** L'applicazione scrive sempre e solo nel database locale e
+ * non aspetta nessuno: qui si guarda cosa e' cambiato da quando si e' spedito
+ * l'ultima volta e lo si manda. Una spesa segnata in metropolitana e' segnata,
+ * punto; il server la conoscera' quando ci sara' campo.
+ *
+ * **La coda si riempie guardando `updated_at`, non intercettando le scritture.**
+ * I punti in cui questa applicazione scrive sono una trentina sparsi in otto
+ * servizi, e una sincronizzazione che dipende dal fatto che nessuno se ne sia
+ * dimenticato uno e' una sincronizzazione che un giorno perde dei dati in
+ * silenzio - il modo peggiore in cui possa rompersi. Un confronto di date non
+ * si puo' dimenticare: se la riga e' cambiata, si vede.
+ *
+ * **Chi vince un conflitto.** La scrittura piu' recente, ma solo dopo aver
+ * stabilito che un conflitto ci sia davvero: se dall'ultima volta che i due si
+ * sono parlati ha scritto uno solo dei due, non c'e' niente da risolvere e
+ * l'altro prende e basta. Quando invece hanno scritto tutti e due, la versione
+ * scartata finisce in `sync_conflict` e si mostra. Una modifica non deve mai
+ * sparire in silenzio: e' la differenza fra una sincronizzazione di cui ci si
+ * fida e una che fa paura.
+ *
+ * **Il piano gratuito.** Ventimila scritture e cinquantamila letture al giorno.
+ * Il primo giro dopo l'import sono duemilaquattrocento movimenti: si va a
+ * lotti, il filtro "cosa e' cambiato" lo fa il server invece di scaricare tutto
+ * e scartare in locale, e un errore che non migliora riprovando non si riprova.
+ */
+class SyncEngine(
+    private val db: MyBudgetDb,
+    private val ledgerId: String,
+    private val client: SyncTransport,
+    private val adattatori: List<SyncAdapter>,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+
+    /**
+     * **Prima si ascolta, poi si parla**, e l'ordine non e' un dettaglio.
+     *
+     * Spedendo per primi si sovrascriverebbe sul server una versione che non si
+     * e' ancora guardata: il conflitto verrebbe distrutto prima che qualcuno
+     * possa accorgersene, e la modifica fatta sull'altro dispositivo sparirebbe
+     * in silenzio - esattamente la cosa che questo motore esiste per non fare.
+     * Ricevendo prima, il confronto avviene mentre ci sono ancora tutte e due
+     * le versioni, e quello che parte dopo e' il vincitore.
+     *
+     * Il prezzo e' un'eco: una riga arrivata dal server viene riscritta in
+     * locale, quindi risulta "cambiata" e riparte verso il server identica a
+     * com'era. E' una scrittura sprecata per ogni riga ricevuta, e si paga
+     * volentieri: l'alternativa e' tenere traccia di quale versione il server
+     * gia' conosce, cioe' una terza copia di tutto da tenere allineata.
+     */
+    suspend fun sincronizza(lotto: Int = LOTTO): SyncReport {
+        val ricezione = ricevi(lotto)
+        if (ricezione.errore != null) return ricezione.copy(inCoda = inCoda())
+
+        riempiLaCoda(lotto)
+        val spedizione = spedisci(lotto)
+
+        return SyncReport(
+            spedite = spedizione.spedite,
+            ricevute = ricezione.ricevute,
+            conflitti = ricezione.conflitti,
+            inCoda = inCoda(),
+            errore = spedizione.errore,
+        )
+    }
+
+    fun inCoda(): Int = db.syncQueries.countPending(ledgerId).executeAsOne().toInt()
+
+    fun conflittiAperti(): Int =
+        db.syncQueries.countConflicts(ledgerId).executeAsOne().toInt()
+
+    /**
+     * Segna che questo dispositivo esiste ed e' vivo.
+     *
+     * Serve a dire "l'ultima volta dal telefono, tre giorni fa" quando qualcosa
+     * non torna: senza, due dispositivi che si sincronizzano male sono
+     * indistinguibili da un dispositivo solo che sbaglia.
+     */
+    fun registraDispositivo(id: String, piattaforma: String, etichetta: String?) {
+        db.syncQueries.upsertDevice(
+            Device(
+                id = id,
+                platform = piattaforma,
+                label = etichetta,
+                last_seen_at = now(),
+            )
+        )
+    }
+
+    // ------------------------------------------------------------ in uscita
+
+    /**
+     * Mette in coda quello che e' cambiato da quando si e' spedito l'ultima
+     * volta, saltando cio' che ci sta gia'.
+     *
+     * Due voci per la stessa riga sarebbero due scritture identiche pagate due
+     * volte: il documento e' lo stesso e la seconda non aggiungerebbe niente.
+     */
+    private fun riempiLaCoda(lotto: Int) {
+        val adesso = now()
+        adattatori.forEach { adattatore ->
+            val segnalibro = statoDi(adattatore.entity).second
+            val gia = db.syncQueries
+                .pendingIdsOf(ledgerId, adattatore.entity.code)
+                .executeAsList()
+                .toSet()
+
+            adattatore.cambiate(dopo = segnalibro, limite = lotto)
+                .filterNot { it.id in gia }
+                .forEach { record ->
+                    db.syncQueries.enqueue(
+                        ledgerId = ledgerId,
+                        entity = record.entity.code,
+                        entityId = record.id,
+                        // Cancellare e' un aggiornamento come un altro: il
+                        // documento resta e dice di essere cancellato.
+                        operation = "upsert",
+                        payload = null,
+                        queuedAt = adesso,
+                    )
+                }
+        }
+    }
+
+    /**
+     * Svuota la coda.
+     *
+     * Il contenuto da spedire si rilegge **adesso** dalla riga locale, e non si
+     * conserva nella coda: fra il momento in cui una spesa e' entrata in coda e
+     * quello in cui parte puo' essere stata corretta, e spedire la versione
+     * vecchia vorrebbe dire vederla tornare indietro dal server e sovrascrivere
+     * quella giusta.
+     */
+    private suspend fun spedisci(lotto: Int): SyncReport {
+        val perTipo = adattatori.associateBy { it.entity }
+        var spedite = 0
+
+        db.syncQueries.selectPending(ledgerId, lotto.toLong()).executeAsList().forEach { riga ->
+            val entity = SyncEntity.from(riga.entity)
+            val adattatore = entity?.let { perTipo[it] }
+            if (adattatore == null) {
+                // Un tipo che questa versione non sa spedire: si toglie invece
+                // di riprovarlo per sempre.
+                db.syncQueries.deleteFromOutbox(riga.id)
+                return@forEach
+            }
+
+            val record = adattatore.leggi(riga.entity_id)
+            if (record == null) {
+                // Sparita davvero dal database: non c'e' niente da mandare.
+                db.syncQueries.deleteFromOutbox(riga.id)
+                return@forEach
+            }
+
+            when (val esito = client.scrivi(ledgerId, record)) {
+                is SyncCall.Ok -> {
+                    db.syncQueries.deleteFromOutbox(riga.id)
+                    avanzaSpedito(record.entity, record.updatedAt)
+                    spedite++
+                }
+
+                is SyncCall.Errore -> {
+                    db.syncQueries.markAttempt(esito.messaggio, riga.id)
+                    // Se non c'e' rete, non ce l'ha nemmeno la riga dopo: ci si
+                    // ferma invece di collezionare venti volte lo stesso errore.
+                    if (esito.recuperabile) {
+                        return SyncReport(spedite = spedite, errore = esito.messaggio)
+                    }
+                    // Un rifiuto definitivo riguarda quella riga: si va avanti,
+                    // ma la si lascia in coda perche' si veda che e' ferma.
+                }
+            }
+        }
+        return SyncReport(spedite = spedite)
+    }
+
+    // ------------------------------------------------------------ in entrata
+
+    private suspend fun ricevi(lotto: Int): SyncReport {
+        var ricevute = 0
+        var conflitti = 0
+
+        adattatori.forEach { adattatore ->
+            var pagine = 0
+            while (pagine < PAGINE_MASSIME) {
+                pagine++
+                val (letto, spedito) = statoDi(adattatore.entity)
+                // Fin dove i due si sono gia' capiti: e' il piu' avanti fra
+                // l'ultima cosa letta e l'ultima spedita. Guardare solo il
+                // letto direbbe "conflitto" anche su una riga che abbiamo
+                // scritto noi e che il server conosce gia' perche' gliel'abbiamo
+                // appena mandata - e un conflitto inventato e' fastidioso
+                // quanto uno vero non visto.
+                val concordato = maxOf(letto, spedito)
+
+                val esito = client.cambiate(ledgerId, adattatore.entity, letto, lotto)
+                val arrivati = when (esito) {
+                    is SyncCall.Ok -> esito.value
+                    is SyncCall.Errore ->
+                        return SyncReport(
+                            ricevute = ricevute,
+                            conflitti = conflitti,
+                            errore = esito.messaggio,
+                        )
+                }
+                if (arrivati.isEmpty()) break
+
+                arrivati.forEach { remoto ->
+                    when (applica(adattatore, remoto, concordato)) {
+                        Esito.SCRITTO -> ricevute++
+                        Esito.CONFLITTO -> conflitti++
+                        Esito.NIENTE -> Unit
+                    }
+                }
+
+                avanzaLetto(adattatore.entity, arrivati.maxOf { it.updatedAt })
+                // Un lotto pieno vuol dire che ce n'e' ancora: si continua
+                // subito invece di aspettare la prossima sincronizzazione.
+                if (arrivati.size < lotto) break
+            }
+        }
+        return SyncReport(ricevute = ricevute, conflitti = conflitti)
+    }
+
+    private enum class Esito { SCRITTO, CONFLITTO, NIENTE }
+
+    private fun applica(adattatore: SyncAdapter, remoto: SyncRecord, concordato: Long): Esito {
+        val locale = adattatore.quandoLocale(remoto.id)
+
+        // Non c'era: si prende e basta.
+        if (locale == null) {
+            adattatore.scrivi(remoto)
+            return Esito.SCRITTO
+        }
+        if (locale == remoto.updatedAt) return Esito.NIENTE
+
+        // Ha scritto anche questo dispositivo dall'ultima volta che ci si e'
+        // parlati? Se no, non c'e' nessun conflitto: uno solo dei due ha
+        // cambiato qualcosa, e l'altro prende.
+        val toccataAncheQui = locale > concordato
+
+        return if (remoto.updatedAt > locale) {
+            if (toccataAncheQui) {
+                // Vince il piu' recente, ma quello che perde si conserva.
+                adattatore.leggi(remoto.id)?.let { annota(perdente = it, vincente = remoto) }
+                adattatore.scrivi(remoto)
+                Esito.CONFLITTO
+            } else {
+                adattatore.scrivi(remoto)
+                Esito.SCRITTO
+            }
+        } else {
+            // Qui e' piu' recente: si tiene quello locale, e ripartira' in coda
+            // al prossimo giro perche' e' oltre il segnalibro delle spedizioni.
+            if (toccataAncheQui) {
+                adattatore.leggi(remoto.id)?.let { annota(perdente = remoto, vincente = it) }
+                Esito.CONFLITTO
+            } else {
+                Esito.NIENTE
+            }
+        }
+    }
+
+    private fun annota(perdente: SyncRecord, vincente: SyncRecord) {
+        db.syncQueries.insertConflict(
+            Sync_conflict(
+                id = Ids.new(),
+                ledger_id = ledgerId,
+                entity = perdente.entity.code,
+                entity_id = perdente.id,
+                losing_json = perdente.comeJson(),
+                winning_json = vincente.comeJson(),
+                detected_at = now(),
+                reviewed_at = null,
+            )
+        )
+    }
+
+    // ----------------------------------------------------------- i segnalibri
+
+    /** @return letto fino a, spedito fino a. */
+    private fun statoDi(entity: SyncEntity): Pair<Long, Long> {
+        val riga = db.syncQueries.syncState(ledgerId, entity.code).executeAsOneOrNull()
+        return (riga?.last_pulled_at ?: 0L) to (riga?.last_pushed_at ?: 0L)
+    }
+
+    private fun avanzaLetto(entity: SyncEntity, fino: Long) {
+        val (letto, spedito) = statoDi(entity)
+        if (fino <= letto) return
+        db.syncQueries.setSyncState(ledgerId, entity.code, fino, spedito)
+    }
+
+    private fun avanzaSpedito(entity: SyncEntity, fino: Long) {
+        val (letto, spedito) = statoDi(entity)
+        if (fino <= spedito) return
+        db.syncQueries.setSyncState(ledgerId, entity.code, letto, fino)
+    }
+
+    private companion object {
+        /**
+         * Quanti documenti per volta.
+         *
+         * Duecento e non duemila: una richiesta che va in timeout a meta' non
+         * lascia niente a meta', ma fa ricominciare tutto, e su un telefono in
+         * movimento succede spesso.
+         */
+        const val LOTTO = 200
+
+        /** Un tetto ai giri: un ciclo che non finisce mangerebbe il piano gratuito. */
+        const val PAGINE_MASSIME = 20
+    }
+}

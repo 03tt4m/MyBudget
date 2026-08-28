@@ -144,21 +144,38 @@ tenerle tutte in una finestra sola con schede laterali.
 
 Vale per entrambe le piattaforme e va scritta una volta sola nel core.
 
-### 3.1 ⭐⭐ Sincronizzazione — L
+### 3.1 ⭐⭐ Sincronizzazione — L, cominciata
 
-È il pezzo più grosso rimasto, e l'unico che giustifica l'account Google che
-adesso non fa niente.
+**Le fondamenta ci sono e sono sotto test; l'app non le usa ancora**, ed è di
+proposito: una sincronizzazione a metà su cinque anni di movimenti veri fa più
+danni di una che non c'è. Finché mancano gli adattatori, `SyncEngine` non è
+raggiungibile da nessuna schermata.
 
-- Motore offline-first: ogni modifica locale entra in `sync_outbox`.
-- Invio verso Firestore via REST, con l'idToken già gestito da
-  `AuthRepository.validIdToken()`.
-- Ricezione delle modifiche altrui da `sync_state.last_pulled_at` in poi.
-- Risoluzione conflitti: vince la scrittura più recente, ma la versione
-  scartata finisce in `sync_conflict` e viene mostrata. Una modifica non deve
-  mai sparire in silenzio.
-- Cancellazioni logiche già propagabili: il modello è pronto.
-- Indicatore di stato e sincronizzazione manuale forzata.
-- Registrazione del dispositivo in `device`.
+Fatto (in fondo, nel Fatto):
+
+- Il motore, con la coda, i due segnalibri, i conflitti e i lotti.
+- Il client Firestore via REST, con i valori tipati uno per uno.
+- La registrazione del dispositivo.
+
+Resta:
+
+- **Gli adattatori, uno per tipo di dato** — dieci, uno per ogni collezione
+  delle regole. Sono la parte meccanica ma è dove si sbaglia: un campo
+  dimenticato è un dato che non viaggia e non lo dice nessuno. Il movimento è
+  il caso difficile, perché è **un solo documento** con dentro le sue righe e i
+  suoi tag: le regole non prevedono una collezione per le righe, e diviso in
+  tre documenti una connessione che cade a metà lascerebbe mezza spesa
+  sull'altro dispositivo.
+- **Il primo aggancio**: creare `ledgers/{id}` e `members/{uid}` sul server
+  (`FirestoreClient.preparaRegistro` c'è già, non è ancora chiamato da
+  nessuno), e `userIndex/{uid}` per ritrovare il registro da un dispositivo
+  nuovo.
+- **L'interfaccia**: indicatore di stato, sincronizzazione manuale, e la
+  schermata dei conflitti — che è la ragione per cui i conflitti si conservano.
+- **Quando parte da sola**: adesso non parte mai. Serve decidere se all'avvio,
+  a ogni salvataggio, o con un lavoro periodico come gli avvisi.
+- **Il primo giro dopo l'import**: 2.400 movimenti contro 20.000 scritture al
+  giorno. Ci sta, ma va guardato davvero la prima volta.
 
 **Attenzione al piano gratuito.** L'import iniziale sono 2.400 scritture
 contro un limite di 20.000 al giorno: sta dentro, ma va fatto a lotti e non
@@ -699,3 +716,36 @@ tranne il campione di test, che è inventato riga per riga.
   fatto niente di quello che ha chiesto. Cosa non è riuscito glielo si dice.
   Il dialogo dice prima cosa succede e soprattutto cosa non succede: i
   movimenti non sono nell'account, sono nel telefono, e restano.
+- **Le fondamenta della sincronizzazione** (28 agosto) — il motore, il client
+  REST e il modello, con 14 prove. Tre decisioni che sono costate più della
+  scrittura:
+
+  *Prima si ascolta, poi si parla.* Spedendo per primi si sovrascriverebbe sul
+  server una versione che non si è ancora guardata: il conflitto verrebbe
+  distrutto prima che qualcuno se ne accorga, e la modifica fatta sull'altro
+  dispositivo sparirebbe in silenzio. Il prezzo è un'eco — una riga ricevuta
+  risulta "cambiata" e riparte identica — e si paga volentieri.
+
+  *La coda si riempie guardando `updated_at`, non intercettando le scritture.*
+  I punti in cui l'app scrive sono una trentina sparsi in otto servizi, e una
+  sincronizzazione che dipende dal fatto che nessuno se ne sia dimenticato uno
+  è una sincronizzazione che un giorno perde dei dati in silenzio. Un confronto
+  di date non si può dimenticare.
+
+  *Un conflitto c'è solo se hanno scritto tutti e due.* Il confronto è contro
+  il punto fino a cui i due si sono già capiti, che è il più avanti fra
+  l'ultima cosa letta e l'ultima spedita — non solo la prima: una riga che
+  abbiamo appena mandato noi il server la conosce già, e chiamarla conflitto
+  sarebbe un allarme inventato. Quando il conflitto c'è, vince il più recente e
+  lo scartato si conserva in `sync_conflict`.
+
+  Un errore che non migliora riprovando non si riprova: un documento rifiutato
+  dalle regole resta in coda a dire che è fermo, ma non blocca le altre venti
+  righe e non brucia il piano gratuito.
+- **Seconda migrazione del database** (28 agosto) — `2.sqm` aggiunge
+  `last_pushed_at` a `sync_state`. Due segnalibri e non uno: fin dove si è
+  letto e fin dove si è spedito sono indipendenti, e con un solo dispositivo
+  acceso si muove solo il secondo. La prova che apre un registro vecchio adesso
+  disfa tutte le migrazioni, e l'elenco va aggiornato a mano a ogni `.sqm`:
+  dimenticarsene fa fallire il test invece di far scoprire la colonna mancante
+  sul telefono.

@@ -472,10 +472,17 @@ CREATE TABLE sync_outbox (
 
 CREATE INDEX idx_outbox_queue ON sync_outbox(ledger_id, queued_at);
 
+-- Fin dove si e' arrivati, per ogni tipo di dato e in tutte e due le
+-- direzioni. Due colonne e non una: il momento in cui si e' letto l'ultima
+-- volta dal server e il momento fino a cui si e' spedito sono due cose
+-- indipendenti, e con un dispositivo solo acceso solo una delle due si muove.
 CREATE TABLE sync_state (
     ledger_id      TEXT NOT NULL,
     entity         TEXT NOT NULL,
     last_pulled_at INTEGER NOT NULL DEFAULT 0,
+    -- In fondo perche' arriva da 2.sqm: su un telefono dove il registro esiste
+    -- gia' ALTER TABLE la mette per forza in coda.
+    last_pushed_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (ledger_id, entity)
 );
 

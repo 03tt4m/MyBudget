@@ -1,0 +1,11 @@
+-- MyBudget - migrazione 2 -> 3
+--
+-- La sincronizzazione ha bisogno di due segnalibri e non di uno: fin dove si e'
+-- letto dal server, e fin dove si e' spedito. Sono indipendenti - con un solo
+-- dispositivo acceso si muove solo il secondo - e tenerli nella stessa colonna
+-- vorrebbe dire che leggere fa credere di aver spedito.
+--
+-- La tabella e' vuota su tutti i dispositivi: finora non la scriveva nessuno.
+-- La migrazione c'e' lo stesso, perche' la colonna non comparirebbe mai in un
+-- registro gia' creato e la prima lettura morirebbe.
+ALTER TABLE sync_state ADD COLUMN last_pushed_at INTEGER NOT NULL DEFAULT 0;

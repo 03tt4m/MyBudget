@@ -1,0 +1,349 @@
+package it.mybudget.core
+
+import it.mybudget.core.db.DriverFactory
+import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.openDatabase
+import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.SyncAdapter
+import it.mybudget.core.sync.SyncCall
+import it.mybudget.core.sync.SyncEngine
+import it.mybudget.core.sync.SyncEntity
+import it.mybudget.core.sync.SyncRecord
+import it.mybudget.core.sync.SyncTransport
+import it.mybudget.core.sync.SyncValue
+import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Il motore della sincronizzazione, senza rete e senza tabelle vere.
+ *
+ * Le domande che decidono se una sincronizzazione perde dei dati non sono
+ * "l'HTTP funziona" ma "chi vince", "fin dove avanza il segnalibro", "cosa
+ * succede se la rete cade a meta'". Sono domande sulla logica, e con un
+ * trasporto finto si possono chiedere tutte, comprese quelle che su un server
+ * vero capitano una volta all'anno.
+ */
+class SyncEngineTest {
+
+    private lateinit var db: MyBudgetDb
+    private lateinit var ledgerId: String
+    private val now = 1_756_000_000_000L
+
+    @BeforeTest
+    fun setUp() {
+        db = openDatabase(DriverFactory())
+        ledgerId = LedgerService(db).currentLedger(now).id
+    }
+
+    // ------------------------------------------------------------- i doppi
+
+    /** Un archivio in memoria che si comporta come una tabella. */
+    private class Tavolo(
+        override val entity: SyncEntity = SyncEntity.CATEGORY,
+    ) : SyncAdapter {
+        val righe = linkedMapOf<String, SyncRecord>()
+        var scritture = 0
+
+        fun metti(id: String, quando: Long, nome: String = "riga $id", cancellata: Boolean = false) {
+            righe[id] = SyncRecord(entity, id, quando, cancellata, mapOf("name" to SyncValue.Testo(nome)))
+        }
+
+        override fun cambiate(dopo: Long, limite: Int) =
+            righe.values.filter { it.updatedAt > dopo }.sortedBy { it.updatedAt }.take(limite)
+
+        override fun quandoLocale(id: String) = righe[id]?.updatedAt
+        override fun leggi(id: String) = righe[id]
+        override fun scrivi(record: SyncRecord) {
+            righe[record.id] = record
+            scritture++
+        }
+    }
+
+    /** Un server finto: tiene i documenti e sa fallire su richiesta. */
+    private class Server(
+        var erroreLettura: SyncCall.Errore? = null,
+        var erroreScrittura: SyncCall.Errore? = null,
+        var errorePerId: Pair<String, SyncCall.Errore>? = null,
+    ) : SyncTransport {
+        val documenti = linkedMapOf<String, SyncRecord>()
+        val scritti = mutableListOf<String>()
+
+        fun metti(entity: SyncEntity, id: String, quando: Long, nome: String) {
+            documenti[id] = SyncRecord(
+                entity, id, quando, false, mapOf("name" to SyncValue.Testo(nome))
+            )
+        }
+
+        override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> {
+            erroreScrittura?.let { return it }
+            errorePerId?.let { (id, guasto) -> if (id == record.id) return guasto }
+            documenti[record.id] = record
+            scritti += record.id
+            return SyncCall.Ok(Unit)
+        }
+
+        override suspend fun cambiate(
+            ledgerId: String,
+            entity: SyncEntity,
+            dopo: Long,
+            limite: Int,
+        ): SyncCall<List<SyncRecord>> {
+            erroreLettura?.let { return it }
+            return SyncCall.Ok(
+                documenti.values.filter { it.entity == entity && it.updatedAt > dopo }
+                    .sortedBy { it.updatedAt }
+                    .take(limite)
+            )
+        }
+    }
+
+    private fun motore(server: Server, vararg tavoli: Tavolo) =
+        SyncEngine(db, ledgerId, server, tavoli.toList()) { now }
+
+    // ------------------------------------------------------------ in uscita
+
+    @Test
+    fun `quello che e' cambiato in locale parte`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100); metti("b", 200) }
+        val server = Server()
+
+        val esito = motore(server, tavolo).sincronizza()
+
+        assertTrue(esito.riuscita, "${esito.errore}")
+        assertEquals(2, esito.spedite)
+        assertEquals(setOf("a", "b"), server.documenti.keys)
+    }
+
+    @Test
+    fun `quello che e' gia' partito non riparte`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100) }
+        val server = Server()
+        val motore = motore(server, tavolo)
+
+        motore.sincronizza()
+        val secondo = motore.sincronizza()
+
+        assertEquals(0, secondo.spedite, "il segnalibro deve reggere fra un giro e l'altro")
+        assertEquals(listOf("a"), server.scritti, "una scrittura sola, non due")
+    }
+
+    @Test
+    fun `una riga corretta dopo essere entrata in coda parte nella versione nuova`() = runTest {
+        // Fra il momento in cui una spesa entra in coda e quello in cui parte
+        // puo' essere stata corretta: spedire la versione vecchia vorrebbe dire
+        // vederla tornare indietro dal server e sovrascrivere quella giusta.
+        val tavolo = Tavolo().apply { metti("a", 100, nome = "vecchio") }
+        val server = Server(
+            erroreScrittura = SyncCall.Errore("niente rete", recuperabile = true)
+        )
+        val motore = motore(server, tavolo)
+
+        motore.sincronizza()
+        assertEquals(1, motore.inCoda())
+
+        tavolo.metti("a", 300, nome = "nuovo")
+        server.erroreScrittura = null
+        motore.sincronizza()
+
+        assertEquals(
+            "nuovo",
+            (server.documenti["a"]!!.fields["name"] as SyncValue.Testo).value,
+        )
+    }
+
+    @Test
+    fun `senza rete la coda resta piena e si riprova dopo`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100); metti("b", 200) }
+        val server = Server(
+            erroreScrittura = SyncCall.Errore("niente rete", recuperabile = true)
+        )
+        val motore = motore(server, tavolo)
+
+        val primo = motore.sincronizza()
+
+        assertFalse(primo.riuscita)
+        assertEquals(2, primo.inCoda, "niente e' partito, e si vede")
+
+        server.erroreScrittura = null
+        val secondo = motore.sincronizza()
+
+        assertEquals(2, secondo.spedite)
+        assertEquals(0, motore.inCoda())
+    }
+
+    @Test
+    fun `un rifiuto definitivo non ferma le altre righe`() = runTest {
+        // Un documento che le regole rifiutano non migliora riprovando, ma non
+        // e' un buon motivo per non spedire le altre venti.
+        val tavolo = Tavolo().apply { metti("a", 100); metti("b", 200) }
+        val server = Server(
+            errorePerId = "a" to SyncCall.Errore("rifiutato", recuperabile = false)
+        )
+
+        val esito = motore(server, tavolo).sincronizza()
+
+        assertEquals(1, esito.spedite)
+        assertEquals(setOf("b"), server.documenti.keys)
+        assertEquals(1, esito.inCoda, "quella rifiutata resta in coda, e si vede che e' ferma")
+    }
+
+    @Test
+    fun `una cancellazione logica viaggia come tutto il resto`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100, cancellata = true) }
+        val server = Server()
+
+        motore(server, tavolo).sincronizza()
+
+        assertTrue(server.documenti["a"]!!.deleted, "il documento resta e dice di essere cancellato")
+    }
+
+    @Test
+    fun `senza rete del tutto non si accoda niente, e non si perde niente`() = runTest {
+        // Non potendo nemmeno ascoltare, non si parla: la riga resta oltre il
+        // segnalibro e verra' ripresa al primo giro che riesce.
+        val tavolo = Tavolo().apply { metti("a", 100) }
+        val server = Server(
+            erroreLettura = SyncCall.Errore("niente rete", recuperabile = true)
+        )
+        val motore = motore(server, tavolo)
+
+        assertFalse(motore.sincronizza().riuscita)
+        assertEquals(0, motore.inCoda(), "non si accoda lavoro che non si puo' fare")
+
+        server.erroreLettura = null
+        assertEquals(1, motore.sincronizza().spedite, "ma la riga non si e' persa")
+    }
+
+    // ------------------------------------------------------------ in entrata
+
+    @Test
+    fun `quello che arriva dal server si scrive in locale`() = runTest {
+        val tavolo = Tavolo()
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "z", 500, "dall'altro telefono") }
+
+        val esito = motore(server, tavolo).sincronizza()
+
+        assertEquals(1, esito.ricevute)
+        assertEquals("z", tavolo.righe.keys.single())
+    }
+
+    @Test
+    fun `quello che si conosce gia' non si riscrive`() = runTest {
+        val tavolo = Tavolo()
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "z", 500, "x") }
+        val motore = motore(server, tavolo)
+
+        motore.sincronizza()
+        val scrittureDopoIlPrimo = tavolo.scritture
+        motore.sincronizza()
+
+        assertEquals(scrittureDopoIlPrimo, tavolo.scritture, "il segnalibro deve reggere")
+    }
+
+    // ------------------------------------------------------------ i conflitti
+
+    @Test
+    fun `se ha scritto uno solo dei due non c'e' nessun conflitto`() = runTest {
+        // Il caso normale: si e' modificato qualcosa sul computer e il telefono
+        // non l'aveva toccato. Non c'e' niente da risolvere, si prende.
+        val tavolo = Tavolo().apply { metti("a", 100) }
+        val server = Server()
+        val motore = motore(server, tavolo)
+        motore.sincronizza()
+
+        server.metti(SyncEntity.CATEGORY, "a", 900, "corretto sul computer")
+        val esito = motore.sincronizza()
+
+        assertEquals(0, esito.conflitti)
+        assertEquals(1, esito.ricevute)
+        assertEquals(0, motore.conflittiAperti())
+    }
+
+    @Test
+    fun `se hanno scritto tutti e due vince il piu' recente e l'altro si conserva`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100) }
+        val server = Server()
+        val motore = motore(server, tavolo)
+        motore.sincronizza()
+
+        // Da qui in poi scrivono tutti e due, senza essersi parlati.
+        tavolo.metti("a", 500, nome = "scritto sul telefono")
+        server.metti(SyncEntity.CATEGORY, "a", 900, "scritto sul computer")
+
+        val esito = motore.sincronizza()
+
+        assertEquals(1, esito.conflitti)
+        assertEquals(
+            "scritto sul computer",
+            (tavolo.righe["a"]!!.fields["name"] as SyncValue.Testo).value,
+            "vince il piu' recente",
+        )
+        assertEquals(1, motore.conflittiAperti(), "ma la versione scartata resta")
+
+        val conservato = db.syncQueries.selectConflicts(ledgerId).executeAsList().single()
+        assertTrue(
+            conservato.losing_json.contains("scritto sul telefono"),
+            "e dentro c'e' quello che si era scritto: ${conservato.losing_json}",
+        )
+    }
+
+    @Test
+    fun `quando vince il locale il remoto si conserva e il locale riparte`() = runTest {
+        val tavolo = Tavolo().apply { metti("a", 100) }
+        val server = Server()
+        val motore = motore(server, tavolo)
+        motore.sincronizza()
+
+        server.metti(SyncEntity.CATEGORY, "a", 500, "vecchia dal computer")
+        tavolo.metti("a", 900, nome = "piu' recente sul telefono")
+
+        val esito = motore.sincronizza()
+
+        assertEquals(1, esito.conflitti)
+        assertEquals(
+            "piu' recente sul telefono",
+            (tavolo.righe["a"]!!.fields["name"] as SyncValue.Testo).value,
+            "il locale non si tocca",
+        )
+        assertEquals(
+            "piu' recente sul telefono",
+            (server.documenti["a"]!!.fields["name"] as SyncValue.Testo).value,
+            "e nello stesso giro e' anche ripartito, perche' era oltre il segnalibro",
+        )
+    }
+
+    // ---------------------------------------------------------- i dispositivi
+
+    @Test
+    fun `il dispositivo si registra e si ritrova`() = runTest {
+        motore(Server()).registraDispositivo("telefono-1", "android", "Pixel")
+
+        val salvato = db.syncQueries.selectDevices().executeAsList().single()
+        assertEquals("android", salvato.platform)
+        assertEquals("Pixel", salvato.label)
+        assertEquals(now, salvato.last_seen_at)
+    }
+
+    // ------------------------------------------------------------- l'ordine
+
+    @Test
+    fun `i tipi si spediscono nell'ordine in cui si puntano`() = runTest {
+        // Un movimento che arriva prima del conto su cui sta e' un movimento
+        // che l'altro dispositivo non sa dove mettere.
+        val conti = Tavolo(SyncEntity.ACCOUNT).apply { metti("conto", 900) }
+        val movimenti = Tavolo(SyncEntity.TRANSACTION).apply { metti("spesa", 100) }
+        val server = Server()
+
+        motore(server, conti, movimenti).sincronizza()
+
+        assertEquals(
+            listOf("conto", "spesa"),
+            server.scritti,
+            "prima il conto, anche se e' stato toccato dopo",
+        )
+    }
+}

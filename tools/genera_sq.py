@@ -441,12 +441,50 @@ DELETE FROM sync_outbox WHERE id = :id;
 markAttempt:
 UPDATE sync_outbox SET attempts = attempts + 1, last_error = :error WHERE id = :id;
 
-lastPulled:
-SELECT last_pulled_at FROM sync_state WHERE ledger_id = :ledgerId AND entity = :entity;
+-- Quello che e' gia' in coda e non va rimesso: la coda si riempie
+-- confrontando updated_at con il segnalibro, e fra un giro e l'altro la stessa
+-- riga puo' ricapitare. Due voci per la stessa cosa sarebbero due scritture
+-- identiche pagate due volte sul piano gratuito.
+pendingIdsOf:
+SELECT entity_id FROM sync_outbox WHERE ledger_id = :ledgerId AND entity = :entity;
 
-setLastPulled:
-INSERT OR REPLACE INTO sync_state (ledger_id, entity, last_pulled_at)
-VALUES (:ledgerId, :entity, :lastPulledAt);
+countPending:
+SELECT COUNT(*) FROM sync_outbox WHERE ledger_id = :ledgerId;
+
+-- Quante volte una riga ha gia' fallito, per non insistere all'infinito su
+-- qualcosa che il server rifiuta sempre.
+selectStuck:
+SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts >= :soglia;
+
+-- ------------------------------------------------------------ i segnalibri
+syncState:
+SELECT * FROM sync_state WHERE ledger_id = :ledgerId AND entity = :entity;
+
+setSyncState:
+INSERT OR REPLACE INTO sync_state (ledger_id, entity, last_pulled_at, last_pushed_at)
+VALUES (:ledgerId, :entity, :lastPulledAt, :lastPushedAt);
+
+-- ------------------------------------------------------------- i conflitti
+insertConflict:
+INSERT OR REPLACE INTO sync_conflict VALUES ?;
+
+selectConflicts:
+SELECT * FROM sync_conflict
+WHERE ledger_id = :ledgerId AND reviewed_at IS NULL
+ORDER BY detected_at DESC;
+
+countConflicts:
+SELECT COUNT(*) FROM sync_conflict WHERE ledger_id = :ledgerId AND reviewed_at IS NULL;
+
+markConflictReviewed:
+UPDATE sync_conflict SET reviewed_at = :reviewedAt WHERE id = :id;
+
+-- -------------------------------------------------------------- i dispositivi
+upsertDevice:
+INSERT OR REPLACE INTO device VALUES ?;
+
+selectDevices:
+SELECT * FROM device ORDER BY last_seen_at DESC;
 """,
     "Ledger": """
 selectLedgers:
