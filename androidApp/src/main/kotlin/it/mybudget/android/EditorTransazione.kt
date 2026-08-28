@@ -240,7 +240,8 @@ fun EditorTransazione(
         else tassoRiferimento?.let { container.exchangeRates.convert(importoValuta, it, valuta, valutaLedger) }
 
     fun baseEffettiva(importoValuta: Long): Long =
-        baseManuale?.let { leggiImporto(it, valutaLedger) } ?: baseAutomatica(importoValuta) ?: importoValuta
+        baseManuale?.let { leggiImporto(it, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger)) }
+            ?: baseAutomatica(importoValuta) ?: importoValuta
 
     fun tassoApplicato(importoValuta: Long, base: Long): Double? {
         if (valuta == valutaLedger || importoValuta == 0L) return null
@@ -273,7 +274,7 @@ fun EditorTransazione(
                 val baseOrigine = baseEffettiva(importo)
                 val importoArrivo = when {
                     valutaArrivo == valuta -> importo
-                    arrivoManuale != null -> leggiImporto(arrivoManuale!!, valutaArrivo) ?: importo
+                    arrivoManuale != null -> leggiImporto(arrivoManuale!!, valutaArrivo, container.exchangeRates.decimalsOf(valutaArrivo)) ?: importo
                     else -> tassoArrivo?.let { container.exchangeRates.convert(importo, it, valuta, valutaArrivo) }
                         ?: importo
                 }
@@ -425,7 +426,7 @@ fun EditorTransazione(
         DialogoImporto(
             titolo = "Importo in $valutaLedger",
             iniziale = baseManuale ?: baseAutomatica(calc.value.also { versioneCalc })
-                ?.let { Money(it, valutaLedger).format() }.orEmpty(),
+                ?.let { Money(it, valutaLedger).format(container.exchangeRates.decimalsOf(valutaLedger)) }.orEmpty(),
             onAnnulla = { correzioneBase = false },
             onConferma = { testo -> baseManuale = testo.ifBlank { null }; correzioneBase = false },
         )
@@ -438,7 +439,7 @@ fun EditorTransazione(
             iniziale = arrivoManuale
                 ?: tassoArrivo?.let {
                     container.exchangeRates.convert(calc.value.also { versioneCalc }, it, valuta, valutaArrivo)
-                }?.let { Money(it, valutaArrivo).format() }.orEmpty(),
+                }?.let { Money(it, valutaArrivo).format(container.exchangeRates.decimalsOf(valutaArrivo)) }.orEmpty(),
             onAnnulla = { correzioneArrivo = false },
             onConferma = { testo -> arrivoManuale = testo.ifBlank { null }; correzioneArrivo = false },
         )
@@ -608,8 +609,8 @@ fun EditorTransazione(
                     ) {
                         Text(
                             if (tassoRiferimento == null && baseManuale == null)
-                                "≈ ${importo(base, valutaLedger, valutaLedger)} · nessun tasso, corretto a mano"
-                            else "≈ ${importo(base, valutaLedger, valutaLedger)}" +
+                                "≈ ${importo(base, valutaLedger, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger))} · nessun tasso, corretto a mano"
+                            else "≈ ${importo(base, valutaLedger, valutaLedger, container.exchangeRates.decimalsOf(valutaLedger))}" +
                                 if (baseManuale != null) " · corretto a mano" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
@@ -620,10 +621,11 @@ fun EditorTransazione(
                 }
 
                 if (tipo == TxnKind.TRANSFER && arrivoScelto != null && arrivoScelto.currency != valuta) {
-                    val importoArrivo = arrivoManuale?.let { leggiImporto(it, arrivoScelto.currency) }
-                        ?: tassoArrivo?.let {
-                            container.exchangeRates.convert(importoAttuale, it, valuta, arrivoScelto.currency)
-                        }
+                    val importoArrivo = arrivoManuale?.let {
+                        leggiImporto(it, arrivoScelto.currency, container.exchangeRates.decimalsOf(arrivoScelto.currency))
+                    } ?: tassoArrivo?.let {
+                        container.exchangeRates.convert(importoAttuale, it, valuta, arrivoScelto.currency)
+                    }
                     Row(
                         Modifier.fillMaxWidth().clickable { correzioneArrivo = true }.padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -631,7 +633,7 @@ fun EditorTransazione(
                     ) {
                         Text(
                             if (importoArrivo == null) "Nessun tasso per ${arrivoScelto.currency}: scrivi tu quanto arriva"
-                            else "Arrivano ${importo(importoArrivo, arrivoScelto.currency, arrivoScelto.currency)}" +
+                            else "Arrivano ${importo(importoArrivo, arrivoScelto.currency, arrivoScelto.currency, container.exchangeRates.decimalsOf(arrivoScelto.currency))}" +
                                 if (arrivoManuale != null) " · corretto a mano" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,

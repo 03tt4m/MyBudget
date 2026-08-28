@@ -70,9 +70,9 @@ internal fun leggiData(testo: String): LocalDate? {
  * punto perche' la tastiera del telefono propone l'una o l'altro a seconda di
  * com'e' configurata.
  */
-internal fun leggiImporto(testo: String, valuta: String = "EUR"): Long? =
+internal fun leggiImporto(testo: String, valuta: String = "EUR", decimali: Int = 2): Long? =
     if (testo.isBlank()) null
-    else runCatching { Money.parse(testo, valuta).minor }.getOrNull()
+    else runCatching { Money.parse(testo, valuta, decimali).minor }.getOrNull()
 
 /**
  * I nomi delle icone salvate nel database - "bank", "card", "piggy" - e il
