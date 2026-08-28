@@ -79,15 +79,10 @@ va rimesso una volta.
 - Scorciatoia lunga sull'icona dell'app.
 - Condivisione da altre app verso una nuova spesa.
 
-### 1.3 Rifiniture della home — S
+### 1.3 Rifiniture della home — fatta
 
-- Ricerca testuale su tutto lo storico. Il repository sa filtrare per periodo,
-  categoria e conto, non per testo: serve una query in più nel core.
-- Filtri avanzati: intervallo di importo, tag, persona. Il filtro per conto
-  c'è già ed è a tendina, con i saldi dentro; adesso che i tag stanno sui
-  movimenti, il filtro per tag ha finalmente qualcosa da filtrare.
-- Sezione patrimonio: liquidità, patrimonio netto, andamento nel tempo. I primi
-  due sono già calcolati e si vedono dentro Conti; è l'andamento a mancare.
+Ricerca, filtri avanzati e sezione patrimonio sono in fondo, nel Fatto. Di
+Android restano solo 1.1 e 1.2.
 
 ---
 
@@ -647,3 +642,39 @@ tranne il campione di test, che è inventato riga per riga.
   colore non è più un ripiego uguale per tutte — nella torta sarebbero diventate
   un blocco solo — ma uno preso dalla tavolozza in base al posto che occupa,
   identico fra spicchio e barretta.
+- **Ricerca su tutto lo storico** (28 agosto) — dal pulsante "Cerca" in cima
+  alla home. La home risponde a "com'è andato questo mese"; qui si risponde a
+  "quanto ho speso in farmacia da quando esiste questo archivio", che è una
+  domanda diversa e non si fa scorrendo cinque anni un mese alla volta. Il
+  testo si cerca nella nota, nella categoria, nel conto e fra i tag: cercando
+  "farmacia" si vogliono anche le spese di quella categoria che come nota
+  hanno il nome del negozio, che sono la maggior parte. Chi non ha ancora
+  chiesto niente non vede un elenco — duemila movimenti che compaiono da soli
+  non sono un risultato — e sopra i risultati c'è quanto pesano, che è metà
+  del motivo per cui si cerca.
+- **Filtri avanzati** (28 agosto) — tipo, intervallo di importo, tag, persona e
+  conto, chiusi dietro una riga che dice quanti ne sono accesi. Due tag scelti
+  vogliono dire "uno qualsiasi dei due": chi ne spunta due sta allargando la
+  ricerca, non stringendola, e pretenderli entrambi renderebbe la seconda
+  spunta un modo di svuotare l'elenco. L'importo guarda la cifra e non il
+  segno. La persona segue il credito e non il movimento, perché di una cena
+  divisa è marcata solo la parte degli altri. Lo storico si rilegge solo quando
+  cambia il conto e non a ogni lettera scritta, altrimenti scrivere una parola
+  vorrebbe dire rileggere duemila movimenti otto volte.
+- **Sezione patrimonio** (28 agosto) — la quarta pastiglia della home, accanto
+  a Uscite, Entrate e Giroconti. Le altre tre raccontano un flusso, questa uno
+  stato, e per questo non ha né categorie né movimenti da elencare. Due linee
+  sugli ultimi dodici mesi: la liquidità è quello che si può spendere domani,
+  il patrimonio anche quello che sta fermo da qualche parte, e viste insieme
+  dicono la cosa che nessuna delle due dice da sola. La scala non parte da zero
+  ma **i due estremi sono scritti accanto**: partire da zero appiattirebbe in
+  una riga dritta la differenza fra quarantottomila e cinquantaduemila, partire
+  dal minimo senza dirlo la farebbe sembrare un razzo. I conti chiusi restano
+  nella storia anche se escono dai totali di oggi: chiudendo un conto i soldi
+  si spostano con un giroconto, e lasciandolo fuori il grafico direbbe che quei
+  soldi sono comparsi dal nulla il giorno del trasferimento.
+- **Un giroconto vale quanto ha spostato** (28 agosto) — nelle liste che li
+  chiedono il suo importo era zero, perché a database le due righe si
+  annullano. Vero delle righe, falso del movimento: con zero nessun giroconto
+  sarebbe mai rientrato in una ricerca per importo, e in elenco diceva di non
+  aver mosso niente.

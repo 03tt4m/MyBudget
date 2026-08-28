@@ -98,6 +98,13 @@ private fun Root(
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
+    // La ricerca non e' una sezione del menu ma un compito che si apre sopra la
+    // home e si chiude: ci si va per una domanda precisa, e finita quella si
+    // torna da dove si era. Nullo vuol dire chiusa; quello che si e' chiesto
+    // sta qui e non dentro la schermata, perche' aprendo un movimento trovato
+    // la schermata esce dalla composizione e tornando indietro la ricerca
+    // sarebbe da riscrivere.
+    var ricerca by remember { mutableStateOf<StatoRicerca?>(null) }
     // Cambiando questo numero le schermate rileggono i dati dopo un
     // salvataggio: senza, resterebbero ferme sui totali di prima.
     var revisione by remember { mutableIntStateOf(0) }
@@ -161,6 +168,19 @@ private fun Root(
         return
     }
 
+    val cercando = ricerca
+    if (cercando != null) {
+        SchermataRicerca(
+            container = container,
+            stato = cercando,
+            onStato = { ricerca = it },
+            revisione = revisione,
+            onIndietro = { ricerca = null },
+            onApriTransazione = { editor = Editor(it, oggi()) },
+        )
+        return
+    }
+
     if (stato is AuthState.Loading) return
 
     ModalNavigationDrawer(
@@ -185,6 +205,7 @@ private fun Root(
                 revisione = revisione,
                 periodoIniziale = preferenze.periodo,
                 onApriMenu = apriMenu,
+                onCerca = { ricerca = StatoRicerca() },
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onRicategorizzate = { revisione++ },

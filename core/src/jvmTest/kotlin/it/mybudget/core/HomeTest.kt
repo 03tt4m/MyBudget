@@ -219,7 +219,17 @@ class HomeTest {
         // che entra, ma e' una cosa sola che e' successa una volta.
         val visto = home.transactions(Period.MONTH.range(oggi), includeTransfers = true).single()
         assertEquals(2, visto.voci)
-        assertEquals(0, visto.amountBase, "in euro le due righe si annullano")
+        // A database le due righe si annullano - e' proprio la regola del
+        // giroconto - ma l'importo del movimento e' quanto si e' spostato, non
+        // zero. Con zero, cercando "da 100 a 200 euro" nessun giroconto
+        // salterebbe fuori, e in elenco direbbe di non aver mosso niente.
+        assertEquals(-20_000, visto.amountBase, "quanto e' uscito dal conto di partenza")
+        assertEquals(
+            0,
+            home.transfers(Period.MONTH.range(oggi)).size +
+                home.transactions(Period.MONTH.range(oggi)).size - 1,
+            "resta comunque fuori dagli elenchi che non lo chiedono",
+        )
     }
 
     // ------------------------------------------------------------ impalcatura

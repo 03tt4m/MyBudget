@@ -37,6 +37,10 @@ internal fun dataItaliana(epochDay: Long): String = dataItaliana(LocalDate.fromE
 internal fun dataItaliana(data: LocalDate): String =
     "${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
 
+/** ago 2026, per le etichette di un grafico dove non ci sta altro. */
+internal fun meseBreve(data: LocalDate): String =
+    "${MESI_BREVI[data.month.ordinal]} ${data.year}"
+
 /** 26 agosto 2026, dove c'e' spazio per scriverlo per esteso. */
 internal fun dataEstesa(data: LocalDate): String =
     "${data.day} ${MESI[data.month.ordinal]} ${data.year}"

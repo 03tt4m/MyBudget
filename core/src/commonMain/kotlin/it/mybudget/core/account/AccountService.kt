@@ -12,7 +12,11 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
 import it.mybudget.core.txn.TransactionService
+import it.mybudget.core.home.minusDays
+import it.mybudget.core.home.monthNumber
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /**
  * In quale delle tre sezioni dell'elenco finisce un conto.
@@ -108,6 +112,21 @@ data class AccountsOverview(
     val all: List<AccountView> get() = active.flatMap { it.accounts } + closed + exhausted
     val isEmpty: Boolean get() = all.isEmpty()
 }
+
+/**
+ * Quanto si aveva alla fine di un certo mese.
+ *
+ * Due numeri e non uno perche' rispondono a due domande diverse: la liquidita'
+ * e' quello che si poteva spendere quel giorno, il patrimonio anche quello che
+ * era fermo da qualche parte. Vedere le due linee insieme dice, per esempio,
+ * che il patrimonio cresce mentre la liquidita' scende - cioe' che si sta
+ * mettendo via, non che si sta finendo i soldi.
+ */
+data class PatrimonioPunto(
+    val fine: LocalDate,
+    val liquidity: Long,
+    val netWorth: Long,
+)
 
 /**
  * Il saldo da mostrare in home per i conti che si stanno guardando.
@@ -305,6 +324,62 @@ class AccountService(
      * @param selection vuoto significa "tutti", ed e' l'unico caso in cui la
      *   spunta della liquidita' decide chi entra nel totale.
      */
+    /**
+     * Liquidita' e patrimonio netto alla fine di ognuno degli ultimi [mesi]
+     * mesi, il piu' vecchio per primo.
+     *
+     * Il saldo di un conto a una certa data e' il suo saldo iniziale piu' le
+     * righe fino a quel giorno - e zero prima che il conto esistesse, cioe'
+     * prima della data del saldo iniziale: un conto aperto nel 2024 non deve
+     * comparire nel 2022 con dentro i soldi di oggi.
+     *
+     * **I conti chiusi ci sono**, mentre nei due totali di oggi non ci sono.
+     * Non e' una svista: chiudendo un conto i soldi si spostano altrove con un
+     * giroconto, e lasciando fuori il conto chiuso resterebbe fuori anche la
+     * sua riga negativa - il grafico direbbe che quei soldi non esistevano
+     * prima e sono comparsi dal nulla il giorno del trasferimento. L'unico
+     * caso in cui l'ultimo punto non coincide con il numero grande e' un conto
+     * chiuso con ancora dentro un residuo, che e' esattamente il residuo che i
+     * totali di oggi scelgono di ignorare.
+     *
+     * Una query sola e il conto si fa qui: chiedere dodici volte "quanto avevo
+     * a fine mese" vorrebbe dire dodici scansioni dello stesso storico.
+     */
+    fun andamento(fino: LocalDate, mesi: Int = 12): List<PatrimonioPunto> {
+        if (mesi <= 0) return emptyList()
+        val base = baseCurrency()
+
+        val conti = db.accountQueries.selectAllAccounts(ledgerId).executeAsList()
+            .filter { it.currency == base }
+        if (conti.isEmpty()) return emptyList()
+
+        val righe = db.txnQueries.allLines(ledgerId).executeAsList()
+            .groupBy({ it.accountId }, { it.txnDate to it.amount })
+
+        // Le fini di mese da guardare, dalla piu' vecchia alla piu' recente.
+        val tappe = (mesi - 1 downTo 0).map { indietro ->
+            val primo = LocalDate(fino.year, fino.monthNumber(), 1)
+                .plus(DatePeriod(months = -indietro))
+            primo.plus(DatePeriod(months = 1)).minusDays(1)
+        }
+
+        return tappe.map { fine ->
+            val giorno = fine.toEpochDays()
+            var liquidi = 0L
+            var patrimonio = 0L
+
+            conti.forEach { conto ->
+                if (conto.opening_date > giorno) return@forEach
+                val saldo = conto.opening_balance +
+                    righe[conto.id].orEmpty().filter { it.first <= giorno }.sumOf { it.second }
+                if (conto.counts_liquidity == 1L) liquidi += saldo
+                if (conto.counts_net_worth == 1L) patrimonio += saldo
+            }
+
+            PatrimonioPunto(fine, liquidi, patrimonio)
+        }
+    }
+
     fun balanceFor(selection: Set<String> = emptySet()): SelectedBalance {
         val elenco = overview()
         val vivi = elenco.all.filter { !it.closed }

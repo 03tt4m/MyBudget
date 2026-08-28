@@ -211,6 +211,21 @@ class HomeRepository(
         val prima = voci.first()
         if (voci.size == 1) return prima
 
+        // In un giroconto le due righe si annullano - e' proprio la sua regola -
+        // e sommarle darebbe zero. Quello che si e' spostato e' una delle due,
+        // quella uscita: con zero, un giroconto non rientrerebbe mai in una
+        // ricerca per importo, e nell'elenco direbbe di non aver mosso niente.
+        if (prima.kind == TxnKind.TRANSFER) {
+            val uscita = voci.firstOrNull { it.amountBase < 0 } ?: prima
+            return prima.copy(
+                lineIds = voci.flatMap { it.lineIds },
+                amount = uscita.amount,
+                amountBase = uscita.amountBase,
+                accountId = uscita.accountId,
+                accountName = uscita.accountName,
+            )
+        }
+
         val unaCategoria = voci.map { it.categoryId }.distinct().singleOrNull()
         val unConto = voci.map { it.accountId }.distinct().singleOrNull()
         return prima.copy(

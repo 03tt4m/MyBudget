@@ -481,4 +481,75 @@ class AccountServiceTest {
 
         assertEquals(prima, db.accountQueries.selectAccountById(id).executeAsOne().updated_at)
     }
+
+    // ------------------------------------------------ l'andamento nel tempo
+
+    @Test
+    fun `l'andamento dice quanto si aveva alla fine di ogni mese`() {
+        val id = creaConto(
+            "Intesa",
+            opening = OpeningBalance.Declared(100_000, LocalDate(2026, 1, 1)),
+        )
+        spesa(id, 20_000, LocalDate(2026, 6, 15))
+        spesa(id, 30_000, LocalDate(2026, 8, 10))
+
+        val punti = conti.andamento(fino = oggi, mesi = 4)
+
+        assertEquals(4, punti.size, "quattro mesi, quattro punti")
+        assertEquals(
+            listOf(LocalDate(2026, 5, 31), LocalDate(2026, 6, 30),
+                LocalDate(2026, 7, 31), LocalDate(2026, 8, 31)),
+            punti.map { it.fine },
+            "e sono le fini di mese, dalla piu' vecchia",
+        )
+        assertEquals(100_000, punti[0].netWorth, "a maggio ancora tutto")
+        assertEquals(80_000, punti[1].netWorth, "a giugno meno la spesa di giugno")
+        assertEquals(80_000, punti[2].netWorth, "a luglio niente di nuovo")
+        assertEquals(50_000, punti[3].netWorth, "ad agosto meno anche quella di agosto")
+    }
+
+    @Test
+    fun `un conto non esiste prima della data del suo saldo iniziale`() {
+        // Un conto aperto a luglio non deve comparire a maggio con dentro i
+        // soldi di oggi: il grafico direbbe che c'erano e non c'erano.
+        creaConto("Nuovo", opening = OpeningBalance.Declared(50_000, LocalDate(2026, 7, 1)))
+
+        val punti = conti.andamento(fino = oggi, mesi = 4)
+
+        assertEquals(0, punti[0].netWorth, "a maggio il conto non c'era")
+        assertEquals(0, punti[1].netWorth, "a giugno nemmeno")
+        assertEquals(50_000, punti[2].netWorth, "a luglio si'")
+    }
+
+    @Test
+    fun `liquidita' e patrimonio sono due linee diverse`() {
+        // Gli investimenti fanno patrimonio ma non sono soldi che si possono
+        // spendere domani: vedere le due linee separate e' proprio il punto.
+        creaConto("Contanti", "cash", OpeningBalance.Declared(20_000, LocalDate(2026, 1, 1)))
+        val fondo = creaConto("Fondo", "investment", OpeningBalance.Declared(500_000, LocalDate(2026, 1, 1)))
+
+        val ultimo = conti.andamento(fino = oggi, mesi = 2).last()
+
+        assertEquals(20_000, ultimo.liquidity, "il fondo non e' liquidita'")
+        assertEquals(520_000, ultimo.netWorth, "ma e' patrimonio")
+        assertNotNull(fondo)
+    }
+
+    @Test
+    fun `l'ultimo punto coincide con il patrimonio di oggi`() {
+        // Se il numero grande e l'ultimo punto del grafico dicessero due cose
+        // diverse, non ci si fiderebbe piu' di nessuno dei due.
+        val id = creaConto("Intesa", opening = OpeningBalance.Declared(100_000, LocalDate(2026, 1, 1)))
+        spesa(id, 25_000, LocalDate(2026, 8, 5))
+
+        assertEquals(
+            conti.overview().netWorth,
+            conti.andamento(fino = oggi, mesi = 3).last().netWorth,
+        )
+    }
+
+    @Test
+    fun `senza conti l'andamento e' vuoto invece di essere una riga di zeri`() {
+        assertTrue(conti.andamento(fino = oggi).isEmpty())
+    }
 }

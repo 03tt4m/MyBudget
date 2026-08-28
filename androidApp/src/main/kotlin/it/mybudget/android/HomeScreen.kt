@@ -95,6 +95,7 @@ fun HomeScreen(
     /** Su cosa si apre: la scelta fatta nelle impostazioni. */
     periodoIniziale: Period,
     onApriMenu: () -> Unit,
+    onCerca: () -> Unit,
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
@@ -122,6 +123,17 @@ fun HomeScreen(
     }
     val saldo = remember(filtro, revisione) { conti.balanceFor(filtro.ids) }
     val giroconti = remember(intervallo, filtro, revisione) { home.transfers(intervallo, filtro.ids) }
+    // Solo quando la si guarda: e' una scansione di tutto lo storico, e non ha
+    // senso pagarla a ogni cambio di mese per una sezione che non e' aperta.
+    val andamento = remember(intervallo, revisione, sezione) {
+        // Mai oltre oggi: "tutti i tempi" finisce nel 2999, e dodici mesi
+        // tutti uguali in fondo al prossimo millennio non sono un andamento.
+        // Guardando invece un mese passato i dodici mesi sono quelli fino a
+        // li', e le frecce del periodo scorrono anche il grafico.
+        if (sezione == Sezione.PATRIMONIO)
+            conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
+        else emptyList()
+    }
 
     val aperta = categoriaAperta
     // Dal dettaglio di una categoria il tasto indietro torna al riepilogo.
@@ -156,7 +168,14 @@ fun HomeScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "MyBudget", onApriMenu = onApriMenu)
+            BarraSuperiore(
+                titolo = "MyBudget",
+                onApriMenu = onApriMenu,
+                // Scritto e non una lente: la lente e' un carattere che su
+                // qualche telefono si disegna a colori e su qualche altro non
+                // si disegna affatto, e questa e' l'unica porta per la ricerca.
+                azioni = { TextButton(onClick = onCerca) { Text("Cerca") } },
+            )
 
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -190,7 +209,17 @@ fun HomeScreen(
                     SelettoreSezione(sezione) { sezione = it }
                 }
 
-                if (sezione == Sezione.GIROCONTI) {
+                if (sezione == Sezione.PATRIMONIO) {
+                    item {
+                        PannelloPatrimonio(
+                            elenco = elencoConti,
+                            andamento = andamento,
+                            simbolo = simboli[elencoConti.baseCurrency]
+                                ?: elencoConti.baseCurrency,
+                            filtroAttivo = filtro != FiltroConti.Tutti,
+                        )
+                    }
+                } else if (sezione == Sezione.GIROCONTI) {
                     if (giroconti.isEmpty()) {
                         item { NienteQui("Nessun giroconto in questo periodo") }
                     } else {
@@ -690,6 +719,11 @@ enum class Sezione(val etichetta: String, val tipo: TxnKind) {
     USCITE("Uscite", TxnKind.EXPENSE),
     ENTRATE("Entrate", TxnKind.INCOME),
     GIROCONTI("Giroconti", TxnKind.TRANSFER),
+
+    // Patrimonio non e' un tipo di movimento: e' uno stato, non un flusso, e
+    // non c'e' niente che "si aggiunge al patrimonio". Il + da qui apre una
+    // spesa, come dalla sezione con cui l'app si apre.
+    PATRIMONIO("Patrimonio", TxnKind.EXPENSE),
 }
 
 @Composable
