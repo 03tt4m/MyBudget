@@ -102,6 +102,102 @@ class Preferenze(context: Context) {
             ?: Period.MONTH
         set(valore) = prefs.edit().putString(PERIODO, valore.name).apply()
 
+    /**
+     * Ogni quanto la sincronizzazione parte da sola, o mai.
+     *
+     * Sta fra le preferenze del dispositivo e non a database, come il blocco e
+     * per lo stesso motivo: e' una scelta **di questo telefono**. Il computer
+     * resta acceso e collegato, il telefono no, e una cadenza decisa qui che
+     * arrivasse anche di la' regolerebbe una cosa che di la' costa diverso.
+     */
+    var cadenzaSync: CadenzaSync
+        get() = CadenzaSync.da(prefs.getString(SYNC_CADENZA, null))
+        set(valore) = prefs.edit().putString(SYNC_CADENZA, valore.name).apply()
+
+    /**
+     * Se il giro periodico aspetta il Wi-Fi.
+     *
+     * Spento di partenza: quello che viaggia sono qualche decina di documenti
+     * di testo, non foto, e una sincronizzazione che aspetta la rete di casa e'
+     * una sincronizzazione che non avviene mai per chi sta fuori tutto il
+     * giorno - cioe' proprio quando le spese si segnano.
+     */
+    var syncSoloWifi: Boolean
+        get() = prefs.getBoolean(SYNC_WIFI, false)
+        set(valore) = prefs.edit().putBoolean(SYNC_WIFI, valore).apply()
+
+    /**
+     * Se all'apertura si sincronizza subito.
+     *
+     * E' la risposta a "ho appena segnato una spesa sul computer e voglio
+     * vederla adesso": il lavoro periodico arriva quando arriva, e aprire
+     * l'app e' il momento in cui si guarda. Costa un giro per ogni apertura,
+     * quindi ha un interruttore suo invece di essere sempre acceso.
+     */
+    var syncAllAvvio: Boolean
+        get() = prefs.getBoolean(SYNC_AVVIO, false)
+        set(valore) = prefs.edit().putBoolean(SYNC_AVVIO, valore).apply()
+
+    /**
+     * Se chiudendo l'app si sincronizza.
+     *
+     * Acceso di partenza, al contrario della cadenza periodica, ed e' una
+     * differenza voluta: e' il momento in cui si e' appena finito di segnare
+     * le spese della giornata, quindi il momento in cui c'e' davvero qualcosa
+     * da mandare. Costa una scrittura per movimento inserito - su una giornata
+     * normale sono meno di dieci - contro le ventimila al giorno del piano
+     * gratuito.
+     *
+     * Il giro non parte dentro l'app che si sta chiudendo ma da un lavoro di
+     * sistema: un'applicazione che va in secondo piano puo' essere terminata
+     * un istante dopo, e una sincronizzazione avviata li' morirebbe a meta'
+     * senza che nessuno lo sappia.
+     */
+    var syncAllaChiusura: Boolean
+        get() = prefs.getBoolean(SYNC_CHIUSURA, true)
+        set(valore) = prefs.edit().putBoolean(SYNC_CHIUSURA, valore).apply()
+
+    /**
+     * Quando e' finito l'ultimo giro, comunque sia partito.
+     *
+     * Lo scrivono tutti e tre - il pulsante, il lavoro periodico e la chiusura
+     * - perche' serve a una cosa sola: fare da freno. Chi apre e chiude l'app
+     * dieci volte in un quarto d'ora ha fatto una cosa sola, e dieci giri di
+     * rete per portarla via sono nove sprecati.
+     */
+    var ultimoGiro: Long
+        get() = prefs.getLong(SYNC_ULTIMO_GIRO, 0L)
+        set(valore) = prefs.edit().putLong(SYNC_ULTIMO_GIRO, valore).apply()
+
+    /**
+     * Com'e' andato l'ultimo giro partito da solo, per poterlo raccontare.
+     *
+     * Il lavoro periodico gira quando l'app e' chiusa: senza lasciare scritto
+     * cos'e' successo, una sincronizzazione automatica che fallisce da tre
+     * giorni e' indistinguibile da una che non e' mai stata accesa - e le
+     * impostazioni continuerebbero a mostrare l'esito di quella a mano di
+     * settimana scorsa.
+     */
+    var esitoSyncAutomatica: EsitoSyncAutomatica?
+        get() {
+            val quando = prefs.getLong(SYNC_ULTIMO, 0L)
+            if (quando == 0L) return null
+            return EsitoSyncAutomatica(
+                quando = quando,
+                riuscita = prefs.getBoolean(SYNC_ULTIMO_OK, false),
+                racconto = prefs.getString(SYNC_ULTIMO_TESTO, null).orEmpty(),
+            )
+        }
+        set(valore) = prefs.edit().apply {
+            if (valore == null) {
+                remove(SYNC_ULTIMO); remove(SYNC_ULTIMO_OK); remove(SYNC_ULTIMO_TESTO)
+            } else {
+                putLong(SYNC_ULTIMO, valore.quando)
+                putBoolean(SYNC_ULTIMO_OK, valore.riuscita)
+                putString(SYNC_ULTIMO_TESTO, valore.racconto)
+            }
+        }.apply()
+
     companion object {
         private const val TEMA = "tema"
         private const val COLORE_SISTEMA = "colore_di_sistema"
@@ -110,6 +206,14 @@ class Preferenze(context: Context) {
         private const val PERIODO = "periodo"
         private const val BLOCCO = "blocco_con_impronta"
         private const val DISPOSITIVO = "id_dispositivo"
+        private const val SYNC_CADENZA = "sync_cadenza"
+        private const val SYNC_WIFI = "sync_solo_wifi"
+        private const val SYNC_AVVIO = "sync_all_avvio"
+        private const val SYNC_CHIUSURA = "sync_alla_chiusura"
+        private const val SYNC_ULTIMO_GIRO = "sync_ultimo_giro"
+        private const val SYNC_ULTIMO = "sync_ultimo_automatico"
+        private const val SYNC_ULTIMO_OK = "sync_ultimo_automatico_ok"
+        private const val SYNC_ULTIMO_TESTO = "sync_ultimo_automatico_testo"
 
         /**
          * I colori fra cui scegliere quando non si vuole quello di sistema.
@@ -141,3 +245,46 @@ class Preferenze(context: Context) {
 
 /** Un colore della tavolozza, con il nome con cui si chiama nel menu. */
 data class ColorePreferito(val hex: String, val nome: String)
+
+/**
+ * Ogni quanto la sincronizzazione parte da sola.
+ *
+ * Un lavoro periodico e non "dopo ogni salvataggio", che era l'altra strada
+ * possibile: segnando otto spese di seguito - come si fa la sera, recuperando
+ * la giornata - "dopo ogni salvataggio" vuol dire otto giri di rete uno dietro
+ * l'altro, e sul piano gratuito le scritture si contano. Il lavoro periodico
+ * le raccoglie e ne fa uno.
+ *
+ * Un quarto d'ora e' il pavimento che Android accetta per un lavoro periodico:
+ * chiedere meno non fa girare piu' spesso, fa solo girare ogni quindici minuti
+ * senza dirlo. Qui il minimo e' un'ora apposta, perche' anche quindici minuti
+ * su un telefono che sta in tasca tutto il giorno sono novantasei giri per
+ * accorgersi di niente.
+ */
+enum class CadenzaSync(val ore: Int, val etichetta: String, val descrizione: String) {
+    MAI(0, "Mai", "Parte solo quando lo chiedi tu"),
+    ORA(1, "Ogni ora", "Il computer e il telefono restano quasi allineati"),
+    SEI_ORE(6, "Ogni 6 ore", "Quattro giri al giorno: abbastanza per non accorgersene"),
+    GIORNO(24, "Una volta al giorno", "Il minimo per non dover pensare a sincronizzare");
+
+    val attiva: Boolean get() = this != MAI
+
+    companion object {
+        /**
+         * Il valore di partenza e' [MAI], e non e' timidezza: la
+         * sincronizzazione va accesa dopo averla vista funzionare almeno una
+         * volta a mano, perche' il primo giro puo' fermarsi a chiedere quale
+         * dei due archivi tenere - e una domanda del genere non si fa da un
+         * lavoro che gira mentre il telefono e' in tasca.
+         */
+        fun da(nome: String?) = entries.firstOrNull { it.name == nome } ?: MAI
+    }
+}
+
+/** Com'e' andato un giro partito da solo, come si legge nelle impostazioni. */
+data class EsitoSyncAutomatica(
+    val quando: Long,
+    val riuscita: Boolean,
+    /** Gia' scritto in italiano: chi lo mostra non deve ricomporlo. */
+    val racconto: String,
+)

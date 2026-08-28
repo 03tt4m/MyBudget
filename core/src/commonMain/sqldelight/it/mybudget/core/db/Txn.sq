@@ -253,3 +253,26 @@ WHERE l.ledger_id = :ledgerId
   AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
   AND t.kind = :kind
 GROUP BY l.category_id;
+
+-- Tutto quello che c'e' su una riga, per l'export.
+--
+-- `linesBetween` non basta e non va allargata: la home la chiama per disegnare
+-- un elenco, e portarsi dietro i tassi di cambio e la nota di riga a ogni
+-- scorrimento sarebbe pagare tutto l'anno per una funzione che si usa due
+-- volte. Qui invece manca deliberatamente il DESC: un foglio si legge dal
+-- vecchio al nuovo, e un estratto conto con il saldo progressivo si puo'
+-- calcolare solo in quel verso.
+exportLinesBetween:
+SELECT l.id AS lineId, l.txn_id AS txnId, l.account_id AS accountId,
+       l.category_id AS categoryId, l.amount AS amount, l.currency AS currency,
+       l.amount_base AS amountBase, l.base_currency AS baseCurrency,
+       l.applied_rate AS appliedRate, l.reference_rate AS referenceRate,
+       l.direction AS direction, l.line_note AS lineNote, l.sort_order AS sortOrder,
+       t.kind AS kind, t.txn_date AS txnDate, t.txn_time AS txnTime,
+       t.note AS note, t.person_id AS personId
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
+ORDER BY t.txn_date, t.txn_time, t.created_at, l.sort_order;

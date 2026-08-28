@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import it.mybudget.core.model.Money
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * Come si scrivono importi, date, colori e icone nell'interfaccia.
@@ -163,6 +164,30 @@ internal fun glifoIcona(nome: String?): String? = nome?.let { GLIFI[it] }
  */
 internal fun movimenti(quanti: Int): String =
     if (quanti == 1) "1 movimento" else "$quanti movimenti"
+
+/**
+ * Quanto tempo fa e' successa una cosa, in modo grossolano.
+ *
+ * "Tre ore fa" e non "alle 14:07 del 28 agosto": serve a rispondere a "e'
+ * roba fresca?", e a quella domanda l'ora esatta non aggiunge niente. Oltre la
+ * settimana si torna alla data, perche' "ventitre giorni fa" nessuno lo
+ * converte in una data mentre legge.
+ */
+internal fun quandoEra(millis: Long, adesso: Long = System.currentTimeMillis()): String {
+    val minuti = (adesso - millis) / 60_000
+    return when {
+        minuti < 2 -> "adesso"
+        minuti < 60 -> "$minuti minuti fa"
+        minuti < 120 -> "un'ora fa"
+        minuti < 24 * 60 -> "${minuti / 60} ore fa"
+        minuti < 48 * 60 -> "ieri"
+        minuti < 7 * 24 * 60 -> "${minuti / (24 * 60)} giorni fa"
+        else -> "il " + dataItaliana(
+            kotlin.time.Instant.fromEpochMilliseconds(millis)
+                .toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+        )
+    }
+}
 
 /** I colori salvati sono stringhe "#RRGGBB", come quelle delle categorie. */
 internal fun coloreDaHex(hex: String?): Color? = hex

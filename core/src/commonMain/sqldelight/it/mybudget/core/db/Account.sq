@@ -151,6 +151,20 @@ WHERE l.ledger_id = :ledgerId
   AND l.deleted_at IS NULL AND t.deleted_at IS NULL
 GROUP BY l.account_id;
 
+-- Quanto pesavano le righe di un conto PRIMA di una certa data.
+--
+-- E' il saldo di partenza di un estratto conto: quello che c'era la sera prima
+-- del periodo. Ricavarlo scorrendo tutte le righe del conto e fermandosi alla
+-- data vorrebbe dire tirare in memoria cinque anni di movimenti per sommarne
+-- la meta' e buttare il resto.
+sumLinesOfAccountBefore:
+SELECT CAST(COALESCE(SUM(l.amount), 0) AS INTEGER) AS total
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.account_id = :accountId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date < :fromDate;
+
 selectAllAccountTypes:
 SELECT * FROM account_type
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL

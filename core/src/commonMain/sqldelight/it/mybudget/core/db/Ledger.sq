@@ -27,6 +27,11 @@ CREATE TABLE ledger (
     owner_uid     TEXT    NOT NULL,
     created_at    INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL,
+    -- Quando il registro e' stato svuotato dappertutto, per l'ultima volta.
+    -- Il valore vero sta sul documento del registro sul server: qui si tiene
+    -- l'ultimo che questo dispositivo ha gia' onorato, e trovarne uno piu'
+    -- avanti vuol dire "svuotati, e' stato deciso altrove".
+    wiped_at      INTEGER,
     deleted_at    INTEGER,
     modified_by   TEXT
 );
@@ -50,6 +55,14 @@ SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY created_at;
 
 insertLedger:
 INSERT INTO ledger VALUES ?;
+
+-- Quando il registro e' stato svuotato dappertutto, per l'ultima volta.
+--
+-- Si scrive dopo aver onorato uno svuotamento deciso altrove, o dopo averne
+-- deciso uno qui: e' il confronto fra questo valore e quello sul documento del
+-- registro che dice "c'e' qualcosa da fare".
+setWipedAt:
+UPDATE ledger SET wiped_at = :wipedAt, updated_at = :updatedAt WHERE id = :id;
 
 setOwner:
 UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
@@ -87,3 +100,82 @@ selectMembers:
 SELECT * FROM ledger_member
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
 ORDER BY joined_at;
+
+-- ------------------------------------- svuotare tutto e ripartire
+svuotaSyncOutbox:
+DELETE FROM sync_outbox;
+
+svuotaSyncState:
+DELETE FROM sync_state;
+
+svuotaSyncAck:
+DELETE FROM sync_ack;
+
+svuotaSyncConflict:
+DELETE FROM sync_conflict;
+
+svuotaDevice:
+DELETE FROM device;
+
+svuotaClaimSettlement:
+DELETE FROM claim_settlement;
+
+svuotaClaim:
+DELETE FROM claim;
+
+svuotaTxnTag:
+DELETE FROM txn_tag;
+
+svuotaAttachment:
+DELETE FROM attachment;
+
+svuotaTxnLine:
+DELETE FROM txn_line;
+
+svuotaTxn:
+DELETE FROM txn;
+
+svuotaValuation:
+DELETE FROM valuation;
+
+svuotaBudget:
+DELETE FROM budget;
+
+svuotaSavingsGoal:
+DELETE FROM savings_goal;
+
+svuotaRecurrence:
+DELETE FROM recurrence;
+
+svuotaNotificationSetting:
+DELETE FROM notification_setting;
+
+svuotaImportBatch:
+DELETE FROM import_batch;
+
+svuotaAccount:
+DELETE FROM account;
+
+svuotaAccountType:
+DELETE FROM account_type;
+
+svuotaCategorieFiglie:
+DELETE FROM category WHERE parent_id IS NOT NULL;
+
+svuotaCategory:
+DELETE FROM category;
+
+svuotaTag:
+DELETE FROM tag;
+
+svuotaPerson:
+DELETE FROM person;
+
+svuotaExchangeRate:
+DELETE FROM exchange_rate;
+
+svuotaLedgerMember:
+DELETE FROM ledger_member;
+
+svuotaLedger:
+DELETE FROM ledger;

@@ -127,14 +127,26 @@ class SyncEngine(
     private fun riempiLaCoda(lotto: Int) {
         val adesso = now()
         adattatori.forEach { adattatore ->
-            val segnalibro = statoDi(adattatore.entity).second
+            val segnalibro = statoDi(adattatore.entity).spedito
             val gia = db.syncQueries
                 .pendingIdsOf(ledgerId, adattatore.entity.code)
                 .executeAsList()
                 .toSet()
 
-            adattatore.cambiate(dopo = segnalibro, limite = lotto)
+            val candidati = adattatore.cambiate(dopo = segnalibro, limite = lotto)
                 .filterNot { it.id in gia }
+
+            // Quello che il server ha gia' in questa identica versione non
+            // riparte. E' soprattutto **l'eco**: una riga appena ricevuta viene
+            // scritta in locale, quindi risulta cambiata, e senza le ricevute
+            // tornerebbe indietro identica. Una scrittura sprecata per ogni riga
+            // ricevuta - duemilaquattrocento sul primo travaso - e, peggio, il
+            // segnalibro delle spedizioni finirebbe sull'orologio dell'altro
+            // dispositivo, che e' come un orologio indietro smetteva di spedire.
+            val ricevute = ricevuteDi(adattatore.entity, candidati.map { it.id })
+
+            candidati
+                .filterNot { ricevute[it.id] == it.updatedAt }
                 .forEach { record ->
                     db.syncQueries.enqueue(
                         ledgerId = ledgerId,
@@ -183,7 +195,8 @@ class SyncEngine(
             when (val esito = client.scrivi(ledgerId, record)) {
                 is SyncCall.Ok -> {
                     db.syncQueries.deleteFromOutbox(riga.id)
-                    avanzaSpedito(record.entity, record.updatedAt)
+                    segnaRicevuta(record)
+                    avanzaSpedito(record.entity, Posizione(record.updatedAt, record.id))
                     spedite++
                 }
 
@@ -212,16 +225,21 @@ class SyncEngine(
             var pagine = 0
             while (pagine < PAGINE_MASSIME) {
                 pagine++
-                val (letto, spedito) = statoDi(adattatore.entity)
+                val stato = statoDi(adattatore.entity)
                 // Fin dove i due si sono gia' capiti: e' il piu' avanti fra
                 // l'ultima cosa letta e l'ultima spedita. Guardare solo il
                 // letto direbbe "conflitto" anche su una riga che abbiamo
                 // scritto noi e che il server conosce gia' perche' gliel'abbiamo
                 // appena mandata - e un conflitto inventato e' fastidioso
                 // quanto uno vero non visto.
-                val concordato = maxOf(letto, spedito)
+                //
+                // Sono `updated_at` del client tutti e due, e devono restarlo:
+                // e' l'ora in cui **l'utente** ha cambiato la cosa, cioe' quella
+                // su cui ha senso dire chi vince. Il cursore delle letture e'
+                // un'altra cosa e sta in un altro campo.
+                val concordato = maxOf(stato.letto, stato.spedito.quando)
 
-                val esito = client.cambiate(ledgerId, adattatore.entity, letto, lotto)
+                val esito = client.cambiate(ledgerId, adattatore.entity, stato.cursore, lotto)
                 val arrivati = when (esito) {
                     is SyncCall.Ok -> esito.value
                     is SyncCall.Errore ->
@@ -234,14 +252,31 @@ class SyncEngine(
                 if (arrivati.isEmpty()) break
 
                 arrivati.forEach { remoto ->
-                    when (applica(adattatore, remoto, concordato)) {
+                    val esitoRiga = applica(adattatore, remoto, concordato)
+                    // La ricevuta si segna comunque: quello che e' arrivato, il
+                    // server ce l'ha per definizione. Anche quando ha perso un
+                    // conflitto - li' la versione locale e' piu' recente e
+                    // ripartira' lo stesso, perche' il suo `updated_at` non
+                    // combacia con quello segnato qui.
+                    segnaRicevuta(remoto)
+                    when (esitoRiga) {
                         Esito.SCRITTO -> ricevute++
                         Esito.CONFLITTO -> conflitti++
                         Esito.NIENTE -> Unit
                     }
                 }
 
-                avanzaLetto(adattatore.entity, arrivati.maxOf { it.updatedAt })
+                // Il cursore e' l'**ultimo della fila**, non il piu' recente:
+                // la fila la ordina il server, e prendere il massimo di un
+                // campo diverso da quello su cui si ordina vorrebbe dire
+                // ripartire da un punto che nella fila sta altrove.
+                avanzaLetto(
+                    entity = adattatore.entity,
+                    finoAlClient = arrivati.maxOf { it.updatedAt },
+                    cursore = arrivati.last().let { ultimo ->
+                        ultimo.serverAt?.let { CursoreServer(it, ultimo.id) }
+                    },
+                )
                 // Un lotto pieno vuol dire che ce n'e' ancora: si continua
                 // subito invece di aspettare la prossima sincronizzazione.
                 if (arrivati.size < lotto) break
@@ -307,21 +342,92 @@ class SyncEngine(
     // ----------------------------------------------------------- i segnalibri
 
     /** @return letto fino a, spedito fino a. */
-    private fun statoDi(entity: SyncEntity): Pair<Long, Long> {
+    /**
+     * I tre segnalibri di un tipo di dato, che rispondono a tre domande diverse.
+     *
+     * [letto] e [spedito] parlano di `updated_at`, l'ora del client: servono a
+     * capire se una modifica e' un conflitto vero, e a sapere cosa resta da
+     * spedire. [cursore] parla invece dell'ordine del server, ed e' l'unico che
+     * dice dove si era arrivati a leggere. Tenerli separati e' tutto il punto:
+     * prima erano la stessa colonna, e una colonna sola non puo' rispondere a
+     * due domande che si contraddicono appena due orologi non concordano.
+     */
+    private data class Stato(
+        val letto: Long,
+        val spedito: Posizione,
+        val cursore: CursoreServer?,
+    )
+
+    /**
+     * Che versione di queste righe il server ha gia'.
+     *
+     * In blocco e non una per una: il lotto ne guarda duecento, e duecento
+     * interrogazioni per decidere se spedire costerebbero piu' di quello che si
+     * sta risparmiando.
+     */
+    private fun ricevuteDi(entity: SyncEntity, ids: List<String>): Map<String, Long> {
+        if (ids.isEmpty()) return emptyMap()
+        return db.syncQueries.acksOf(ledgerId, entity.code, ids)
+            .executeAsList()
+            .associate { it.entity_id to it.updated_at }
+    }
+
+    /** Segna che di questa riga, in questa versione, il server e noi siamo d'accordo. */
+    private fun segnaRicevuta(record: SyncRecord) {
+        db.syncQueries.setAck(
+            ledgerId = ledgerId,
+            entity = record.entity.code,
+            entityId = record.id,
+            updatedAt = record.updatedAt,
+        )
+    }
+
+    private fun statoDi(entity: SyncEntity): Stato {
         val riga = db.syncQueries.syncState(ledgerId, entity.code).executeAsOneOrNull()
-        return (riga?.last_pulled_at ?: 0L) to (riga?.last_pushed_at ?: 0L)
+        return Stato(
+            letto = riga?.last_pulled_at ?: 0L,
+            spedito = Posizione(riga?.last_pushed_at ?: 0L, riga?.last_pushed_id.orEmpty()),
+            cursore = riga?.last_pulled_cursor?.let {
+                CursoreServer(it, riga.last_pulled_id.orEmpty())
+            },
+        )
     }
 
-    private fun avanzaLetto(entity: SyncEntity, fino: Long) {
-        val (letto, spedito) = statoDi(entity)
-        if (fino <= letto) return
-        db.syncQueries.setSyncState(ledgerId, entity.code, fino, spedito)
+    private fun avanzaLetto(entity: SyncEntity, finoAlClient: Long, cursore: CursoreServer?) {
+        val stato = statoDi(entity)
+        scrivi(
+            entity,
+            stato.copy(
+                // L'`updated_at` piu' avanti che si sia mai visto: non torna
+                // indietro nemmeno se un lotto ne porta uno piu' vecchio.
+                letto = maxOf(stato.letto, finoAlClient),
+                // Il cursore invece **segue la fila** e si sposta sempre in
+                // avanti di un lotto: e' una posizione, non un massimo.
+                cursore = cursore ?: stato.cursore,
+            ),
+        )
     }
 
-    private fun avanzaSpedito(entity: SyncEntity, fino: Long) {
-        val (letto, spedito) = statoDi(entity)
-        if (fino <= spedito) return
-        db.syncQueries.setSyncState(ledgerId, entity.code, letto, fino)
+    private fun avanzaSpedito(entity: SyncEntity, fino: Posizione) {
+        val stato = statoDi(entity)
+        // Solo in avanti: le righe si spediscono in ordine di posizione, e una
+        // risposta che arriva fuori ordine non deve far tornare indietro il
+        // segnalibro su roba gia' partita.
+        if (fino.quando < stato.spedito.quando) return
+        if (fino.quando == stato.spedito.quando && fino.quale <= stato.spedito.quale) return
+        scrivi(entity, stato.copy(spedito = fino))
+    }
+
+    private fun scrivi(entity: SyncEntity, stato: Stato) {
+        db.syncQueries.setSyncState(
+            ledgerId = ledgerId,
+            entity = entity.code,
+            lastPulledAt = stato.letto,
+            lastPushedAt = stato.spedito.quando,
+            lastPulledCursor = stato.cursore?.serverAt,
+            lastPulledId = stato.cursore?.id,
+            lastPushedId = stato.spedito.quale,
+        )
     }
 
     private companion object {

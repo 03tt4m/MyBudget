@@ -46,7 +46,7 @@ class DatabaseTest {
         db.currencyQueries.upsertCurrency(Currency("EUR", "Euro", "€", 2, 1))
         db.currencyQueries.upsertCurrency(Currency("USD", "Dollaro USA", "$", 2, 1))
         db.ledgerQueries.insertLedger(
-            Ledger(ledgerId, "Personale", "EUR", "uid-matteo", now, now, null, null)
+            Ledger(ledgerId, "Personale", "EUR", "uid-matteo", now, now, null, null, null)
         )
         accountType("T_EW", "Prepagata", liquid = 1)
         accountType("T_ST", "Credito negoziante", liquid = 0)

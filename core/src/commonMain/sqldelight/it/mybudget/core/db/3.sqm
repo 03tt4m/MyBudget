@@ -1,0 +1,62 @@
+-- MyBudget - migrazione 3 -> 4
+--
+-- Il segnalibro della sincronizzazione smette di essere un istante e diventa
+-- una posizione.
+--
+-- Com'era, il segnalibro era un `updated_at` in millisecondi e si chiedeva
+-- "cosa e' cambiato **dopo** questo istante". Un istante pero' non e' ne'
+-- unico ne' confrontabile fra due dispositivi, e da li' venivano due modi di
+-- perdere dati in silenzio:
+--
+--   * l'importatore scrive tutte le righe con lo stesso istante, quindi dopo
+--     il primo lotto il segnalibro le scavalcava tutte - 88 movimenti su 500,
+--     e la sincronizzazione diceva che era andata bene;
+--   * con due orologi che non concordano, quello indietro scriveva righe
+--     "prima" di un segnalibro gia' preso, e quelle non partivano mai.
+--
+-- Adesso sono due cose diverse:
+--
+--   * in **spedizione** il segnalibro e' la coppia (istante, identificatore).
+--     A parita' di istante decide l'identificatore, quindi due righe scritte
+--     nello stesso millisecondo non si nascondono piu' a vicenda.
+--   * in **lettura** il segnalibro e' l'istante messo dal **server**
+--     (`server_at`), che e' l'unico orologio su cui i due dispositivi
+--     concordano per costruzione. Si conserva come stringa e non come numero
+--     perche' Firestore lo da' con i nanosecondi, e riscriverlo in millisecondi
+--     per rimandarlo indietro salterebbe o ripeterebbe delle righe.
+--
+-- `last_pulled_at` resta, e continua a fare il suo mestiere: e' l'`updated_at`
+-- del client, quello su cui si decide chi vince un conflitto. Le due domande -
+-- "in che ordine il sistema l'ha saputo" e "quando l'utente l'ha cambiato" -
+-- non sono la stessa, e adesso non condividono piu' una colonna.
+--
+-- Le colonne nuove nascono vuote, e vuoto vuol dire "dall'inizio": il primo
+-- giro dopo l'aggiornamento rilegge tutto una volta. Costa una lettura per
+-- documento, e non scrive niente - una riga che arriva identica a quella che
+-- c'e' gia' non viene nemmeno toccata.
+ALTER TABLE sync_state ADD COLUMN last_pulled_cursor TEXT;
+ALTER TABLE sync_state ADD COLUMN last_pulled_id TEXT;
+ALTER TABLE sync_state ADD COLUMN last_pushed_id TEXT;
+
+-- Quando il registro e' stato svuotato dappertutto, per l'ultima volta.
+--
+-- Svuotare ovunque cancellando i documenti uno per uno sarebbero duemilaseicento
+-- richieste, e soprattutto non si propagherebbe: l'altro dispositivo ha ancora
+-- le sue righe, non vede cambiare niente, e alla prima modifica le rimanda su.
+-- Qui invece si sposta un istante sul documento del registro - **una scrittura**
+-- - e ogni dispositivo che lo vede piu' avanti del proprio si svuota da solo.
+ALTER TABLE ledger ADD COLUMN wiped_at INTEGER;
+
+-- Che cosa il server ha gia' di ogni riga: una ricevuta per record.
+--
+-- Nasce vuota, e vuota vuol dire "il server non ha niente". Il primo giro dopo
+-- l'aggiornamento rispedisce tutto una volta, e da li' in poi ogni riga parte
+-- una volta sola. E' anche la fine dell'eco: una riga ricevuta arriva gia'
+-- accompagnata dalla sua ricevuta, quindi non riparte indietro.
+CREATE TABLE sync_ack (
+    ledger_id  TEXT    NOT NULL,
+    entity     TEXT    NOT NULL,
+    entity_id  TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (ledger_id, entity, entity_id)
+);

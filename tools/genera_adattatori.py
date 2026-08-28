@@ -45,6 +45,8 @@ ENTITA = [
     ("claim", "CLAIM", "AdattatoreCrediti"),
     ("claim_settlement", "CLAIM_SETTLEMENT", "AdattatoreSaldature"),
     ("recurrence", "RECURRENCE", "AdattatoreRicorrenti"),
+    ("budget", "BUDGET", "AdattatoreBudget"),
+    ("savings_goal", "SAVINGS_GOAL", "AdattatoreObiettivi"),
     ("notification_setting", "NOTIFICATION_SETTING", "AdattatoreAvvisi"),
 ]
 
@@ -97,8 +99,8 @@ def adattatore(schema, tabella, voce, classe):
     righe.append("")
     righe.append("    override val entity = SyncEntity.%s" % voce)
     righe.append("")
-    righe.append("    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =")
-    righe.append("        db.syncQueries.syncChanged%s(ledgerId, dopo, limite.toLong())" % nome)
+    righe.append("    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =")
+    righe.append("        db.syncQueries.syncChanged%s(ledgerId, dopo.quando, dopo.quale, limite.toLong())" % nome)
     righe.append("            .executeAsList().map { comeRecord(it) }")
     righe.append("")
     righe.append("    override fun quandoLocale(id: String): Long? =")

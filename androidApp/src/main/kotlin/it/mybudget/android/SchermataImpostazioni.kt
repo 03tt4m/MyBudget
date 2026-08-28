@@ -23,12 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import it.mybudget.core.notify.GIORNI_DELLA_SETTIMANA
 import it.mybudget.core.notify.NotificationFrequency
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.notify.NotificationSetting
+import it.mybudget.core.setup.QuantoCancellato
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.sync.SyncStato
 
@@ -97,13 +100,34 @@ fun SchermataImpostazioni(
     onSincronizza: () -> Unit,
     onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
+    /** L'export sta in una schermata sua: sono tre scelte e un pulsante. */
+    onApriExport: () -> Unit,
+    /**
+     * Svuota il registro. Il parametro dice se cancellare anche la copia sul
+     * server e far svuotare gli altri dispositivi.
+     */
+    onSvuota: (Boolean) -> Unit,
+    /** Quanto c'e' dentro adesso, per dirlo prima di cancellarlo. */
+    quantoCiSta: QuantoCancellato,
+    svuotamentoInCorso: Boolean,
+    erroreSvuotamento: String?,
 ) {
     var confermaRevoca by remember { mutableStateOf(false) }
-    val elenco = remember { conti.overview() }
-    val saldo = remember { conti.balanceFor() }
+    var confermaSvuota by remember { mutableStateOf(false) }
+    var confermaUscita by remember { mutableStateOf(false) }
+    /** Se lo svuotamento deve arrivare anche al server e agli altri dispositivi. */
+    var svuotaDappertutto by remember { mutableStateOf(false) }
+    // La spunta e' il freno: non serve a raccogliere una promessa, serve a
+    // costringere a fermarsi un secondo su un pulsante che non si disfa.
+    var hoUnaCopia by remember { mutableStateOf(false) }
+    // Con la revisione come chiave: dopo uno svuotamento questi numeri sono
+    // tutti zero, e una schermata che continuasse a mostrare i saldi di prima
+    // farebbe pensare che non sia successo niente.
+    var revisione by remember { mutableIntStateOf(0) }
+    val elenco = remember(revisione, quantoCiSta) { conti.overview() }
+    val saldo = remember(revisione, quantoCiSta) { conti.balanceFor() }
     // Le preferenze si rileggono a ogni tocco: sono quattro valori in un file,
     // e tenerne una copia in memoria vorrebbe solo dire poterla disallineare.
-    var revisione by remember { mutableIntStateOf(0) }
     val contesto = androidx.compose.ui.platform.LocalContext.current
 
     fun cambiata() {
@@ -158,6 +182,129 @@ fun SchermataImpostazioni(
         )
     }
 
+    // Non si disfa, e non basta dire "sei sicuro?": si dice **cosa** sparisce,
+    // cosa resta, e dove arriva.
+    if (confermaSvuota) {
+        AlertDialog(
+            onDismissRequest = { confermaSvuota = false; hoUnaCopia = false },
+            title = { Text("Svuotare tutto?") },
+            text = {
+                Column {
+                    Text(
+                        "Sparisce quello che hai dentro: " +
+                            "${movimenti(quantoCiSta.movimenti)}, ${quantoCiSta.conti} conti, " +
+                            "${quantoCiSta.crediti} crediti, ${quantoCiSta.budget} budget. " +
+                            "Categorie, tipi di conto e tag tornano quelli di partenza.\n\n" +
+                            "Restano l'accesso con Google e le impostazioni di questa app."
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(10.dp))
+
+                    ScegliDove(
+                        titolo = "Solo questo telefono",
+                        nota = "Sul server resta tutto, e la prossima sincronizzazione lo " +
+                            "riporta indietro. Serve a rimettere in ordine il telefono.",
+                        scelto = !svuotaDappertutto,
+                        abilitato = true,
+                        onScegli = { svuotaDappertutto = false },
+                    )
+                    ScegliDove(
+                        titolo = "Dappertutto",
+                        nota = if (emailAccount == null)
+                            "Serve l'accesso con Google: senza, non c'è nessun server da " +
+                                "svuotare."
+                        else "Cancella anche la copia sul server, e ogni altro dispositivo " +
+                            "si svuota da solo appena si sincronizza. Quello che un " +
+                            "dispositivo spento non ha ancora mandato lo perde.",
+                        scelto = svuotaDappertutto,
+                        abilitato = emailAccount != null,
+                        onScegli = { svuotaDappertutto = true },
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { hoUnaCopia = !hoUnaCopia },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = hoUnaCopia, onCheckedChange = { hoUnaCopia = it })
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Ho già esportato una copia dei miei dati",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(
+                        "Non si torna indietro.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confermaSvuota = false
+                        hoUnaCopia = false
+                        onSvuota(svuotaDappertutto)
+                    },
+                    enabled = hoUnaCopia,
+                ) {
+                    Text(
+                        if (svuotaDappertutto) "Svuota dappertutto" else "Svuota",
+                        color = if (hoUnaCopia) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaSvuota = false; hoUnaCopia = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
+    }
+
+    // Uscire porta via anche il registro di questo telefono, ed e' quello che
+    // si vuole: i dati restano sul server e il telefono torna com'era prima di
+    // accedere. Quello che non e' ancora partito pero' muore qui, e va detto -
+    // e' l'unica cosa che si perde davvero.
+    if (confermaUscita) {
+        AlertDialog(
+            onDismissRequest = { confermaUscita = false },
+            title = { Text("Uscire dall'account?") },
+            text = {
+                Text(
+                    buildString {
+                        append(
+                            "Il registro di questo telefono viene svuotato: i tuoi dati " +
+                                "restano sul server, e rientrando si riscaricano.\n\n"
+                        )
+                        if (statoSync.inCoda > 0) {
+                            append(
+                                "Attenzione: ci sono ${statoSync.inCoda} modifiche non " +
+                                    "ancora mandate al server, e uscendo si perdono. " +
+                                    "Sincronizza prima di uscire.\n\n"
+                            )
+                        }
+                        append("Le impostazioni di questa app restano dove sono.")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confermaUscita = false; onEsci() }) {
+                    Text(
+                        if (statoSync.inCoda > 0) "Esci lo stesso" else "Esci",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaUscita = false }) { Text("Annulla") }
+            },
+        )
+    }
+
     Column(Modifier.fillMaxSize()) {
         BarraSuperiore(titolo = "Impostazioni", onApriMenu = onApriMenu)
 
@@ -207,7 +354,7 @@ fun SchermataImpostazioni(
                             }
                         } else if (emailAccount != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton(onClick = onEsci) { Text("Esci") }
+                                OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
                                 Spacer(Modifier.width(8.dp))
                                 // Uscire e revocare sono due cose diverse e la
                                 // differenza conta: la prima si disfa
@@ -347,12 +494,85 @@ fun SchermataImpostazioni(
                                     Text("Sincronizza adesso")
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Per ora parte solo da qui, quando lo chiedi tu.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                            val cadenza = remember(revisione) { preferenze.cadenzaSync }
+                            val allaChiusura = remember(revisione) { preferenze.syncAllaChiusura }
+                            val daSola = cadenza.attiva || allaChiusura ||
+                                remember(revisione) { preferenze.syncAllAvvio }
+                            // L'esito automatico si mostra solo quando e' piu'
+                            // fresco di quello a mano: il lavoro periodico gira
+                            // con l'app chiusa, e raccontare il giro di stanotte
+                            // sopra quello appena chiesto direbbe la cosa
+                            // sbagliata proprio mentre si guarda.
+                            val automatico = remember(revisione, esitoSync) {
+                                preferenze.esitoSyncAutomatica
+                            }
+                            if (daSola && automatico != null && esitoSync == null) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "Da solo, ${quandoEra(automatico.quando)}: " +
+                                        automatico.racconto,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (automatico.riuscita)
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            Spacer(Modifier.height(6.dp))
+                            HorizontalDivider()
+                            SpuntaConNota(
+                                titolo = "Quando chiudi l'app",
+                                nota = "È il momento in cui hai appena finito di segnare, " +
+                                    "quindi quello in cui c'è davvero qualcosa da mandare. " +
+                                    "Un giro solo, non uno per movimento.",
+                                valore = remember(revisione) { preferenze.syncAllaChiusura },
+                                onCambia = { preferenze.syncAllaChiusura = it; revisione++ },
                             )
+                            RigaTendina(
+                                etichetta = "E poi ogni tanto",
+                                nota = cadenza.descrizione,
+                                scelto = cadenza,
+                                voci = CadenzaSync.entries,
+                                nome = { it.etichetta },
+                                onScegli = {
+                                    preferenze.cadenzaSync = it
+                                    SyncWorker.programma(contesto, preferenze)
+                                    revisione++
+                                },
+                            )
+                            if (daSola) {
+                                SpuntaConNota(
+                                    titolo = "Solo con il Wi-Fi",
+                                    nota = "Quello che viaggia sono righe di testo, non " +
+                                        "foto: aspettare la rete di casa vuol dire non " +
+                                        "sincronizzare proprio nelle ore in cui segni le spese.",
+                                    valore = remember(revisione) { preferenze.syncSoloWifi },
+                                    onCambia = {
+                                        preferenze.syncSoloWifi = it
+                                        SyncWorker.programma(contesto, preferenze)
+                                        revisione++
+                                    },
+                                )
+                            }
+                            SpuntaConNota(
+                                titolo = "Anche all'apertura",
+                                nota = "Un giro appena apri l'app, per trovarci già quello " +
+                                    "che hai segnato sul computer.",
+                                valore = remember(revisione) { preferenze.syncAllAvvio },
+                                onCambia = { preferenze.syncAllAvvio = it; revisione++ },
+                            )
+                            if (daSola) {
+                                Text(
+                                    "Un giro automatico non fa domande: se i due archivi " +
+                                        "non combaciano si ferma, e te lo racconta qui la " +
+                                        "prossima volta che entri. Due giri a meno di cinque " +
+                                        "minuti l'uno dall'altro diventano uno: aprire e " +
+                                        "chiudere l'app dieci volte è una cosa sola.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -532,6 +752,57 @@ fun SchermataImpostazioni(
                     }
                 }
             }
+
+            item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("I tuoi dati")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "Portali via quando vuoi: Excel nel formato da cui sono " +
+                                "arrivati, Excel completo, estratto conto o report in PDF.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onApriExport) { Text("Esporta i dati") }
+
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(12.dp))
+                        Text("Ricominciare da capo", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Svuota il registro e lo riporta com'era appena installata " +
+                                "l'app: nessun movimento, nessun conto, categorie e tag di " +
+                                "partenza. Serve a ripartire da un import fatto dal computer.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (svuotamentoInCorso) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    Modifier.size(18.dp), strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text("Sto svuotando…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { confermaSvuota = true }) {
+                                Text("Svuota tutto", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        erroreSvuotamento?.let { guaio ->
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                guaio,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -628,6 +899,8 @@ private fun RigaAvviso(
                         Regolatore(
                             etichetta = cosa,
                             valore = impostazione.threshold,
+                            minimo = impostazione.kind.sogliaMinima,
+                            massimo = impostazione.kind.sogliaMassima,
                             onCambia = { onCambia(impostazione.copy(threshold = it)) },
                         )
                     }
@@ -871,6 +1144,39 @@ private fun SceltaConto(conti: List<AccountView>, scelto: String?, onScegli: (St
         nome = { id -> conti.firstOrNull { it.id == id }?.name ?: "Nessuno" },
         onScegli = onScegli,
     )
+}
+
+/** Una delle due destinazioni dello svuotamento, dentro il dialogo. */
+@Composable
+private fun ScegliDove(
+    titolo: String,
+    nota: String,
+    scelto: Boolean,
+    abilitato: Boolean,
+    onScegli: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = abilitato, onClick = onScegli)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        RadioButton(selected = scelto, onClick = onScegli, enabled = abilitato)
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f).padding(top = 12.dp)) {
+            Text(
+                titolo,
+                fontWeight = FontWeight.Medium,
+                color = if (abilitato) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                nota,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

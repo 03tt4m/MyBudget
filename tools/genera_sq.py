@@ -49,7 +49,7 @@ GROUPS = [
     ("Recurrence",   ["recurrence"]),
     ("Budget",       ["budget", "savings_goal"]),
     ("Notification", ["notification_setting"]),
-    ("Sync",         ["sync_outbox", "sync_state", "sync_conflict", "device"]),
+    ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "device"]),
     ("Views",        ["v_account_balance", "v_person_balance"]),
 ]
 where = {}
@@ -156,6 +156,20 @@ JOIN txn t ON t.id = l.txn_id
 WHERE l.ledger_id = :ledgerId
   AND l.deleted_at IS NULL AND t.deleted_at IS NULL
 GROUP BY l.account_id;
+
+-- Quanto pesavano le righe di un conto PRIMA di una certa data.
+--
+-- E' il saldo di partenza di un estratto conto: quello che c'era la sera prima
+-- del periodo. Ricavarlo scorrendo tutte le righe del conto e fermandosi alla
+-- data vorrebbe dire tirare in memoria cinque anni di movimenti per sommarne
+-- la meta' e buttare il resto.
+sumLinesOfAccountBefore:
+SELECT CAST(COALESCE(SUM(l.amount), 0) AS INTEGER) AS total
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.account_id = :accountId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date < :fromDate;
 
 selectAllAccountTypes:
 SELECT * FROM account_type
@@ -415,6 +429,29 @@ WHERE l.ledger_id = :ledgerId
   AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
   AND t.kind = :kind
 GROUP BY l.category_id;
+
+-- Tutto quello che c'e' su una riga, per l'export.
+--
+-- `linesBetween` non basta e non va allargata: la home la chiama per disegnare
+-- un elenco, e portarsi dietro i tassi di cambio e la nota di riga a ogni
+-- scorrimento sarebbe pagare tutto l'anno per una funzione che si usa due
+-- volte. Qui invece manca deliberatamente il DESC: un foglio si legge dal
+-- vecchio al nuovo, e un estratto conto con il saldo progressivo si puo'
+-- calcolare solo in quel verso.
+exportLinesBetween:
+SELECT l.id AS lineId, l.txn_id AS txnId, l.account_id AS accountId,
+       l.category_id AS categoryId, l.amount AS amount, l.currency AS currency,
+       l.amount_base AS amountBase, l.base_currency AS baseCurrency,
+       l.applied_rate AS appliedRate, l.reference_rate AS referenceRate,
+       l.direction AS direction, l.line_note AS lineNote, l.sort_order AS sortOrder,
+       t.kind AS kind, t.txn_date AS txnDate, t.txn_time AS txnTime,
+       t.note AS note, t.person_id AS personId
+FROM txn_line l
+JOIN txn t ON t.id = l.txn_id
+WHERE l.ledger_id = :ledgerId
+  AND l.deleted_at IS NULL AND t.deleted_at IS NULL
+  AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
+ORDER BY t.txn_date, t.txn_time, t.created_at, l.sort_order;
 """,
     "Views": """
 accountBalance:
@@ -462,8 +499,35 @@ syncState:
 SELECT * FROM sync_state WHERE ledger_id = :ledgerId AND entity = :entity;
 
 setSyncState:
-INSERT OR REPLACE INTO sync_state (ledger_id, entity, last_pulled_at, last_pushed_at)
-VALUES (:ledgerId, :entity, :lastPulledAt, :lastPushedAt);
+INSERT OR REPLACE INTO sync_state (
+    ledger_id, entity, last_pulled_at, last_pushed_at,
+    last_pulled_cursor, last_pulled_id, last_pushed_id
+)
+VALUES (
+    :ledgerId, :entity, :lastPulledAt, :lastPushedAt,
+    :lastPulledCursor, :lastPulledId, :lastPushedId
+);
+
+-- ---------------------------------------------------------- le ricevute
+-- Che cosa il server ha gia' delle righe che stiamo per spedire.
+--
+-- Si chiedono in blocco e non una per una: il lotto ne guarda duecento, e
+-- duecento interrogazioni per decidere se spedire sono piu' lavoro di quello
+-- che si voleva risparmiare.
+acksOf:
+SELECT entity_id, updated_at FROM sync_ack
+WHERE ledger_id = :ledgerId AND entity = :entity AND entity_id IN :ids;
+
+setAck:
+INSERT OR REPLACE INTO sync_ack (ledger_id, entity, entity_id, updated_at)
+VALUES (:ledgerId, :entity, :entityId, :updatedAt);
+
+-- Riporta i segnalibri all'inizio, per tutti i tipi di dato.
+--
+-- Serve dopo uno svuotamento: senza, il motore direbbe "ho gia' visto tutto
+-- fino a ieri" e il dispositivo appena svuotato resterebbe vuoto per sempre.
+azzeraSyncState:
+DELETE FROM sync_state WHERE ledger_id = :ledgerId;
 
 -- ------------------------------------------------------------- i conflitti
 insertConflict:
@@ -493,6 +557,14 @@ SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY created_at;
 
 insertLedger:
 INSERT INTO ledger VALUES ?;
+
+-- Quando il registro e' stato svuotato dappertutto, per l'ultima volta.
+--
+-- Si scrive dopo aver onorato uno svuotamento deciso altrove, o dopo averne
+-- deciso uno qui: e' il confronto fra questo valore e quello sul documento del
+-- registro che dice "c'e' qualcosa da fare".
+setWipedAt:
+UPDATE ledger SET wiped_at = :wipedAt, updated_at = :updatedAt WHERE id = :id;
 
 setOwner:
 UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
@@ -710,6 +782,60 @@ UPDATE recurrence SET active = :active, updated_at = :updatedAt WHERE id = :id;
 softDeleteRecurrence:
 UPDATE recurrence SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 """,
+    "Budget": """
+-- Anche quelli spenti: la schermata li elenca sotto, e uno spento che
+-- sparisse dall'elenco si potrebbe solo ricreare da capo.
+selectBudgets:
+SELECT * FROM budget
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY active DESC, name COLLATE NOCASE;
+
+selectBudgetById:
+SELECT * FROM budget WHERE id = :id;
+
+insertBudget:
+INSERT INTO budget VALUES ?;
+
+updateBudget:
+UPDATE budget
+SET name = :name, category_id = :categoryId, amount = :amount, currency = :currency,
+    period = :period, start_date = :startDate, end_date = :endDate,
+    rollover = :rollover, updated_at = :updatedAt
+WHERE id = :id;
+
+setBudgetActive:
+UPDATE budget SET active = :active, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteBudget:
+UPDATE budget SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
+
+-- Prima quelli ancora da raggiungere: un obiettivo centrato e' una cosa da
+-- rileggere una volta, uno aperto e' quello che si guarda tutti i mesi.
+selectGoals:
+SELECT * FROM savings_goal
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY achieved_at IS NOT NULL, target_date, name COLLATE NOCASE;
+
+selectGoalById:
+SELECT * FROM savings_goal WHERE id = :id;
+
+insertGoal:
+INSERT INTO savings_goal VALUES ?;
+
+updateGoal:
+UPDATE savings_goal
+SET name = :name, target_amount = :targetAmount, currency = :currency,
+    account_id = :accountId, target_date = :targetDate, updated_at = :updatedAt
+WHERE id = :id;
+
+-- Quando e' stato centrato, e non se: la data serve a dire "ce l'hai fatta a
+-- marzo" invece di una spunta che non ricorda quando.
+setGoalAchieved:
+UPDATE savings_goal SET achieved_at = :achievedAt, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteGoal:
+UPDATE savings_goal SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
+""",
     "Notification": """
 selectSettings:
 SELECT * FROM notification_setting
@@ -731,6 +857,19 @@ QUERIES["Sync"] = (
     QUERIES["Sync"].rstrip()
     + "\n\n-- ----------------------------------- le tabelle da sincronizzare\n"
     + sync_queries.genera(schema)
+    + "\n"
+)
+
+import wipe_queries
+
+# Lo svuotamento va in coda a Ledger.sq, accanto al registro di cui fa parte, e
+# si genera per la stessa ragione delle altre: venticinque DELETE trascritti a
+# mano sono una tabella dimenticata che dopo un "cancella tutto" resta li' con
+# dentro dei dati veri.
+QUERIES["Ledger"] = (
+    QUERIES["Ledger"].rstrip()
+    + "\n\n-- ------------------------------------- svuotare tutto e ripartire\n"
+    + wipe_queries.genera(schema)
     + "\n"
 )
 

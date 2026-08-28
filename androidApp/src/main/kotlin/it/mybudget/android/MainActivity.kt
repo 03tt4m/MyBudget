@@ -19,6 +19,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,7 +38,9 @@ import it.mybudget.core.auth.RevokeResult
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.SyncReport
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /**
@@ -121,6 +124,10 @@ private fun Root(
     // la schermata esce dalla composizione e tornando indietro la ricerca
     // sarebbe da riscrivere.
     var ricerca by remember { mutableStateOf<StatoRicerca?>(null) }
+    // Come la ricerca: un compito che si apre sopra le impostazioni e si
+    // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
+    // finito quello si torna da dove si era.
+    var esportando by remember { mutableStateOf(false) }
     // Cambiando questo numero le schermate rileggono i dati dopo un
     // salvataggio: senza, resterebbero ferme sui totali di prima.
     var revisione by remember { mutableIntStateOf(0) }
@@ -156,9 +163,83 @@ private fun Root(
                 deviceId = preferenze.idDispositivo,
                 etichetta = android.os.Build.MODEL,
             )
+            // Anche il giro chiesto a mano fa da freno a quelli automatici:
+            // sincronizzare e chiudere subito l'app non deve valere due giri.
+            preferenze.ultimoGiro = System.currentTimeMillis()
             syncInCorso = false
             // Quello che e' arrivato dal server cambia i totali di tutte le
             // schermate: senza, resterebbero ferme su quelli di prima.
+            revisione++
+        }
+    }
+
+    // Il giro all'apertura, quando lo si e' chiesto. `Unit` come chiave: una
+    // volta per volta che l'app si apre, non a ogni ricomposizione - e con la
+    // rotazione dello schermo di mezzo sarebbero parecchie. Non fa rumore e non
+    // blocca niente: l'app e' gia' utilizzabile mentre gira, e quando finisce
+    // le schermate si rileggono da sole.
+    LaunchedEffect(Unit) {
+        if (preferenze.syncAllAvvio && container.sync.configurata) sincronizza()
+    }
+
+    // Svuotare il registro: un compito lungo come la sincronizzazione, e come
+    // quella vive qui invece che dentro la schermata da cui si lancia.
+    var svuotamentoInCorso by remember { mutableStateOf(false) }
+
+    var erroreSvuotamento by remember { mutableStateOf<String?>(null) }
+
+    /**
+     * @param dappertutto vero per cancellare anche la copia sul server e far
+     *   svuotare gli altri dispositivi; falso per azzerare solo questo.
+     */
+    fun svuota(dappertutto: Boolean) {
+        if (svuotamentoInCorso) return
+        svuotamentoInCorso = true
+        erroreSvuotamento = null
+        scope.launch {
+            val guaio = withContext(Dispatchers.IO) {
+                if (dappertutto) {
+                    when (val esito = container.sync.svuotaDappertutto()) {
+                        is it.mybudget.core.sync.SyncCall.Ok -> null
+                        is it.mybudget.core.sync.SyncCall.Errore -> esito.messaggio
+                    }
+                } else {
+                    container.reset.svuotaTutto((stato as? AuthState.SignedIn)?.session)
+                    null
+                }
+            }
+            erroreSvuotamento = guaio
+            svuotamentoInCorso = false
+            // Tutte le schermate stanno guardando dei dati che non esistono
+            // piu': senza questo resterebbero a mostrare i saldi di prima, e
+            // toccarne uno aprirebbe un movimento cancellato.
+            revisione++
+        }
+    }
+
+    /**
+     * Esce dall'account e svuota il registro di questo dispositivo.
+     *
+     * Le due cose vanno insieme, ed e' quello che si vuole: uscendo, i dati
+     * restano dove sono - sul server - e il telefono torna com'era prima di
+     * accedere. Rientrando si riscarica tutto.
+     *
+     * Quello che non e' ancora stato sincronizzato pero' muore qui, ed e' il
+     * motivo per cui la schermata guarda la coda prima di chiedere conferma.
+     */
+    fun esci() {
+        if (svuotamentoInCorso) return
+        svuotamentoInCorso = true
+        scope.launch {
+            withContext(Dispatchers.IO) { container.reset.svuotaTutto(sessione = null) }
+            container.auth.signOut()
+            // Niente giri automatici da qui in avanti: senza account non
+            // andrebbero da nessuna parte, e il lavoro periodico resterebbe a
+            // svegliarsi ogni ora per non fare niente.
+            SyncWorker.spegni(contesto)
+            preferenze.esitoSyncAutomatica = null
+            svuotamentoInCorso = false
+            destinazione = Destinazione.HOME
             revisione++
         }
     }
@@ -235,6 +316,11 @@ private fun Root(
         return
     }
 
+    if (esportando) {
+        SchermataExport(container = container, onIndietro = { esportando = false })
+        return
+    }
+
     if (stato is AuthState.Loading) return
 
     ModalNavigationDrawer(
@@ -297,6 +383,12 @@ private fun Root(
                 onModificato = { revisione++ },
             )
 
+            Destinazione.BUDGET -> SchermataBudget(
+                container = container,
+                onApriMenu = apriMenu,
+                onModificato = { revisione++ },
+            )
+
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
                 avvisi = container.avvisi,
@@ -308,7 +400,7 @@ private fun Root(
                 accessoInCorso = accessoInCorso,
                 erroreAccesso = (stato as? AuthState.Error)?.message,
                 onAccedi = { accedi() },
-                onEsci = { container.auth.signOut() },
+                onEsci = { esci() },
                 onRevoca = { revoca() },
                 statoSync = remember(revisione) { container.sync.stato() },
                 syncInCorso = syncInCorso,
@@ -316,6 +408,11 @@ private fun Root(
                 onSincronizza = { sincronizza() },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
+                onApriExport = { esportando = true },
+                onSvuota = { dappertutto -> svuota(dappertutto) },
+                quantoCiSta = remember(revisione) { container.reset.conta() },
+                svuotamentoInCorso = svuotamentoInCorso,
+                erroreSvuotamento = erroreSvuotamento,
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)

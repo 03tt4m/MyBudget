@@ -27,7 +27,7 @@ import re
 SYNC_TABLES = [
     "account_type", "account", "category", "tag", "person",
     "txn", "txn_line", "claim", "claim_settlement", "recurrence",
-    "notification_setting",
+    "budget", "savings_goal", "notification_setting",
 ]
 
 TIPI = ("TEXT", "INTEGER", "REAL", "BLOB")
@@ -82,12 +82,20 @@ def genera(schema):
         dove = "" if tabella in SENZA_REGISTRO else "ledger_id = :ledgerId AND "
 
         pezzi.append(
-            "-- Cambiate dopo un certo momento, dalla piu' vecchia: l'ordine e' il\n"
-            "-- segnalibro, e con un ordine qualunque avanzarlo salterebbe delle righe.\n"
+            "-- Quelle che vengono **dopo una certa posizione**, dalla piu' vecchia.\n"
+            "--\n"
+            "-- La posizione e' una coppia, non un istante: (quando, quale). Con il\n"
+            "-- solo istante due righe scritte nello stesso millisecondo si\n"
+            "-- nascondono a vicenda - la prima spedita porta il segnalibro a quel\n"
+            "-- millisecondo, e le altre non sono piu' 'dopo' niente. Non e' un caso\n"
+            "-- di scuola: l'importatore prende l'ora una volta sola e la scrive su\n"
+            "-- tutte e duemilaquattrocento le righe dello storico, e cosi' ne\n"
+            "-- partivano ottantotto su cinquecento senza che niente sembrasse rotto.\n"
+            "--\n"
             "-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.\n"
             "syncChanged{n}:\n"
             "SELECT * FROM {t}\n"
-            "WHERE {dove}updated_at > :dopo\n"
+            "WHERE {dove}(updated_at > :dopo OR (updated_at = :dopo AND id > :dopoId))\n"
             "ORDER BY updated_at, id\n"
             "LIMIT :limite;".format(n=nome, t=tabella, dove=dove)
         )

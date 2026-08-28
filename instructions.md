@@ -14,9 +14,10 @@ che cambiano davvero l'uso quotidiano.
 
 ## Dove siamo adesso
 
-**In una riga: Android è un'app finita che si usa tutti i giorni, Windows è un
-importatore con un pulsante di sincronizzazione, e il pezzo che li unisce è
-scritto ma non è mai stato acceso contro un server vero.**
+**In una riga: Android è un'app finita che si usa tutti i giorni e che adesso
+si sincronizza da sola, sa portarsi via i propri dati e sa tenere dei budget;
+Windows è un importatore; e il pezzo che unisce i due non è ancora mai stato
+acceso contro un server vero.**
 
 | Modulo | Android | Windows | Core condiviso |
 |---|---|---|---|
@@ -32,17 +33,18 @@ scritto ma non è mai stato acceso contro un server vero.**
 | Crediti verso persone | fatto | migrazione storico | fatto |
 | Split multi-riga nell'editor | fatto | **manca** | fatto |
 | Ricorrenti | fatto | **manca** | fatto |
-| Notifiche | fatto (9 su 10) | non previsto | fatto |
+| Notifiche | fatto (10 su 11) | non previsto | fatto |
 | Impostazioni, temi, blocco | fatto | **manca** | preferenze locali |
-| **Sincronizzazione** | pulsante manuale | pulsante manuale | **fatto, mai provato** |
-| Export Excel e PDF | **manca** | **manca** | **manca** |
-| Budget e obiettivi | **manca** | **manca** | solo tabelle |
-| Investimenti | **manca** | **manca** | solo tabella |
-| Allegati su Drive | **manca** | **manca** | **manca** |
+| **Sincronizzazione** | alla chiusura, periodica o a mano | pulsante manuale | **fatto, mai provato** |
+| Export Excel e PDF | fatto (6 documenti) | **manca la schermata** | fatto |
+| Budget e obiettivi | fatto | **manca la schermata** | fatto |
+| Investimenti | rinviato | rinviato | solo tabella |
+| Allegati su Drive | rinviato | rinviato | rinviato |
+| Svuotare e ripartire | fatto, anche dappertutto | **manca la schermata** | fatto |
 
 Il database prevede già tutto: `claim`, `valuation`, `recurrence`, `budget`,
 `notification_setting`, `sync_outbox` e le altre esistono e sono verificate.
-Quelle che ancora nessuno legge sono `valuation`, `budget` e `savings_goal`.
+L'unica che ancora nessuno legge è `valuation`, che aspetta gli investimenti.
 Le funzioni si costruiscono sopra tabelle che non vanno più cambiate — e da
 `1.sqm` in avanti ogni modifica richiede una migrazione.
 
@@ -54,16 +56,16 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
 
 ### Android
 
-1. **Provare la sincronizzazione sul campo.** È il passo che viene prima di
-   tutto: finché non gira contro Firestore vero non sappiamo se regge, e ogni
-   cosa costruita sopra sarebbe costruita al buio. Come farlo sta in 3.1.
+1. **Provare la sincronizzazione sul campo.** Finché non gira contro Firestore
+   vero non sappiamo se regge, e ogni cosa costruita sopra sarebbe costruita al
+   buio. Come farlo sta in 3.1. È anche il passo che sblocca quella automatica:
+   la cadenza periodica parte da "Mai" apposta, perché un giro che parte da
+   solo non può fermarsi a chiedere quale dei due archivi tenere.
 2. **La schermata dei conflitti** (3.1). Senza, la sincronizzazione chiede di
    fidarsi: le versioni scartate si conservano ma non le vede nessuno.
-3. **Decidere quando la sincronizzazione parte da sola** (3.1). Adesso solo a
-   mano. Da decidere dopo aver visto quanto costa un giro vero.
-4. **La firma dell'APK** (sezione 4). Adesso è di debug: è quello che separa
+3. **La firma dell'APK** (sezione 4). Adesso è di debug: è quello che separa
    una build che si prova da una build che si installa e basta.
-5. **Widget e inserimento rapido** (1.2).
+4. **Widget e inserimento rapido** (1.2).
 
 ### Windows
 
@@ -78,6 +80,10 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
    esiste, ed è anche la più lunga: viene dopo che il resto funziona.
 5. **Gestione conti, categorie, tag, persone** (2.4), poi i dettagli desktop
    (2.5), compreso provare `packageMsi` almeno una volta.
+6. **Export e budget** (2.5). Il motore di tutti e due è nel core condiviso e
+   funziona già di qui: manca solo la schermata da cui lanciarli. Sono le due
+   voci più a buon mercato dell'elenco, ed è il motivo per cui stanno in fondo
+   e non in cima - vengono dopo che c'è un'app in cui metterle.
 
 ---
 
@@ -97,16 +103,15 @@ funziona su entrambe: se un giorno servisse, manca solo il selettore file.
 
 ### 1.1 Quello che restava nelle impostazioni — quasi fatta
 
-Blocco e revoca ci sono (in fondo, nel Fatto). Restano due voci, e restano
-perché aspettano un altro modulo, non perché siano state saltate:
+Blocco, revoca, export e svuotamento ci sono (in fondo, nel Fatto). Resta una
+voce, e resta perché aspetta un altro modulo:
 
 - **Valuta base.** Cambiarla su cinque anni di storico non è un interruttore ma
   una conversione: da affrontare quando ci saranno i tassi di cambio (3.3).
-- **Export dei dati e cancellazione del registro.** L'export è il modulo 3.2 per
-  intero. La cancellazione **non si è fatta apposta**, pur essendo poche righe:
-  finché non c'è un export, "cancella tutto" è l'unica porta d'uscita dall'app
-  e porta a perdere cinque anni di movimenti senza modo di riaverli. Le due
-  voci vanno insieme, e vanno insieme dopo 3.2.
+- ~~**Export dei dati e cancellazione del registro.**~~ Fatti tutti e due, e
+  nell'ordine giusto: stanno in fondo, nel Fatto. L'export è venuto prima
+  apposta - finché non c'era, "cancella tutto" era l'unica porta d'uscita
+  dall'app e portava a perdere cinque anni di movimenti senza modo di riaverli.
 
 Le preferenze stanno nelle **preferenze locali del dispositivo** e non a
 database: sono di come si guarda l'app, non dei soldi, e una tabella nuova
@@ -185,6 +190,10 @@ tenerle tutte in una finestra sola con schede laterali.
 - Avvio automatico opzionale.
 - Installer MSI: `gradlew :desktopApp:packageMsi` è già configurato ma non è
   mai stato provato.
+- **Export** (3.2) e **budget e obiettivi** (3.6): il motore di tutti e due sta
+  nel core condiviso e gira anche di qui, manca solo la schermata. L'export in
+  particolare su desktop è più naturale che su telefono, perché il file si
+  salva dove si vuole invece di passare per la condivisione.
 
 ---
 
@@ -196,12 +205,59 @@ Vale per entrambe le piattaforme e va scritta una volta sola nel core.
 
 **C'è tutto quello che serve perché funzioni, e non è mai stata provata contro
 Firestore vero.** Tutte le prove girano contro un server finto: la logica è
-coperta, le chiamate REST no. È il prossimo passo, e va fatto guardando.
+coperta, le chiamate REST no.
+
+> ### ✅ Il segnalibro era rotto, ed è stato sistemato
+>
+> Trovato il 28 agosto 2026 scrivendo due prove apposta, e sistemato lo stesso
+> giorno. Resta scritto qui perché è il genere di difetto che torna: le prove
+> stanno in `SegnalibroTest`, e sono quattro.
+>
+> **Il segnalibro era un istante in millisecondi, usato come numero di
+> sequenza.** Non lo è: non è unico, e non cresce allo stesso modo su due
+> dispositivi. Tre modi di perdere dati in silenzio, una causa sola.
+>
+> 1. **Righe scritte nello stesso millisecondo.** L'importatore prende l'ora una
+>    volta sola e la scrive su tutte le righe: i 2.421 movimenti dello storico
+>    hanno lo stesso `updated_at`. Appena il primo partiva, il segnalibro andava
+>    a quell'istante e gli altri non erano più "dopo" niente. Su 500 movimenti
+>    ne arrivavano **88**, e la sincronizzazione diceva che era andata bene.
+> 2. **Un orologio indietro.** Ricevendo qualcosa scritto dal dispositivo avanti,
+>    il segnalibro finiva nel futuro, e tutto quello che arrivava con l'ora
+>    giusta era "prima": non lo leggeva più nessuno.
+> 3. **L'eco spostava il segnalibro delle spedizioni.** Una riga ricevuta veniva
+>    riscritta in locale e ripartiva identica; ripartendo, portava il segnalibro
+>    sull'orologio dell'**altro** dispositivo. Da lì in poi, quello indietro
+>    smetteva di spedire.
+>
+> Adesso il segnalibro è una **posizione**, e sono tre cose separate:
+>
+> * **in spedizione**, la coppia `(updated_at, id)`: a parità di millisecondo
+>   decide l'identificatore;
+> * **in lettura**, l'istante che mette il **server** (`server_at`, scritto con
+>   `setToServerValue: REQUEST_TIME`) più `__name__` come spareggio. È l'unico
+>   orologio su cui due dispositivi concordano senza doversi parlare;
+> * `updated_at` resta e continua a fare il suo mestiere, che è un altro:
+>   decidere chi vince un conflitto, cioè *quando l'utente ha cambiato la cosa*.
+>
+> E **l'eco non c'è più**: una tabella di ricevute (`sync_ack`, tre colonne)
+> tiene la versione che il server ha già di ogni riga. Quello che arriva non
+> riparte. Sono 2.400 scritture risparmiate sul primo travaso, ed è anche la
+> cura del terzo difetto.
+>
+> **Quello che resta.** Una riga scritta nello stesso millisecondo di una già
+> spedita, con un identificatore più piccolo, resterebbe indietro. Perché
+> succeda serve una scrittura nello stesso millisecondo di una spedizione già
+> completata, sullo stesso tipo di dato: la cura vera sarebbe una sequenza
+> locale monotona - una colonna con un trigger, che nessuno può dimenticare di
+> aggiornare - e non è scritta.
+
+È il prossimo passo, e va fatto guardando.
 
 Fatto (in fondo, nel Fatto): il motore, il client REST, gli adattatori per tutti
-e dieci i tipi di dato, l'accordo su quale registro sia il registro, la
-registrazione del dispositivo, e il pulsante "Sincronizza" su tutte e due le
-applicazioni.
+e dodici i tipi di dato, l'accordo su quale registro sia il registro, la
+registrazione del dispositivo, il pulsante "Sincronizza" su tutte e due le
+applicazioni, e su Android i giri che partono da soli.
 
 **Come provarla, nell'ordine.** Lo storico si importa da Windows, il telefono lo
 riceve:
@@ -212,8 +268,8 @@ riceve:
 2. Sul telefono: accedi **con lo stesso account**, poi Impostazioni →
    Sincronizzazione → "Sincronizza adesso".
 3. Se il telefono ha già dei movimenti suoi, si fermerà e lo dirà: due archivi
-   non si uniscono di nascosto. Va svuotato reinstallando l'app, oppure va
-   deciso quale delle due storie tenere.
+   non si uniscono di nascosto. Si svuota da Impostazioni → I tuoi dati →
+   "Svuota tutto", oppure va deciso quale delle due storie tenere.
 4. Poi prova il giro corto: aggiungi una spesa sul telefono, sincronizza,
    sincronizza su Windows, e guarda che arrivi. E il contrario.
 
@@ -222,11 +278,20 @@ Resta:
 - **La schermata dei conflitti.** Le versioni scartate si conservano in
   `sync_conflict` e il numero si vede nelle impostazioni, ma non c'è ancora
   niente che le mostri. È la ragione per cui si conservano.
-- **Quando parte da sola.** Adesso parte solo a mano. Le tre possibilità sono
-  all'avvio, dopo ogni salvataggio, o un lavoro periodico come gli avvisi: la
-  terza è quella che si sposa meglio con il piano gratuito, ma va decisa dopo
-  aver visto quanto costa un giro vero.
-- **Le collezioni che nessuno scrive ancora**: budget, obiettivi, valutazioni,
+- ~~**Quando parte da sola.**~~ Fatta: sta in fondo, nel Fatto. Tre momenti -
+  **alla chiusura** dell'app, che è quello che conta, più l'apertura e un
+  lavoro periodico. "Dopo ogni salvataggio" è stata scartata: segnando otto
+  spese di seguito sarebbero otto giri di rete per portare via quello che il
+  nono avrebbe portato tutto insieme, e la chiusura è lo stesso momento ma una
+  volta sola.
+- **Svuotare anche il server.** Il registro si può svuotare da questo
+  dispositivo (in fondo, nel Fatto), ma quello che è già finito su Firestore
+  resta lì: la prima sincronizzazione dopo lo svuotamento lo riporta indietro.
+  Per un "ricomincio da capo" vero servirebbe cancellare anche i documenti
+  remoti - qualche migliaio di `DELETE`, che nel piano gratuito ci stanno - e
+  non è ancora scritto. Nel frattempo la schermata dice come si fa lo stesso:
+  si spegne la sincronizzazione, si svuota, si importa dal computer.
+- **Le collezioni che nessuno scrive ancora**: valutazioni,
   allegati, lotti di import. Le regole le prevedono già; gli adattatori si
   aggiungono al generatore quando quei moduli esisteranno.
 - **L'eco.** Una riga ricevuta risulta "cambiata" e riparte identica verso il
@@ -235,21 +300,40 @@ Resta:
   diventare un problema si risolve tenendo traccia di quale versione il server
   già conosce.
 
-### 3.2 ⭐ Export — M
+#### Cancellare tutto dappertutto — fatto
 
-- **Excel compatibile**: i tre fogli Spese, Entrate, Bonifici con le colonne
-  identiche all'export attuale, così si può sempre tornare indietro.
-- **Excel completo**: tutti i campi nuovi, sottocategorie, tag, split riga per
-  riga, crediti, tassi applicati.
-- **Estratto conto PDF** impaginato come quello di Revolut: intestazione con
-  conto, periodo e valuta, saldo iniziale, movimenti con saldo progressivo,
-  saldo finale, totali.
-- **Report analitico PDF**: andamento, ripartizione per categoria con
-  confronto sul periodo precedente, patrimonio netto, crediti aperti.
+Il registro si svuota da Impostazioni → I tuoi dati, e adesso si sceglie dove:
+solo questo dispositivo, oppure dappertutto. Come funziona sta in fondo, nel
+Fatto. In una riga: **una scrittura sola**, un `wiped_at` sul documento del
+registro, e ogni dispositivo che lo trova più avanti del proprio si svuota da
+solo al primo giro.
 
-Per il PDF su entrambe le piattaforme senza librerie pesanti conviene
-generare l'impaginato a mano: su Android c'è `PdfDocument`, su JVM serve una
-libreria o un generatore minimale come già fatto per l'XLSX.
+Le tre cose che avevano fatto scartare il `DELETE` documento per documento
+restano vere e vale la pena averle scritte:
+
+- Firestore non ha un "cancella la collezione", e senza Cloud Functions si
+  cancella un documento alla volta dal client: ~2.600 richieste.
+- Una cancellazione vera **non si propaga**: l'altro dispositivo ha ancora le
+  sue righe, non vede cambiare niente, e alla prima modifica le rimanda su.
+- I documenti vecchi restano sul server e diventano invisibili, perché ogni
+  dispositivo riparte dall'istante dello svuotamento. Si possono cancellare con
+  calma in sottofondo, o lasciare lì: 2.400 documenti minuscoli dentro un giga.
+  **Questa pulizia non è scritta**, ed è l'unica coda rimasta.
+
+#### Uscire dall'account — fatto
+
+Uscire svuota il registro di questo dispositivo e lascia intatto il server, e la
+schermata guarda la coda prima di chiedere conferma: quello che non è ancora
+partito muore lì, ed è l'unica cosa che si perde davvero.
+
+---
+
+### 3.2 Export — fatto, con una coda su Windows
+
+I sei documenti sono in fondo, nel Fatto. Resta una cosa sola: **su Windows non
+c'è ancora il pulsante**. Il motore sta nel core condiviso e funziona anche di
+là; manca la schermata, e arriverà con 2.5 insieme al resto dei dettagli
+desktop.
 
 ### 3.3 Cambio valuta automatico — S
 
@@ -268,24 +352,29 @@ tornano a distanza regolare. Come per i rimborsi storici, va proposto e non
 scritto in automatico: una ricorrenza inventata scrive movimenti che non
 esistono.
 
-### 3.5 Investimenti e patrimonio — M
+### 3.5 Investimenti e patrimonio — M, rinviato a una versione dopo
+
+Deciso il 28 agosto 2026 insieme a 3.7: si fanno dopo. La tabella `valuation`
+resta l'unica che nessuno legge ancora, e l'avviso "Valutazione investimenti"
+resta elencato negli avvisi come `pronto = false`, che è il modo in cui questo
+progetto dice "esiste ma aspetta un altro modulo".
 
 - Valutazioni manuali datate (`valuation`), come concordato: aggiorni tu il
   valore ogni tanto, nessun collegamento a quotazioni.
 - Registrazione degli interessi come entrata normale.
 - Andamento del patrimonio netto nel tempo, distinto dalla liquidità.
 
-### 3.6 Budget e obiettivi — M
+### 3.6 Budget e obiettivi — fatto su Android
 
-Secondari per tua scelta, ma le tabelle ci sono.
+Il modulo è in fondo, nel Fatto: tetti per categoria o complessivi, rollover,
+avviso di sforamento, obiettivi di risparmio, previsione di fine periodo.
+Come per l'export, su Windows manca solo la schermata.
 
-- Budget per categoria, mensile o su periodo custom.
-- Rollover del residuo, opzionale.
-- Avvisi a 80%, 100% e sforamento.
-- Obiettivi di risparmio con avanzamento.
-- Previsione di fine mese sul ritmo di spesa corrente.
+### 3.7 Allegati su Google Drive — M, rinviato a una versione dopo
 
-### 3.7 Allegati su Google Drive — M
+Deciso il 28 agosto 2026 insieme a 3.5. I riferimenti in `attachment` restano
+dove sono, e la collezione `attachments` è già prevista dalle regole: quando
+arriverà, l'adattatore si aggiunge al generatore come si è fatto per i budget.
 
 - Cartella dedicata dell'app nel tuo Drive, gratis nei 15 GB.
 - Caricamento, scaricamento, cache locale.
@@ -887,3 +976,156 @@ tranne il campione di test, che è inventato riga per riga.
   `libs.versions.toml` se un domani servisse riabbassarlo — ma il dialetto
   SQLite andrebbe riabbassato con lui, altrimenti l'UPSERT muore sul telefono
   vecchio invece che in compilazione.
+- **Sincronizzazione automatica su Android** (28 agosto) — tre momenti, con
+  WorkManager come gli avvisi. **Alla chiusura dell'app**, che è quello che
+  conta: si è appena finito di segnare, quindi c'è davvero qualcosa da mandare,
+  ed è acceso di partenza. Poi all'apertura, e a cadenza scelta fra ogni ora,
+  ogni sei ore e una volta al giorno, con l'interruttore per aspettare il
+  Wi-Fi. Il giro della chiusura non parte dentro l'app che si sta chiudendo ma
+  da un lavoro di sistema: da quel momento il processo può essere terminato in
+  qualunque istante, e una sincronizzazione interrotta a metà avrebbe spedito
+  una parte dei movimenti e non l'altra senza dirlo a nessuno. Due giri a meno
+  di cinque minuti l'uno dall'altro diventano uno, perché aprire e chiudere
+  l'app dieci volte è una cosa sola. Le due scritture di servizio che preparano
+  il registro si fanno una volta per avvio e non a ogni giro: con il pulsante a
+  mano non le notava nessuno, da quando i giri sono trenta al giorno sarebbero
+  sessanta scritture per non portare niente. Delle strade possibili è stata
+  scartata "dopo ogni salvataggio": segnando otto spese di seguito - come si fa
+  la sera recuperando la giornata - sarebbero otto giri di rete per portare via
+  quello che il nono avrebbe portato tutto insieme, e sul piano gratuito le
+  scritture si contano. Parte da **Mai** apposta: un giro automatico non può
+  fermarsi a chiedere quale dei due archivi tenere, quindi la sincronizzazione
+  si accende dopo averla vista funzionare almeno una volta a mano. Com'è andato
+  l'ultimo giro partito da solo resta scritto nelle preferenze e si legge nelle
+  impostazioni: l'app era chiusa, e senza lasciarlo scritto una
+  sincronizzazione che fallisce da tre giorni sarebbe indistinguibile da una
+  mai accesa. Un errore che non migliora riprovando non si riprova, la stessa
+  distinzione che fa già il motore.
+- **Export** (28 agosto) — i quattro documenti previsti, scritti senza librerie esterne
+  come già il lettore `.xlsx`. **Excel compatibile**: i tre fogli Spese,
+  Entrate e Bonifici con le colonne identiche all'export da cui è nato questo
+  archivio, ed è la porta d'uscita - finché esiste, i cinque anni di storico
+  non sono prigionieri di questa app. **Excel completo**: una riga per voce con
+  sottocategorie, tag, split, tassi applicati, persona, più i fogli dei conti,
+  dei crediti e della ripartizione per categoria. **Estratto conto PDF**: saldo
+  iniziale della sera prima del periodo, movimenti col saldo progressivo, saldo
+  finale. **Report analitico PDF**: entrate e uscite, ripartizione per categoria
+  a confronto col periodo prima, patrimonio, conti, crediti aperti. Lo
+  scrittore XLSX e quello PDF sono uno per piattaforma e non due: su Android ci
+  sarebbe `PdfDocument`, ma due generatori per lo stesso documento diventano due
+  documenti diversi alla prima correzione. Il file esce dalla cache via
+  `FileProvider` e si condivide subito, senza permessi sullo spazio del
+  telefono. La prova che conta è il giro completo: si importa il campione, si
+  riesporta nel formato compatibile e si rilegge il file prodotto con lo stesso
+  lettore dell'import - importi, date e note devono tornare identici.
+- **Budget e obiettivi** (28 agosto) — tetti per categoria o complessivi, su settimana,
+  mese, trimestre, anno o fra due date. Una famiglia comprende le sue
+  sottocategorie, i giroconti non contano mai, e due voci della stessa spesa
+  sono un movimento solo. Il **riporto** è opzionale e si porta dietro anche il
+  rosso: un budget che dimenticasse lo sforamento del mese scorso direbbe che
+  va tutto bene ogni primo del mese, e non sarebbe più un metro di niente.
+  Previsione di fine periodo sul ritmo corrente - non prima del secondo giorno,
+  perché moltiplicare per trenta la spesa di un giorno produce un numero che
+  spaventa e non vuol dire niente - e quanto si può spendere al giorno da qui
+  alla fine. Gli **obiettivi di risparmio** seguono un conto vero o tutta la
+  liquidità, mai un contatore a parte: un salvadanaio da aggiornare a mano dopo
+  tre mesi dice una cifra diversa da quella del conto. Un obiettivo centrato
+  resta centrato anche se poi quei soldi si spendono, che è il motivo per cui
+  li si metteva da parte. **Un budget non blocca niente**: un'app che rifiutasse
+  un inserimento sarebbe un'app in cui, il mese in cui si sfora, si smette di
+  segnare - e da quel momento il registro mente proprio nel mese in cui
+  servirebbe. Undicesimo avviso, "Budget in esaurimento", con la soglia
+  regolabile: parla del budget messo peggio e dice se è vicino, finito o
+  sforato. Budget e obiettivi viaggiano nella sincronizzazione come tutto il
+  resto, con gli adattatori aggiunti al generatore invece che scritti a mano.
+- **Estratti conto su misura** (28 agosto) — l'estratto conto non è più di un
+  conto solo su un periodo scelto fra sei scorciatoie: sono gli stessi otto
+  periodi di calendario della home, con le frecce per arrivare a marzo 2024, più
+  l'intervallo fra due date; e i conti si prendono tutti, per tipologia, o
+  spuntandoli uno per uno. Con più conti compare la colonna del conto e in fondo
+  come si divide il saldo; con uno solo no, perché una colonna che ripete
+  duecento volte la stessa parola è spazio tolto alla descrizione. I giroconti
+  interni ci sono da tutte e due i lati e si annullano da soli, che è quello che
+  è successo davvero. **La valuta**: conti che la condividono usano la loro,
+  esatta; mescolandole si tiene quella base e gli altri si nominano nel
+  documento invece di sparire, perché un estratto che escludesse in silenzio il
+  conto in dollari mostrerebbe un saldo finale che non corrisponde a niente.
+- **Estratto per debitore** (28 agosto) — in PDF e in Excel, per qualunque
+  periodo. Quello che hai anticipato per una persona e quello che è rientrato,
+  in fila, con quanto ti deve dopo ogni riga. **Ci sono anche le spese già
+  rimborsate**, ed è la ragione per cui il documento esiste: un elenco dei soli
+  crediti aperti risponde a "quanto mi deve adesso", che è un numero già scritto
+  nella schermata Crediti; qui la domanda è l'altra - "cosa è successo fra me e
+  lui questo mese" - e lì un rimborso arrivato conta quanto uno che manca. In
+  cima quanto doveva già prima del periodo, senza il quale un estratto di aprile
+  farebbe sembrare saldato tutto quello che era rimasto aperto a marzo; in fondo
+  cosa resta aperto. Una pagina per persona, perché è un documento che si manda.
+  L'Excel tiene tutti i debitori in un foglio solo, con il riepilogo e gli
+  aperti a parte: in Excel la divisione si fa con un filtro, e venti fogli sono
+  venti posti in cui guardare per fare una somma. Il totale che ne esce è lo
+  stesso della schermata Crediti, ricavato per un'altra strada, e c'è una prova
+  che confronta le due.
+- **Svuotare il registro e ripartire** (28 agosto) — dalle impostazioni, sotto
+  "I tuoi dati" e accanto all'export, che è l'ordine giusto: prima la copia, poi
+  la cancellazione. Cancella tutto e riscrive i valori di fabbrica - valute,
+  tipi di conto, albero delle categorie, tag - in una transazione sola, perché
+  uno svuotamento interrotto a metà lascerebbe un archivio senza conti ma con i
+  movimenti. Le venticinque `DELETE` **si generano dallo schema** come le query
+  della sincronizzazione, e il generatore si ferma se una tabella non è
+  nell'ordine di cancellazione: una tabella dimenticata non farebbe fallire
+  niente, resterebbe lì con dentro dei dati veri dopo un "cancella tutto". Il
+  registro tiene il suo identificatore, e non è un dettaglio: le categorie
+  predefinite hanno identificatori costruiti su di lui, e con un registro nuovo
+  quelle che tornano dal server arriverebbero *accanto* alle nuove invece di
+  sovrascriverle. Riparte da zero anche il segnalibro della sincronizzazione,
+  ed è la cosa che si sarebbe rotta in silenzio: con il segnalibro fermo a ieri
+  il motore chiederebbe "cosa è cambiato dopo ieri", si sentirebbe rispondere
+  "niente", e il telefono resterebbe vuoto per sempre dopo lo svuotamento fatto
+  apposta per riempirlo. **Cancella questo dispositivo, non il server**: la
+  schermata lo dice, e dice anche come ricominciare davvero - si spegne prima la
+  sincronizzazione. Dietro c'è una spunta "ho già esportato una copia" che non
+  raccoglie una promessa: costringe a fermarsi un secondo su un pulsante che non
+  si disfa.
+- **Il segnalibro diventa una posizione** (28 agosto) — la correzione del
+  difetto raccontato in 3.1, con le quattro prove che lo tengono fermo. In
+  spedizione il segnalibro è la coppia `(updated_at, id)`: a parità di
+  millisecondo decide l'identificatore, e l'import dello storico - che scrive
+  duemilaquattrocento righe con lo stesso istante - arriva tutto invece che a
+  un lotto. In lettura è l'istante che mette il **server**, scritto con
+  `setToServerValue: REQUEST_TIME` e letto con `orderBy server_at, __name__` più
+  un cursore: è l'unico orologio su cui due dispositivi concordano senza doversi
+  parlare, e con lui uno che va indietro di tre minuti non fa più sparire
+  niente. `updated_at` resta dov'era e continua a fare il suo mestiere, che è un
+  altro: decidere chi vince un conflitto. Due domande diverse, due campi.
+  Migrazione `3.sqm`, e la scrittura passa da `PATCH` a `:commit` perché le
+  trasformazioni del server esistono solo lì.
+- **L'eco non c'è più** (28 agosto) — era il prezzo dichiarato del "prima si
+  ascolta, poi si parla": una riga ricevuta veniva riscritta in locale, quindi
+  risultava cambiata, e ripartiva identica verso il server. Adesso c'è una
+  tabella di ricevute, `sync_ack`, tre colonne per riga: la versione che il
+  server ha già. Quello che arriva non riparte. Sono duemilaquattrocento
+  scritture risparmiate sul primo travaso, ma soprattutto è la cura di un
+  difetto peggiore del risparmio: ripartendo, l'eco portava il segnalibro delle
+  spedizioni sull'orologio dell'**altro** dispositivo, e da quel momento quello
+  con l'ora indietro smetteva di spedire in silenzio.
+- **Uscire dall'account svuota il telefono** (28 agosto) — i dati restano sul
+  server e il registro torna di nessuno, com'era al primo avvio: rientrando si
+  riscarica tutto, e rientrando con un altro account l'adozione del registro
+  trovato sul server passa liscia invece di sbattere contro un archivio che non
+  è suo. La conferma guarda la coda: quello che non è ancora partito muore lì,
+  ed è l'unica cosa che si perde davvero, quindi si dice quanto è e si propone
+  di sincronizzare prima. Uscendo si spegne anche il lavoro periodico, che senza
+  account si sveglierebbe ogni ora per non andare da nessuna parte.
+- **Svuotare dappertutto** (28 agosto) — nel dialogo dello svuotamento si sceglie
+  dove: solo questo dispositivo, o ovunque. **Ovunque costa una scrittura sola**:
+  un `wiped_at` sul documento del registro, e ogni dispositivo che lo trova più
+  avanti del proprio si svuota da solo al primo giro, prima di leggere e prima
+  di spedire. L'alternativa - cancellare i documenti uno per uno - erano
+  duemilaseicento richieste e per giunta non avrebbe funzionato: un documento
+  che sparisce non si propaga, perché l'altro dispositivo ha ancora le sue righe
+  e non vede cambiare niente. I documenti vecchi restano sul server e diventano
+  invisibili, perché tutti ripartono da quell'istante. L'ordine è prima il
+  server e poi il telefono: al contrario, una rete che cade in mezzo lascerebbe
+  questo vuoto e gli altri pieni, e al primo giro si riempirebbe di nuovo da
+  loro. Chi era spento perde quello che non aveva ancora sincronizzato, ed è
+  nella natura della cosa: sta scritto nella conferma.

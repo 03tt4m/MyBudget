@@ -39,6 +39,10 @@ class Bootstrap(private val db: MyBudgetDb) {
                     owner_uid = ownerUid,
                     created_at = now,
                     updated_at = now,
+                    // Nessuno l'ha ancora svuotato dappertutto: il campo si
+                    // riempie solo quando qualcuno lo fa, da qui o da un altro
+                    // dispositivo.
+                    wiped_at = null,
                     deleted_at = null,
                     modified_by = null,
                 )

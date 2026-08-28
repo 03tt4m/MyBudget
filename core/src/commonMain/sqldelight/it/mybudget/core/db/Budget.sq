@@ -35,3 +35,57 @@ CREATE TABLE savings_goal (
     deleted_at    INTEGER,
     modified_by   TEXT
 );
+
+-- ---------------------------------------------------------------- query
+-- Anche quelli spenti: la schermata li elenca sotto, e uno spento che
+-- sparisse dall'elenco si potrebbe solo ricreare da capo.
+selectBudgets:
+SELECT * FROM budget
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY active DESC, name COLLATE NOCASE;
+
+selectBudgetById:
+SELECT * FROM budget WHERE id = :id;
+
+insertBudget:
+INSERT INTO budget VALUES ?;
+
+updateBudget:
+UPDATE budget
+SET name = :name, category_id = :categoryId, amount = :amount, currency = :currency,
+    period = :period, start_date = :startDate, end_date = :endDate,
+    rollover = :rollover, updated_at = :updatedAt
+WHERE id = :id;
+
+setBudgetActive:
+UPDATE budget SET active = :active, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteBudget:
+UPDATE budget SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
+
+-- Prima quelli ancora da raggiungere: un obiettivo centrato e' una cosa da
+-- rileggere una volta, uno aperto e' quello che si guarda tutti i mesi.
+selectGoals:
+SELECT * FROM savings_goal
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY achieved_at IS NOT NULL, target_date, name COLLATE NOCASE;
+
+selectGoalById:
+SELECT * FROM savings_goal WHERE id = :id;
+
+insertGoal:
+INSERT INTO savings_goal VALUES ?;
+
+updateGoal:
+UPDATE savings_goal
+SET name = :name, target_amount = :targetAmount, currency = :currency,
+    account_id = :accountId, target_date = :targetDate, updated_at = :updatedAt
+WHERE id = :id;
+
+-- Quando e' stato centrato, e non se: la data serve a dire "ce l'hai fatta a
+-- marzo" invece di una spunta che non ricorda quando.
+setGoalAchieved:
+UPDATE savings_goal SET achieved_at = :achievedAt, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteGoal:
+UPDATE savings_goal SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;

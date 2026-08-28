@@ -27,8 +27,8 @@ class TransactionAdapter(
 
     override val entity = SyncEntity.TRANSACTION
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedTxn(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedTxn(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList()
             .map { comeRecord(it) }
 

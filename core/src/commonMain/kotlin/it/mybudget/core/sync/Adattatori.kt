@@ -9,6 +9,8 @@ import it.mybudget.core.db.Account
 import it.mybudget.core.db.Claim
 import it.mybudget.core.db.Claim_settlement
 import it.mybudget.core.db.Recurrence
+import it.mybudget.core.db.Budget
+import it.mybudget.core.db.Savings_goal
 import it.mybudget.core.db.Notification_setting
 
 /**
@@ -39,8 +41,8 @@ class AdattatoreTipiConto(
 
     override val entity = SyncEntity.ACCOUNT_TYPE
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedAccountType(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedAccountType(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -96,8 +98,8 @@ class AdattatoreCategorie(
 
     override val entity = SyncEntity.CATEGORY
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedCategory(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedCategory(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -151,8 +153,8 @@ class AdattatoreTag(
 
     override val entity = SyncEntity.TAG
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedTag(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedTag(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -198,8 +200,8 @@ class AdattatorePersone(
 
     override val entity = SyncEntity.PERSON
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedPerson(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedPerson(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -247,8 +249,8 @@ class AdattatoreConti(
 
     override val entity = SyncEntity.ACCOUNT
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedAccount(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedAccount(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -326,8 +328,8 @@ class AdattatoreCrediti(
 
     override val entity = SyncEntity.CLAIM
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedClaim(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedClaim(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -383,8 +385,8 @@ class AdattatoreSaldature(
 
     override val entity = SyncEntity.CLAIM_SETTLEMENT
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedClaimSettlement(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedClaimSettlement(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -434,8 +436,8 @@ class AdattatoreRicorrenti(
 
     override val entity = SyncEntity.RECURRENCE
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedRecurrence(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedRecurrence(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -485,6 +487,118 @@ class AdattatoreRicorrenti(
     )
 }
 
+/** Il tipo di dato `budget`, come documenti `budget`. */
+class AdattatoreBudget(
+    private val db: MyBudgetDb,
+    private val ledgerId: String,
+) : SyncAdapter {
+
+    override val entity = SyncEntity.BUDGET
+
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedBudget(ledgerId, dopo.quando, dopo.quale, limite.toLong())
+            .executeAsList().map { comeRecord(it) }
+
+    override fun quandoLocale(id: String): Long? =
+        db.syncQueries.syncBudgetById(id).executeAsOneOrNull()?.updated_at
+
+    override fun leggi(id: String): SyncRecord? =
+        db.syncQueries.syncBudgetById(id).executeAsOneOrNull()?.let { comeRecord(it) }
+
+    override fun scrivi(record: SyncRecord) {
+        val campi = record.fields
+        db.syncQueries.syncUpsertBudget(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            category_id = campi.testo("category_id"),
+            amount = campi.numero("amount") ?: 0L,
+            currency = campi.testo("currency") ?: "",
+            period = campi.testo("period") ?: "",
+            start_date = campi.numero("start_date") ?: 0L,
+            end_date = campi.numero("end_date"),
+            rollover = campi.numero("rollover") ?: 0L,
+            active = campi.numero("active") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
+    }
+
+    private fun comeRecord(riga: Budget) = SyncRecord(
+        entity = entity,
+        id = riga.id,
+        updatedAt = riga.updated_at,
+        deleted = riga.deleted_at != null,
+        fields = mapOf(
+            "name" to SyncValue.Testo(riga.name),
+            "category_id" to SyncValue.di(riga.category_id),
+            "amount" to SyncValue.Numero(riga.amount),
+            "currency" to SyncValue.Testo(riga.currency),
+            "period" to SyncValue.Testo(riga.period),
+            "start_date" to SyncValue.Numero(riga.start_date),
+            "end_date" to SyncValue.di(riga.end_date),
+            "rollover" to SyncValue.Numero(riga.rollover),
+            "active" to SyncValue.Numero(riga.active),
+            "deleted_at" to SyncValue.di(riga.deleted_at),
+            "modified_by" to SyncValue.di(riga.modified_by),
+        ),
+    )
+}
+
+/** Il tipo di dato `savings_goal`, come documenti `savings goal`. */
+class AdattatoreObiettivi(
+    private val db: MyBudgetDb,
+    private val ledgerId: String,
+) : SyncAdapter {
+
+    override val entity = SyncEntity.SAVINGS_GOAL
+
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedSavingsGoal(ledgerId, dopo.quando, dopo.quale, limite.toLong())
+            .executeAsList().map { comeRecord(it) }
+
+    override fun quandoLocale(id: String): Long? =
+        db.syncQueries.syncSavingsGoalById(id).executeAsOneOrNull()?.updated_at
+
+    override fun leggi(id: String): SyncRecord? =
+        db.syncQueries.syncSavingsGoalById(id).executeAsOneOrNull()?.let { comeRecord(it) }
+
+    override fun scrivi(record: SyncRecord) {
+        val campi = record.fields
+        db.syncQueries.syncUpsertSavingsGoal(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            target_amount = campi.numero("target_amount") ?: 0L,
+            currency = campi.testo("currency") ?: "",
+            account_id = campi.testo("account_id"),
+            target_date = campi.numero("target_date"),
+            achieved_at = campi.numero("achieved_at"),
+            updated_at = record.updatedAt,
+            deleted_at = campi.numero("deleted_at"),
+            modified_by = campi.testo("modified_by"),
+        )
+    }
+
+    private fun comeRecord(riga: Savings_goal) = SyncRecord(
+        entity = entity,
+        id = riga.id,
+        updatedAt = riga.updated_at,
+        deleted = riga.deleted_at != null,
+        fields = mapOf(
+            "name" to SyncValue.Testo(riga.name),
+            "target_amount" to SyncValue.Numero(riga.target_amount),
+            "currency" to SyncValue.Testo(riga.currency),
+            "account_id" to SyncValue.di(riga.account_id),
+            "target_date" to SyncValue.di(riga.target_date),
+            "achieved_at" to SyncValue.di(riga.achieved_at),
+            "deleted_at" to SyncValue.di(riga.deleted_at),
+            "modified_by" to SyncValue.di(riga.modified_by),
+        ),
+    )
+}
+
 /** Il tipo di dato `notification_setting`, come documenti `notification setting`. */
 class AdattatoreAvvisi(
     private val db: MyBudgetDb,
@@ -493,8 +607,8 @@ class AdattatoreAvvisi(
 
     override val entity = SyncEntity.NOTIFICATION_SETTING
 
-    override fun cambiate(dopo: Long, limite: Int): List<SyncRecord> =
-        db.syncQueries.syncChangedNotificationSetting(ledgerId, dopo, limite.toLong())
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedNotificationSetting(ledgerId, dopo.quando, dopo.quale, limite.toLong())
             .executeAsList().map { comeRecord(it) }
 
     override fun quandoLocale(id: String): Long? =
@@ -562,5 +676,7 @@ fun adattatoriGenerati(db: MyBudgetDb, ledgerId: String): List<SyncAdapter> = li
     AdattatoreCrediti(db, ledgerId),
     AdattatoreSaldature(db, ledgerId),
     AdattatoreRicorrenti(db, ledgerId),
+    AdattatoreBudget(db, ledgerId),
+    AdattatoreObiettivi(db, ledgerId),
     AdattatoreAvvisi(db, ledgerId),
 )

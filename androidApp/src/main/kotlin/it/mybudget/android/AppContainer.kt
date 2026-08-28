@@ -2,6 +2,7 @@ package it.mybudget.android
 
 import android.content.Context
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.budget.BudgetService
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.auth.AndroidGoogleSignIn
@@ -20,6 +21,7 @@ import it.mybudget.core.sync.SyncFactory
 import it.mybudget.core.txn.SuggestionService
 import it.mybudget.core.txn.TransactionService
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.setup.ResetService
 
 /**
  * Le dipendenze dell'applicazione, costruite una volta sola.
@@ -47,6 +49,7 @@ class AppContainer(context: Context) {
     val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
 
     val accounts: AccountService by lazy { AccountService(db, ledgerId) }
+    val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
     val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
@@ -56,4 +59,14 @@ class AppContainer(context: Context) {
     val recurrences: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val search: SearchService by lazy { SearchService(db, ledgerId) }
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
+
+    /**
+     * Svuotare tutto e ripartire.
+     *
+     * Non e' `by lazy` come gli altri: gli altri si tengono l'identificatore
+     * del registro dal momento in cui nascono, e va bene perche' quello non
+     * cambia. Questo invece lo rilegge ogni volta, ed e' l'unico che deve
+     * poterlo fare - e' il servizio che il registro lo ricrea.
+     */
+    val reset: ResetService get() = ResetService(db)
 }

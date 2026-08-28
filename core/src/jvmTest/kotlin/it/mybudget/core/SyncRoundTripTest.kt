@@ -4,6 +4,11 @@ import it.mybudget.core.account.AccountDraft
 import it.mybudget.core.account.AccountResult
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.OpeningBalance
+import it.mybudget.core.budget.BudgetDraft
+import it.mybudget.core.budget.BudgetPeriod
+import it.mybudget.core.budget.BudgetResult
+import it.mybudget.core.budget.BudgetService
+import it.mybudget.core.budget.GoalDraft
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.claim.ClaimResult
 import it.mybudget.core.claim.ClaimService
@@ -17,6 +22,7 @@ import it.mybudget.core.home.Period
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.setup.Bootstrap
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.CursoreServer
 import it.mybudget.core.sync.SyncCall
 import it.mybudget.core.sync.SyncEngine
 import it.mybudget.core.sync.SyncEntity
@@ -72,26 +78,47 @@ class SyncRoundTripTest {
         )
     }
 
-    /** Un server in memoria: tiene i documenti e li restituisce per data. */
+    /**
+     * Un server in memoria che scorre come quello vero.
+     *
+     * Le due cose che contano: mette lui l'istante su ogni documento che
+     * riceve - come fa Firestore con `setToServerValue` - e restituisce i
+     * documenti in ordine di `(server_at, id)` a partire da un cursore. Un
+     * finto che ordinasse in un altro modo farebbe passare le prove su un
+     * motore che nella realta' salta delle righe.
+     */
     private class ServerFinto : SyncTransport {
         val documenti = linkedMapOf<Pair<SyncEntity, String>, SyncRecord>()
+        private var orologio = 0L
 
         override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> {
-            documenti[record.entity to record.id] = record
+            documenti[record.entity to record.id] =
+                record.copy(serverAt = etichetta(++orologio))
             return SyncCall.Ok(Unit)
         }
 
         override suspend fun cambiate(
             ledgerId: String,
             entity: SyncEntity,
-            dopo: Long,
+            dopo: CursoreServer?,
             limite: Int,
         ): SyncCall<List<SyncRecord>> = SyncCall.Ok(
             documenti.values
-                .filter { it.entity == entity && it.updatedAt > dopo }
-                .sortedBy { it.updatedAt }
+                .filter { it.entity == entity }
+                .sortedWith(compareBy({ it.serverAt }, { it.id }))
+                .let { fila ->
+                    if (dopo == null) fila
+                    else fila.dropWhile {
+                        val suo = it.serverAt.orEmpty()
+                        suo < dopo.serverAt || (suo == dopo.serverAt && it.id <= dopo.id)
+                    }
+                }
                 .take(limite)
         )
+
+        /** Un istante ordinabile come stringa, come lo da' Firestore. */
+        private fun etichetta(tick: Long) =
+            "2026-08-28T00:00:${tick.toString().padStart(9, '0')}Z"
     }
 
     private fun motore(db: MyBudgetDb) =
@@ -293,6 +320,64 @@ class SyncRoundTripTest {
         val diLa = CategoryService(telefono, ledgerId) { now }
             .tree(it.mybudget.core.model.CategoryKind.EXPENSE)
         assertTrue(diLa.any { it.name == "Bici" }, "la categoria nuova deve esserci")
+    }
+
+    /**
+     * I budget e gli obiettivi viaggiano come tutto il resto.
+     *
+     * Sono arrivati dopo, e i loro adattatori li ha scritti il generatore: e'
+     * esattamente il caso in cui un campo mappato male compila e poi
+     * semplicemente non viaggia. Qui non si controlla che siano arrivati, ma
+     * che siano arrivati **interi** - il tetto, il periodo, il riporto - perche'
+     * un budget che dall'altra parte perde il rollover racconta due storie
+     * diverse sui due dispositivi senza sembrare rotto.
+     */
+    @Test
+    fun `budget e obiettivi arrivano interi sull'altro dispositivo`() = runTest {
+        val conti = AccountService(computer, ledgerId, { now }, { oggi })
+        val risparmi = conto(conti, "Risparmi", 250_000)
+
+        val budget = BudgetService(computer, ledgerId) { now }
+        assertTrue(
+            budget.save(
+                BudgetDraft(
+                    name = "Alimentari", categoryId = slug("alimentari"), amount = 30_000,
+                    period = BudgetPeriod.MONTH, startDate = LocalDate(2026, 1, 1),
+                    rollover = true,
+                )
+            ) is BudgetResult.Saved
+        )
+        assertTrue(
+            budget.save(
+                GoalDraft(
+                    name = "Fondo emergenze", targetAmount = 500_000, accountId = risparmi,
+                    targetDate = LocalDate(2027, 6, 30),
+                )
+            ) is BudgetResult.Saved
+        )
+
+        motore(computer).sincronizza()
+        motore(telefono).sincronizza()
+
+        val diLa = BudgetService(telefono, ledgerId) { now }
+        val arrivato = diLa.budgets(oggi).singleOrNull()
+        assertNotNull(arrivato, "il budget doveva arrivare")
+        assertEquals("Alimentari", arrivato.name)
+        assertEquals(30_000, arrivato.amount)
+        assertEquals(BudgetPeriod.MONTH, arrivato.period)
+        assertEquals(slug("alimentari"), arrivato.categoryId)
+        assertTrue(arrivato.rollover, "il riporto è una scelta, e deve viaggiare con il resto")
+        assertEquals(LocalDate(2026, 1, 1), arrivato.startDate)
+
+        val obiettivo = diLa.goals().singleOrNull()
+        assertNotNull(obiettivo, "l'obiettivo doveva arrivare")
+        assertEquals(500_000, obiettivo.targetAmount)
+        assertEquals(LocalDate(2027, 6, 30), obiettivo.targetDate)
+        // E deve seguire il conto giusto: l'avanzamento e' un saldo, e un
+        // riferimento sbagliato lo farebbe leggere su un altro conto senza che
+        // niente sembri rotto.
+        assertEquals(risparmi, obiettivo.accountId)
+        assertEquals(250_000, obiettivo.accumulato)
     }
 
     // ------------------------------------------------------------- aiutanti

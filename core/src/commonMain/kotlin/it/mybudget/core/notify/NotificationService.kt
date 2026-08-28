@@ -2,6 +2,8 @@ package it.mybudget.core.notify
 
 import it.mybudget.core.Ids
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.budget.BudgetService
+import it.mybudget.core.budget.StatoBudget
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Notification_setting
@@ -49,12 +51,16 @@ val GIORNI_DELLA_SETTIMANA: List<String> = listOf(
 )
 
 /**
- * I dieci avvisi concordati.
+ * Gli avvisi concordati, piu' quello dei budget arrivato con loro.
  *
  * [pronto] falso dice che l'avviso esiste ma non ha ancora i dati su cui
- * lavorare: i ricorrenti e le valutazioni degli investimenti sono moduli non
- * ancora costruiti. Restano elencati invece di sparire, perche' una voce che
- * compare dal nulla fra sei mesi e' peggio di una voce che dice cosa aspetta.
+ * lavorare: le valutazioni degli investimenti sono un modulo non ancora
+ * costruito. Resta elencato invece di sparire, perche' una voce che compare
+ * dal nulla fra sei mesi e' peggio di una voce che dice cosa aspetta.
+ *
+ * L'ordine e' quello in cui compaiono nelle impostazioni, e non e' un
+ * identificatore: quello e' [code], che sta a database e non cambia mai.
+ * Infilarne uno in mezzo sposta i vicini nell'elenco e basta.
  */
 enum class NotificationKind(
     val code: String,
@@ -65,6 +71,16 @@ enum class NotificationKind(
     /** Cosa vuol dire il numero regolabile, o nullo se non ne ha uno. */
     val soglia: String? = null,
     val sogliaPredefinita: Long = 0,
+    /**
+     * Entro quali estremi ha senso regolarlo.
+     *
+     * Stanno qui e non nella schermata perche' sono una proprieta' dell'avviso,
+     * non del pulsante: "per cento del tetto" fra uno e trecentosessantacinque
+     * lascia arrivare a un budget che avvisa quando si e' speso tre volte
+     * tanto, che non e' un avviso, e' un epitaffio.
+     */
+    val sogliaMinima: Long = 1,
+    val sogliaMassima: Long = 365,
     val pronto: Boolean = true,
 ) {
     DAILY_REMINDER(
@@ -91,6 +107,12 @@ enum class NotificationKind(
         "period_summary", "Riepilogo",
         "Quanto è entrato e quanto è uscito nel periodo appena chiuso.",
         NotificationFrequency.MONTHLY,
+    ),
+    BUDGET_ALERT(
+        "budget_alert", "Budget in esaurimento",
+        "Quando un budget si avvicina al tetto che gli hai messo, o lo supera.",
+        NotificationFrequency.DAILY, "per cento del tetto", 80,
+        sogliaMinima = 50, sogliaMassima = 150,
     ),
     LOW_BALANCE(
         "low_balance", "Conto sotto soglia",
@@ -217,6 +239,7 @@ class NotificationService(
 ) {
 
     private val conti by lazy { AccountService(db, ledgerId) }
+    private val budget by lazy { BudgetService(db, ledgerId, now) }
     private val crediti by lazy { ClaimService(db, ledgerId, now) }
     private val home by lazy { HomeRepository(db, ledgerId) }
     private val ricorrenti by lazy { RecurrenceService(db, ledgerId, now) }
@@ -299,6 +322,7 @@ class NotificationService(
                     NotificationKind.INACTIVITY -> silenzio(impostazione, today)
                     NotificationKind.STALE_CLAIM -> creditoFermo(impostazione, today)
                     NotificationKind.PERIOD_SUMMARY -> riepilogo(today)
+                    NotificationKind.BUDGET_ALERT -> budgetInTensione(impostazione, today)
                     NotificationKind.LOW_BALANCE -> sottoSoglia()
                     NotificationKind.OUTLIER_AMOUNT -> fuoriScala(impostazione, today)
                     NotificationKind.DORMANT_GIFT_CARD -> buonoFermo(impostazione, today)
@@ -391,6 +415,51 @@ class NotificationService(
             "Il mese scorso: ${Period.MONTH.describe(mesePrima)}",
             "Entrate ${euro(dati.income)}, uscite ${euro(dati.expense)}, " +
                 "in tutto ${euro(dati.balance)} su ${dati.movements} movimenti.",
+        )
+    }
+
+    /**
+     * I budget arrivati alla soglia, o oltre.
+     *
+     * Uno solo per volta, il piu' messo male: tre notifiche insieme che dicono
+     * la stessa cosa in tre categorie diverse sono tre notifiche che si
+     * spengono tutte. La soglia e' la percentuale del tetto oltre la quale si
+     * comincia a parlare, e ottanta e' il valore di partenza perche' e' il
+     * punto in cui si puo' ancora fare qualcosa.
+     *
+     * Il numero non e' l'unica notizia: sforato e "quasi finito" sono due
+     * situazioni diverse, e la frase lo dice.
+     */
+    private fun budgetInTensione(
+        impostazione: NotificationSetting,
+        today: LocalDate,
+    ): PendingNotification? {
+        val soglia = impostazione.threshold.toInt().coerceIn(1, 200)
+        val tesi = budget.budgets(today, includeInactive = false)
+            .filter { it.stato(soglia) != StatoBudget.TRANQUILLO }
+            .sortedByDescending { it.quota }
+        if (tesi.isEmpty()) return null
+
+        val primo = tesi.first()
+        val altri = tesi.size - 1
+        return PendingNotification(
+            NotificationKind.BUDGET_ALERT,
+            when (primo.stato(soglia)) {
+                StatoBudget.SFORATO -> "${primo.name}: hai sforato di ${euro(-primo.residuo)}"
+                StatoBudget.ESAURITO -> "${primo.name}: il budget è finito"
+                else -> "${primo.name}: ne restano ${euro(primo.residuo)}"
+            },
+            buildString {
+                append("Speso ${euro(primo.speso)} su ${euro(primo.disponibile)}")
+                primo.previsione?.takeIf { it > primo.disponibile }?.let {
+                    append(", e di questo passo si arriva a ${euro(it)}")
+                }
+                append(".")
+                if (altri > 0) {
+                    append(if (altri == 1) " Ce n'è un altro nella stessa situazione."
+                    else " Ce ne sono altri $altri nella stessa situazione.")
+                }
+            },
         )
     }
 

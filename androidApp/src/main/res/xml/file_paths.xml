@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Da dove si possono condividere i file.
+
+    Solo la cartella degli export dentro la cache: e' li' che si scrivono, ed
+    e' l'unica che deve poter uscire dall'app. Aprire l'intera cache - o peggio
+    files/ - vorrebbe dire poter passare a un'altra applicazione il database
+    con dentro cinque anni di movimenti, e chi riceve un allegato non sa da
+    quale cartella e' venuto.
+-->
+<paths>
+    <cache-path name="export" path="export/" />
+</paths>

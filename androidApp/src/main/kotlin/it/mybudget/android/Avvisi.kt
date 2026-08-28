@@ -48,11 +48,18 @@ class AvvisiWorker(
         val minuti = adesso.get(Calendar.HOUR_OF_DAY) * 60 + adesso.get(Calendar.MINUTE)
 
         avvisi.due(oggi(), minuti).forEach { avviso ->
+            // L'identificatore si ricava dal codice e non dalla posizione
+            // nell'elenco: aggiungendo un avviso in mezzo, con la posizione
+            // tutti quelli sotto cambierebbero numero, e una notifica gia' in
+            // barra verrebbe sostituita da un avviso che parla d'altro.
+            val id = avviso.kind.code.hashCode()
+
             // Si segna solo quello che e' uscito davvero. Senza il permesso la
             // notifica non compare, e segnarla lo stesso vorrebbe dire non
             // vederla mai piu' nemmeno dopo aver dato il permesso.
-            val mostrato = mostra(applicationContext, avviso.kind.ordinal, avviso.title, avviso.text)
-            if (mostrato) avvisi.markFired(avviso.kind)
+            if (mostra(applicationContext, id, avviso.title, avviso.text)) {
+                avvisi.markFired(avviso.kind)
+            }
         }
         return Result.success()
     }

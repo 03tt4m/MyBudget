@@ -34,6 +34,8 @@ enum class SyncEntity(
     CLAIM("claim", "claims"),
     CLAIM_SETTLEMENT("claim_settlement", "claimSettlements"),
     RECURRENCE("recurrence", "recurrences"),
+    BUDGET("budget", "budgets"),
+    SAVINGS_GOAL("savings_goal", "savingsGoals"),
     NOTIFICATION_SETTING("notification_setting", "notificationSettings");
 
     companion object {
@@ -107,7 +109,49 @@ data class SyncRecord(
     val updatedAt: Long,
     val deleted: Boolean,
     val fields: Map<String, SyncValue>,
+    /**
+     * L'istante che il **server** ha messo su questo documento, come lo ha
+     * scritto lui.
+     *
+     * Nullo su un record che sta andando verso il server: e' il server a
+     * deciderlo, e chi scrive non lo sa finche' non rilegge. Valorizzato su
+     * tutto quello che arriva, ed e' li' che serve - e' il segnalibro delle
+     * letture, l'unico orologio su cui due dispositivi concordano per
+     * costruzione.
+     *
+     * E' una stringa e non un numero apposta: Firestore lo da' con i
+     * nanosecondi, e riscriverlo in millisecondi per rimandarlo indietro come
+     * cursore salterebbe o ripeterebbe delle righe al confine di un lotto.
+     */
+    val serverAt: String? = null,
 )
+
+/**
+ * Fin dove si e' arrivati, come **posizione** e non come istante.
+ *
+ * E' la correzione del difetto che perdeva dati in silenzio: con il solo
+ * istante, due righe scritte nello stesso millisecondo si nascondono a vicenda
+ * - la prima porta il segnalibro a quel millisecondo, e le altre non sono piu'
+ * "dopo" niente. L'importatore scrive tutte e duemilaquattrocento le righe
+ * dello storico con lo stesso istante, quindi non e' un caso raro: e' il primo
+ * giro vero.
+ *
+ * [quale] fa da spareggio a parita' di [quando]. Vuoto vuol dire "dall'inizio":
+ * un identificatore e' sempre maggiore della stringa vuota.
+ */
+data class Posizione(val quando: Long, val quale: String) {
+    companion object {
+        val dallInizio = Posizione(0L, "")
+    }
+}
+
+/**
+ * Lo stesso, ma per le letture: la posizione la detta il server.
+ *
+ * [serverAt] e' l'istante che ha messo lui, [id] il documento a cui apparteneva.
+ * Nullo vuol dire dall'inizio.
+ */
+data class CursoreServer(val serverAt: String, val id: String)
 
 /**
  * La riga scritta come si legge, per conservarla quando perde un confronto.
@@ -157,10 +201,21 @@ interface SyncTransport {
 
     suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit>
 
+    /**
+     * I documenti che vengono **dopo** [dopo], nell'ordine deciso dal server.
+     *
+     * Non "cambiati dopo un istante": scorrere per istante salta le righe che
+     * lo condividono, e con due orologi che non concordano salta anche quelle
+     * scritte dal dispositivo indietro. Qui si scorre per posizione, e la
+     * posizione la assegna il server - che e' l'unico orologio su cui i due
+     * dispositivi sono d'accordo senza doversi parlare.
+     *
+     * @param dopo nullo per cominciare dal principio.
+     */
     suspend fun cambiate(
         ledgerId: String,
         entity: SyncEntity,
-        dopo: Long,
+        dopo: CursoreServer?,
         limite: Int,
     ): SyncCall<List<SyncRecord>>
 }
@@ -177,8 +232,13 @@ interface SyncAdapter {
 
     val entity: SyncEntity
 
-    /** Le righe cambiate dopo [dopo], dalla piu' vecchia: l'ordine e' il segnalibro. */
-    fun cambiate(dopo: Long, limite: Int): List<SyncRecord>
+    /**
+     * Le righe che vengono dopo [dopo], dalla piu' vecchia.
+     *
+     * La posizione e' una coppia e non un istante, e la ragione e' in
+     * [Posizione]: a parita' di millisecondo decide l'identificatore.
+     */
+    fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord>
 
     /** Quando e' stata toccata l'ultima volta la riga locale con questo id, se c'e'. */
     fun quandoLocale(id: String): Long?

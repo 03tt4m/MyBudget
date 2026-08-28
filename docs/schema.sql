@@ -24,6 +24,11 @@ CREATE TABLE ledger (
     owner_uid     TEXT    NOT NULL,
     created_at    INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL,
+    -- Quando il registro e' stato svuotato dappertutto, per l'ultima volta.
+    -- Il valore vero sta sul documento del registro sul server: qui si tiene
+    -- l'ultimo che questo dispositivo ha gia' onorato, e trovarne uno piu'
+    -- avanti vuol dire "svuotati, e' stato deciso altrove".
+    wiped_at      INTEGER,
     deleted_at    INTEGER,
     modified_by   TEXT
 );
@@ -479,15 +484,51 @@ CREATE INDEX idx_outbox_queue ON sync_outbox(ledger_id, queued_at);
 CREATE TABLE sync_state (
     ledger_id      TEXT NOT NULL,
     entity         TEXT NOT NULL,
+    -- L'`updated_at` del client piu' recente che si e' ricevuto: NON e' il
+    -- segnalibro delle letture, e' il riferimento su cui si decide se una
+    -- modifica e' un conflitto vero o solo una che non avevamo ancora visto.
     last_pulled_at INTEGER NOT NULL DEFAULT 0,
     -- In fondo perche' arriva da 2.sqm: su un telefono dove il registro esiste
     -- gia' ALTER TABLE la mette per forza in coda.
     last_pushed_at INTEGER NOT NULL DEFAULT 0,
+    -- Il segnalibro delle letture: l'istante messo dal **server** sull'ultimo
+    -- documento letto, come stringa perche' Firestore lo da' con i nanosecondi
+    -- e riscriverlo in millisecondi salterebbe delle righe. Vuoto = dall'inizio.
+    last_pulled_cursor TEXT,
+    -- L'identificatore dell'ultimo letto, per lo spareggio a parita' di
+    -- istante: due documenti scritti nello stesso momento sul server sono
+    -- rari, ma "rari" e "mai" non sono la stessa cosa quando si perdono dati.
+    last_pulled_id TEXT,
+    -- Lo stesso spareggio in spedizione, e li' non e' raro per niente:
+    -- l'importatore scrive duemilaquattrocento righe con lo stesso istante.
+    last_pushed_id TEXT,
     PRIMARY KEY (ledger_id, entity)
 );
 
 -- Versione scartata in un conflitto: conservata e mostrata, mai persa in
 -- silenzio. E' la differenza fra una sync affidabile e una che fa paura.
+-- Che cosa il server ha gia' di ogni riga.
+--
+-- Una riga per record sincronizzato, con la versione su cui il server e questo
+-- dispositivo sono d'accordo. Non e' una terza copia dei dati: sono tre colonne
+-- piccole, una ricevuta.
+--
+-- Serve a **non rimandare indietro quello che e' appena arrivato**. Scrivendo
+-- in locale una riga ricevuta, quella riga risulta cambiata e ripartirebbe
+-- identica verso il server: una scrittura sprecata per ogni riga ricevuta -
+-- duemilaquattrocento sul primo travaso dello storico - e, molto peggio, il
+-- segnalibro delle spedizioni finiva sull'orologio dell'**altro** dispositivo.
+-- Da quel momento tutto quello che questo scriveva con la propria ora era
+-- "prima" del segnalibro e non partiva piu': un dispositivo con l'orologio
+-- indietro smetteva di spedire, in silenzio.
+CREATE TABLE sync_ack (
+    ledger_id  TEXT    NOT NULL,
+    entity     TEXT    NOT NULL,
+    entity_id  TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (ledger_id, entity, entity_id)
+);
+
 CREATE TABLE sync_conflict (
     id           TEXT    NOT NULL PRIMARY KEY,
     ledger_id    TEXT    NOT NULL,

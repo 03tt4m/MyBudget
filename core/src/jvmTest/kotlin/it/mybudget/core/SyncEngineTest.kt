@@ -5,6 +5,8 @@ import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.sync.SyncAdapter
+import it.mybudget.core.sync.CursoreServer
+import it.mybudget.core.sync.Posizione
 import it.mybudget.core.sync.SyncCall
 import it.mybudget.core.sync.SyncEngine
 import it.mybudget.core.sync.SyncEntity
@@ -52,8 +54,17 @@ class SyncEngineTest {
             righe[id] = SyncRecord(entity, id, quando, cancellata, mapOf("name" to SyncValue.Testo(nome)))
         }
 
-        override fun cambiate(dopo: Long, limite: Int) =
-            righe.values.filter { it.updatedAt > dopo }.sortedBy { it.updatedAt }.take(limite)
+        // Lo stesso scorrimento della query generata: a parita' di istante
+        // decide l'identificatore. Un doppio che ordinasse solo per istante
+        // farebbe passare le prove su un motore che nella realta' salta righe.
+        override fun cambiate(dopo: Posizione, limite: Int) =
+            righe.values
+                .filter {
+                    it.updatedAt > dopo.quando ||
+                        (it.updatedAt == dopo.quando && it.id > dopo.quale)
+                }
+                .sortedWith(compareBy({ it.updatedAt }, { it.id }))
+                .take(limite)
 
         override fun quandoLocale(id: String) = righe[id]?.updatedAt
         override fun leggi(id: String) = righe[id]
@@ -78,10 +89,14 @@ class SyncEngineTest {
             )
         }
 
+        private var orologio = 0L
+
         override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> {
             erroreScrittura?.let { return it }
             errorePerId?.let { (id, guasto) -> if (id == record.id) return guasto }
-            documenti[record.id] = record
+            // L'istante lo mette il server, come fa Firestore con
+            // `setToServerValue`: e' quello su cui si scorre.
+            documenti[record.id] = record.copy(serverAt = etichetta(++orologio))
             scritti += record.id
             return SyncCall.Ok(Unit)
         }
@@ -89,16 +104,28 @@ class SyncEngineTest {
         override suspend fun cambiate(
             ledgerId: String,
             entity: SyncEntity,
-            dopo: Long,
+            dopo: CursoreServer?,
             limite: Int,
         ): SyncCall<List<SyncRecord>> {
             erroreLettura?.let { return it }
             return SyncCall.Ok(
-                documenti.values.filter { it.entity == entity && it.updatedAt > dopo }
-                    .sortedBy { it.updatedAt }
+                documenti.values
+                    .filter { it.entity == entity }
+                    .sortedWith(compareBy({ it.serverAt }, { it.id }))
+                    .let { fila ->
+                        if (dopo == null) fila
+                        else fila.dropWhile {
+                            val suo = it.serverAt.orEmpty()
+                            suo < dopo.serverAt || (suo == dopo.serverAt && it.id <= dopo.id)
+                        }
+                    }
                     .take(limite)
             )
         }
+
+        /** Un istante ordinabile come stringa, come lo da' Firestore. */
+        private fun etichetta(tick: Long) =
+            "2026-08-28T00:00:${tick.toString().padStart(9, '0')}Z"
     }
 
     private fun motore(server: Server, vararg tavoli: Tavolo) =

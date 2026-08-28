@@ -46,6 +46,7 @@ enum class Destinazione(
     TAG("Tag", "🔖", pronta = true),
     CREDITI("Crediti", "🤝", pronta = true),
     RICORRENTI("Pagamenti regolari", "🔁", pronta = true),
+    BUDGET("Budget e obiettivi", "🎯", pronta = true),
     // I promemoria non hanno una voce loro: sono un elenco di interruttori, e
     // gli interruttori stanno nelle impostazioni insieme agli altri.
     GRAFICI(

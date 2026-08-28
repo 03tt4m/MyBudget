@@ -48,6 +48,15 @@ class FirestoreClient(
             "databases/(default)/documents"
 
     /**
+     * Lo stesso percorso ma senza il prefisso della chiamata: e' cosi' che
+     * Firestore nomina i documenti dentro il corpo delle richieste, ed e' la
+     * forma che vogliono sia `update.name` sia il `referenceValue` di un
+     * cursore. Sbagliarla non da' un errore: da' zero risultati.
+     */
+    private val radice: String
+        get() = "projects/$projectId/databases/(default)/documents"
+
+    /**
      * Scrive un documento, creandolo se non c'e'.
      *
      * `PATCH` e non `POST`: l'identificatore lo decidiamo noi ed e' gia' quello
@@ -55,28 +64,70 @@ class FirestoreClient(
      * identita' per la stessa cosa e una tabella per farle combaciare.
      */
     override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> = provando {
-        val risposta = http.patch("$base/ledgers/$ledgerId/${record.entity.collection}/${record.id}") {
+        val percorso = "$radice/ledgers/$ledgerId/${record.entity.collection}/${record.id}"
+        val corpo = buildJsonObject {
+            put("writes", buildJsonArray {
+                add(buildJsonObject {
+                    put("update", buildJsonObject {
+                        put("name", percorso)
+                        put("fields", documentoDa(record)["fields"]!!)
+                    })
+                    // Il campo che il server si scrive da solo. E' la ragione
+                    // per cui questa non e' piu' una `PATCH`: le trasformazioni
+                    // esistono solo su `:commit`, e senza di loro l'unico
+                    // istante disponibile sarebbe quello dell'orologio di
+                    // questo dispositivo - cioe' un orologio che non concorda
+                    // con quello dell'altro, che e' esattamente il difetto da
+                    // cui viene tutto questo.
+                    put("updateTransforms", buildJsonArray {
+                        add(buildJsonObject {
+                            put("fieldPath", CAMPO_SERVER)
+                            put("setToServerValue", "REQUEST_TIME")
+                        })
+                    })
+                })
+            })
+        }
+
+        val risposta = http.post("$base:commit") {
             autorizza()
             contentType(ContentType.Application.Json)
-            setBody(documentoDa(record))
+            setBody(corpo)
         }
         esito(risposta) { }
     }
 
     /**
-     * Quello che e' cambiato dopo [dopo].
+     * I documenti che vengono **dopo** [dopo], nell'ordine del server.
      *
-     * Il filtro lo fa il server: chiedere tutto e scartare in locale vorrebbe
-     * dire pagare una lettura per ogni documento a ogni sincronizzazione, e sul
-     * piano gratuito le letture sono cinquantamila al giorno.
+     * Si scorre per posizione e non per istante, ed e' la correzione del
+     * difetto che perdeva dati in silenzio. `orderBy server_at, __name__` piu'
+     * un cursore fa due cose che il vecchio `updated_at >` non faceva:
      *
-     * Il limite c'e' perche' il primo giro dopo l'import sono duemilaquattrocento
-     * movimenti: si prendono a lotti, e il segnalibro avanza a ogni lotto.
+     *   * l'ordine ha uno spareggio, quindi due documenti scritti nello stesso
+     *     istante non si nascondono a vicenda al confine di un lotto;
+     *   * l'istante lo mette il server, quindi due dispositivi con l'orologio
+     *     sfasato scorrono comunque la stessa fila. Con l'`updated_at` del
+     *     client, quello indietro scriveva documenti "prima" di un segnalibro
+     *     gia' preso, e nessuno li leggeva piu'.
+     *
+     * Il filtro resta sul server: chiedere tutto e scartare in locale vorrebbe
+     * dire pagare una lettura per ogni documento a ogni giro, e sul piano
+     * gratuito le letture sono cinquantamila al giorno. Il limite c'e' perche'
+     * il primo giro dopo l'import sono duemilaquattrocento movimenti.
+     *
+     * L'ordinamento su un campo solo piu' `__name__` sta dentro gli indici che
+     * Firestore costruisce da solo: non serve dichiararne uno composto.
+     *
+     * **Un documento senza `server_at` non compare**, perche' un `orderBy`
+     * salta i documenti a cui il campo manca. Ce l'hanno tutti quelli scritti
+     * da [scrivi]; se un giorno ne comparisse uno da un'altra parte, andrebbe
+     * toccato una volta per farlo entrare in fila.
      */
     override suspend fun cambiate(
         ledgerId: String,
         entity: SyncEntity,
-        dopo: Long,
+        dopo: CursoreServer?,
         limite: Int,
     ): SyncCall<List<SyncRecord>> = provando {
         val query = buildJsonObject {
@@ -84,21 +135,32 @@ class FirestoreClient(
                 put("from", buildJsonArray {
                     add(buildJsonObject { put("collectionId", entity.collection) })
                 })
-                put("where", buildJsonObject {
-                    put("fieldFilter", buildJsonObject {
-                        put("field", buildJsonObject { put("fieldPath", "updated_at") })
-                        put("op", "GREATER_THAN")
-                        put("value", buildJsonObject { put("integerValue", dopo.toString()) })
-                    })
-                })
-                // In ordine di modifica: il segnalibro e' l'ultimo che si e'
-                // letto, e con un ordine qualunque avanzarlo salterebbe righe.
                 put("orderBy", buildJsonArray {
-                    add(buildJsonObject {
-                        put("field", buildJsonObject { put("fieldPath", "updated_at") })
-                        put("direction", "ASCENDING")
-                    })
+                    add(ordinaPer(CAMPO_SERVER))
+                    // Lo spareggio: a parita' di istante decide il nome del
+                    // documento. Senza, l'ordine fra due documenti scritti
+                    // insieme non e' definito, e un cursore su un ordine non
+                    // definito salta delle righe.
+                    add(ordinaPer("__name__"))
                 })
+                if (dopo != null) {
+                    put("startAt", buildJsonObject {
+                        put("values", buildJsonArray {
+                            add(buildJsonObject { put("timestampValue", dopo.serverAt) })
+                            add(buildJsonObject {
+                                put(
+                                    "referenceValue",
+                                    "$radice/ledgers/$ledgerId/${entity.collection}/${dopo.id}",
+                                )
+                            })
+                        })
+                        // `before = false` vuol dire "dopo questo, escluso":
+                        // con true si rileggerebbe ogni volta l'ultimo del
+                        // lotto precedente, e su un lotto pieno di documenti
+                        // con lo stesso istante non si avanzerebbe mai.
+                        put("before", false)
+                    })
+                }
                 put("limit", limite)
             })
         }
@@ -118,6 +180,11 @@ class FirestoreClient(
                 recordDa(entity, documento)
             }
         }
+    }
+
+    private fun ordinaPer(campo: String): JsonObject = buildJsonObject {
+        put("field", buildJsonObject { put("fieldPath", campo) })
+        put("direction", "ASCENDING")
     }
 
     /**
@@ -160,6 +227,61 @@ class FirestoreClient(
                     mapOf(
                         "ledger_id" to SyncValue.Testo(ledgerId),
                         "updated_at" to SyncValue.Numero(adesso),
+                    )
+                )
+            )
+        }
+        esito(risposta) { }
+    }
+
+    /**
+     * Quando il registro e' stato svuotato dappertutto, secondo il server.
+     *
+     * Nullo vuol dire mai. E' una lettura sola per giro, ed e' il prezzo intero
+     * della propagazione: chi svuota sposta un istante su un documento, e tutti
+     * gli altri se ne accorgono da qui.
+     */
+    suspend fun quandoSvuotato(ledgerId: String): SyncCall<Long?> = provando {
+        val risposta = http.get("$base/ledgers/$ledgerId") { autorizza() }
+        if (risposta.status.value == 404) return@provando SyncCall.Ok(null)
+        esito(risposta) { testo ->
+            runCatching {
+                json.parseToJsonElement(testo).jsonObject["fields"]?.jsonObject
+                    ?.get("wiped_at")?.jsonObject
+                    ?.get("integerValue")?.jsonPrimitive?.content?.toLongOrNull()
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * Dice a tutti i dispositivi di svuotarsi.
+     *
+     * **Una scrittura sola.** L'alternativa era cancellare i documenti uno per
+     * uno - duemilaseicento richieste per l'archivio di adesso - e non avrebbe
+     * nemmeno funzionato: un documento che sparisce non si propaga, perche'
+     * l'altro dispositivo ha ancora le sue righe, non vede cambiare niente, e
+     * alla prima modifica le rimanda su.
+     *
+     * I documenti vecchi restano sul server e diventano invisibili: hanno tutti
+     * un `server_at` precedente, e ogni dispositivo riparte da questo istante.
+     * Si possono cancellare con calma, o lasciare li' - duemilaquattrocento
+     * documenti minuscoli dentro un giga.
+     *
+     * `PATCH` con la maschera su un campo solo: senza, riscriverebbe il
+     * documento intero e cancellerebbe `owner_uid`, che e' il campo su cui le
+     * regole decidono chi puo' toccare questo registro.
+     */
+    suspend fun segnaSvuotato(ledgerId: String, quando: Long): SyncCall<Unit> = provando {
+        val risposta = http.patch("$base/ledgers/$ledgerId") {
+            autorizza()
+            parameter("updateMask.fieldPaths", "wiped_at")
+            parameter("updateMask.fieldPaths", "updated_at")
+            contentType(ContentType.Application.Json)
+            setBody(
+                documento(
+                    mapOf(
+                        "wiped_at" to SyncValue.Numero(quando),
+                        "updated_at" to SyncValue.Numero(quando),
                     )
                 )
             )
@@ -318,7 +440,11 @@ class FirestoreClient(
             id = id,
             updatedAt = campi.numero("updated_at") ?: 0,
             deleted = (campi["deleted"] as? SyncValue.Booleano)?.value ?: false,
-            fields = campi - "updated_at" - "deleted",
+            fields = campi - "updated_at" - "deleted" - CAMPO_SERVER,
+            // Come l'ha scritto il server, senza reinterpretarlo: e' un
+            // cursore, e un cursore riscritto non e' piu' lo stesso posto.
+            serverAt = documento["fields"]?.jsonObject?.get(CAMPO_SERVER)
+                ?.jsonObject?.get("timestampValue")?.jsonPrimitive?.contentOrNull(),
         )
     }
 
@@ -351,6 +477,16 @@ class FirestoreClient(
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+        /**
+         * Il campo con l'istante messo dal server.
+         *
+         * Non e' `updated_at` e non lo sostituisce: quello resta l'ora in cui
+         * **l'utente** ha cambiato la cosa, ed e' su quello che si decide chi
+         * vince un conflitto. Questo dice in che ordine il **sistema** l'ha
+         * saputo, e serve solo a scorrere. Due domande diverse, due campi.
+         */
+        const val CAMPO_SERVER = "server_at"
     }
 }
 

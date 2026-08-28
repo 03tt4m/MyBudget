@@ -5,6 +5,8 @@ import it.mybudget.core.config.AppConfig
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.setup.QuantoCancellato
+import it.mybudget.core.setup.ResetService
 
 /**
  * Tiene insieme la sincronizzazione per le due applicazioni.
@@ -35,6 +37,25 @@ class SyncFactory(
 
     private val ledgers by lazy { LedgerService(db) }
 
+    /**
+     * Per quale account il registro e' gia' stato preparato sul server.
+     *
+     * [registroPronto] sono due scritture che non portano niente: riscrivono
+     * due documenti con lo stesso contenuto perche' senza di loro le regole
+     * rifiuterebbero tutto il resto. Servono una volta, e finche' l'app e'
+     * accesa una volta bastano.
+     *
+     * Con il pulsante a mano erano due scritture ogni tanto e non le notava
+     * nessuno. Da quando il giro parte anche alla chiusura e a intervalli
+     * regolari sono due scritture per ogni giro, quasi sempre a vuoto - e
+     * l'unico posto dove il piano gratuito si consuma sono le scritture.
+     *
+     * Vive quanto il processo apposta: dopo un riavvio si rifanno, e sono due.
+     * Tenerne memoria a database vorrebbe dire una colonna nuova, cioe' una
+     * migrazione, per risparmiare due scritture al giorno.
+     */
+    private var registroPreparatoPer: String? = null
+
     private fun ledgerId(): String = ledgers.currentLedger(now()).id
 
     private fun motore(): SyncEngine {
@@ -57,13 +78,24 @@ class SyncFactory(
         val sessione = auth.currentSession
             ?: return SyncCall.Errore("Non hai fatto l'accesso.", recuperabile = false)
         val registro = ledgers.currentLedger(now())
-        return client.preparaRegistro(
+
+        // La chiave e' account **piu'** registro: cambiando l'uno o l'altro -
+        // si esce e si rientra con un altro account, oppure si adotta il
+        // registro trovato sul server - le due scritture vanno rifatte, e
+        // saltarle lascerebbe ogni richiesta successiva a sbattere contro le
+        // regole senza che il rifiuto spieghi il motivo.
+        val chiave = "${sessione.uid}/${registro.id}"
+        if (registroPreparatoPer == chiave) return SyncCall.Ok(Unit)
+
+        val esito = client.preparaRegistro(
             ledgerId = registro.id,
             nome = registro.name,
             uid = sessione.uid,
             email = sessione.email,
             adesso = now(),
         )
+        if (esito is SyncCall.Ok) registroPreparatoPer = chiave
+        return esito
     }
 
     /**
@@ -126,9 +158,79 @@ class SyncFactory(
             return SyncReport(errore = preparazione.messaggio)
         }
 
+        // Prima di qualunque cosa: qualcuno ha svuotato tutto? Se si', questo
+        // dispositivo si svuota adesso, e riparte dai segnalibri azzerati. Va
+        // fatto **prima** di leggere e prima di spedire: leggendo prima si
+        // scaricherebbero documenti che stanno per essere buttati, spedendo
+        // prima si rimanderebbe su l'archivio che si e' appena deciso di
+        // cancellare.
+        val svuotamento = onoraLoSvuotamento()
+        if (svuotamento is SyncCall.Errore) return SyncReport(errore = svuotamento.messaggio)
+
         val motore = motore()
         motore.registraDispositivo(deviceId, piattaforma, etichetta)
         return motore.sincronizza()
+    }
+
+    /**
+     * Svuota se qualcun altro ha deciso di svuotare.
+     *
+     * Costa una lettura per giro, ed e' tutto il prezzo della propagazione:
+     * chi svuota sposta un istante su un documento, e gli altri se ne accorgono
+     * da qui. L'alternativa - cancellare i duemilaseicento documenti uno per
+     * uno - oltre a costare duemilaseicento richieste non funzionerebbe: un
+     * documento che sparisce non si propaga, perche' l'altro dispositivo ha
+     * ancora le sue righe e non vede cambiare niente.
+     */
+    private suspend fun onoraLoSvuotamento(): SyncCall<Unit> {
+        val registro = ledgers.currentLedger(now())
+        val remoto = when (val esito = client.quandoSvuotato(registro.id)) {
+            is SyncCall.Ok -> esito.value
+            is SyncCall.Errore -> return esito
+        }
+        if (remoto == null) return SyncCall.Ok(Unit)
+        // Gia' fatto: `wiped_at` locale dice fin dove si e' onorato.
+        if ((registro.wiped_at ?: 0L) >= remoto) return SyncCall.Ok(Unit)
+
+        ResetService(db, now).svuotaTutto(auth.currentSession, svuotatoIl = remoto)
+        return SyncCall.Ok(Unit)
+    }
+
+    /**
+     * Svuota il registro qui e su tutti gli altri dispositivi.
+     *
+     * **Una scrittura sola.** Non si cancellano i documenti: si sposta un
+     * istante sul documento del registro, e ogni dispositivo che lo trova piu'
+     * avanti del proprio si svuota da solo al primo giro. I documenti vecchi
+     * restano sul server e diventano invisibili - hanno tutti un `server_at`
+     * precedente, e nessuno ripartira' mai da prima di questo istante.
+     *
+     * L'ordine conta: prima il server, poi qui. Al contrario, una rete che cade
+     * in mezzo lascerebbe questo dispositivo vuoto e tutti gli altri pieni, e
+     * al primo giro si riempirebbe di nuovo da loro - lo svuotamento sembrerebbe
+     * non aver funzionato.
+     *
+     * **Chi era spento perde quello che non aveva ancora sincronizzato**, ed e'
+     * nella natura della cosa: va detto a chi preme il pulsante, non aggiustato
+     * qui.
+     */
+    suspend fun svuotaDappertutto(): SyncCall<QuantoCancellato> {
+        if (!configurata) {
+            return SyncCall.Errore("Serve l'accesso con Google.", recuperabile = false)
+        }
+        val accordo = allineaIlRegistro()
+        if (accordo is SyncCall.Errore) return accordo
+        val preparazione = registroPronto()
+        if (preparazione is SyncCall.Errore) return preparazione
+
+        val quando = now()
+        val registro = ledgers.currentLedger(quando)
+        val segnato = client.segnaSvuotato(registro.id, quando)
+        if (segnato is SyncCall.Errore) return segnato
+
+        return SyncCall.Ok(
+            ResetService(db, now).svuotaTutto(auth.currentSession, svuotatoIl = quando)
+        )
     }
 
     /** Quanto c'e' fermo in coda e quanti conflitti aspettano di essere guardati. */

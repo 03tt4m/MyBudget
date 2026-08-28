@@ -20,5 +20,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Come un export esce dall'app.
+
+            Un file dentro la cache non e' raggiungibile da nessun'altra
+            applicazione, ed e' giusto cosi': il provider ne apre uno alla
+            volta, solo quello che si sta condividendo e solo per il tempo in
+            cui l'altra applicazione lo legge. Senza, l'unico modo di far
+            uscire un foglio sarebbe scriverlo in una cartella pubblica, dove
+            resterebbe a disposizione di chiunque.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="it.mybudget.export"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
