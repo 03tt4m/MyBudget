@@ -22,11 +22,13 @@ dati finanziari a terzi non necessari.
 
 Aggiornato al 28 agosto 2026. In una riga: **Android è un'app finita che si usa
 tutti i giorni, si sincronizza da sola, sa portarsi via i propri dati e sa
-tenere dei budget; Windows adesso legge e scrive il registro — home in
-modalità normale, editor da tastiera e modalità griglia per l'inserimento
-veloce — oltre a importare e sincronizzare; manca la gestione di conti,
-categorie, tag e persone; e il pezzo che unisce i due non è mai stato acceso
-contro un server vero.**
+tenere dei budget; Windows adesso fa quasi tutto quello che fa Android —
+home, editor da tastiera, griglia per l'inserimento veloce, gestione di
+conti/categorie/tag/persone, export e budget — oltre a importare e
+sincronizzare; restano solo i dettagli desktop più piccoli (Windows Hello,
+avvio automatico, trascinamento file) e l'installer MSI, mai provato perché
+richiede un JDK completo che questa macchina non ha; e il pezzo che unisce i
+due non è mai stato acceso contro un server vero.**
 
 | Modulo | Stato |
 |---|---|

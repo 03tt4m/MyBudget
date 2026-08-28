@@ -687,19 +687,6 @@ fun EditorTransazione(
 }
 
 @Composable
-private fun SchedaTipo(testo: String, selezionata: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val tinta = if (selezionata) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(testo, fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal, color = tinta)
-        Spacer(Modifier.height(5.dp))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selezionata) tinta else Color.Transparent))
-    }
-}
-
-@Composable
 private fun CampoScelta(etichetta: String, valore: String?, valoreVuoto: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),

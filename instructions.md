@@ -25,19 +25,19 @@ acceso contro un server vero.**
 | Import dello storico | non previsto | fatto | fatto |
 | Home, periodi, drill-down | fatto | fatto | fatto |
 | Inserimento e modifica movimenti | fatto | fatto | fatto |
-| Gestione conti | fatto | **manca** | fatto |
-| Gestione categorie e tag | fatto | **manca** | fatto |
-| Tag sui movimenti | fatto | **manca** | fatto |
+| Gestione conti | fatto | fatto | fatto |
+| Gestione categorie e tag | fatto | fatto | fatto |
+| Tag sui movimenti | fatto | fatto | fatto |
 | Ricerca e filtri sullo storico | fatto | **manca** | fatto |
-| Grafici (torta, confronto, patrimonio) | fatto | **manca** | fatto |
+| Grafici (torta, confronto, patrimonio) | fatto | fatto | fatto |
 | Crediti verso persone | fatto | migrazione storico | fatto |
 | Split multi-riga nell'editor | fatto | fatto | fatto |
 | Ricorrenti | fatto | **manca** | fatto |
 | Notifiche | fatto (10 su 11) | non previsto | fatto |
 | Impostazioni, temi, blocco | fatto | **manca** | preferenze locali |
 | **Sincronizzazione** | alla chiusura, periodica o a mano | pulsante manuale | **fatto, mai provato** |
-| Export Excel e PDF | fatto (6 documenti) | **manca la schermata** | fatto |
-| Budget e obiettivi | fatto | **manca la schermata** | fatto |
+| Export Excel e PDF | fatto (6 documenti) | fatto | fatto |
+| Budget e obiettivi | fatto | fatto | fatto |
 | Investimenti | rinviato | rinviato | solo tabella |
 | Allegati su Drive | rinviato | rinviato | rinviato |
 | Svuotare e ripartire | fatto, anche dappertutto | **manca la schermata** | fatto |
@@ -76,12 +76,13 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
 3. ~~**Inserimento e modifica da tastiera** (2.3).~~ Fatta: sta in fondo, nel Fatto.
 4. ~~**Modalità griglia** (2.2).~~ Fatta: sta in fondo, nel Fatto. Da provare sul
    campo prima di fidarsene per venti movimenti di fila veri.
-5. **Gestione conti, categorie, tag, persone** (2.4), poi i dettagli desktop
-   (2.5), compreso provare `packageMsi` almeno una volta.
-6. **Export e budget** (2.5). Il motore di tutti e due è nel core condiviso e
-   funziona già di qui: manca solo la schermata da cui lanciarli. Sono le due
-   voci più a buon mercato dell'elenco, ed è il motivo per cui stanno in fondo
-   e non in cima - vengono dopo che c'è un'app in cui metterle.
+5. ~~**Gestione conti, categorie, tag, persone** (2.4).~~ Fatta: sta in fondo,
+   nel Fatto.
+6. ~~**Export e budget** (2.5).~~ Fatta: sta in fondo, nel Fatto.
+7. **Il resto dei dettagli desktop** (2.5): trascinamento di un file Excel
+   sulla finestra, scorciatoie da tastiera, colore dal tema di Windows,
+   sblocco con Windows Hello, avvio automatico. `packageMsi` **non si può
+   ancora provare su questa macchina**: vedi la nota sotto 2.5.
 
 ---
 
@@ -142,11 +143,6 @@ Non serve più aspettare che Android sia chiuso: Android è finito nelle parti
 che si usano ogni giorno, e quello che gli resta (widget, firma dell'APK) non
 tocca il core.
 
-### 2.4 Gestione conti, categorie, tag, persone — M
-
-Le stesse schermate di Android, in forma tabellare. Su desktop conviene
-tenerle tutte in una finestra sola con schede laterali.
-
 ### 2.5 Dettagli desktop — S
 
 - Trascinamento di un file Excel sulla finestra per avviare l'import.
@@ -154,8 +150,19 @@ tenerle tutte in una finestra sola con schede laterali.
 - Colore principale dal tema di Windows o scelto a mano.
 - Sblocco con Windows Hello.
 - Avvio automatico opzionale.
-- Installer MSI: `gradlew :desktopApp:packageMsi` è già configurato ma non è
-  mai stato provato.
+
+> ### ⚠️ `packageMsi` non si può provare su questa macchina
+>
+> Provato il 28 agosto 2026: fallisce con *"'jpackage.exe' is missing"*.
+> `packageMsi` chiama `jpackage`, che esiste solo in un **JDK completo**, non
+> nel runtime che usa questo progetto per compilare - il JBR di Android
+> Studio, che è una JRE senza gli strumenti di packaging. Serve un JDK 21+
+> completo installato a parte (Temurin, Oracle, Microsoft Build of OpenJDK)
+> e puntarci `packageMsi` con `-Dorg.gradle.java.home` o una proprietà
+> dedicata nel `desktopApp/build.gradle.kts`, senza toccare il JDK con cui si
+> compila tutto il resto. Non ancora fatto: richiede installare qualcosa su
+> questa macchina, ed è una scelta da confermare prima, non da fare di
+> propria iniziativa.
 - **Export** (3.2) e **budget e obiettivi** (3.6): il motore di tutti e due sta
   nel core condiviso e gira anche di qui, manca solo la schermata. L'export in
   particolare su desktop è più naturale che su telefono, perché il file si
@@ -524,6 +531,24 @@ tranne il campione di test, che è inventato riga per riga.
   un movimento diviso in più voci - qui comparirebbe un conto solo o una
   categoria sola, e salvandolo si perderebbe il resto. Un clic li apre
   nell'editor completo, che quelli li sa gestire davvero.
+- **Gestione conti, categorie, tag, persone su Windows** (2.4) — una finestra
+  sola con schede laterali invece di quattro voci di menu separate, perché su
+  desktop ci si passa da una all'altra spesso mentre si sistema il registro.
+  Stessi motori di Android (`AccountService`, `CategoryService`,
+  `ClaimService`): conti raggruppati per tipo con saldo, apertura, soglia di
+  avviso, archiviazione e chiusura; albero delle categorie a due livelli con
+  archiviazione o cancellazione secondo che abbiano mai avuto movimenti; tag
+  e persone con lo stesso disegno. Le persone qui sono anagrafica - nome,
+  note, colore, quanto devono ancora - non il flusso di saldatura dei
+  crediti, che resta legato ai movimenti nell'editor.
+- **Export e budget su Windows** (3.2, 3.6) — le due schermate mancanti,
+  motore condiviso con Android e invariato. L'export propone i sei
+  documenti con la spiegazione di ognuno, il periodo, e per gli estratti per
+  debitore la scelta della persona; il file si salva dove si vuole con la
+  finestra nativa di Windows, cosa impossibile sul telefono senza passare
+  dalla condivisione. Budget e obiettivi mostrano la barra di avanzamento
+  con lo stesso calcolo di Android (soglie tranquillo/vicino/esaurito/
+  sforato) e si modificano dallo stesso modulo con cui si creano.
 - **Regole di sicurezza Firestore** — scritte e pubblicate, con le collezioni
   elencate una per una invece di un jolly.
 - **Gestione conti Android** — elenco con i saldi raggruppati per tipo e le tre

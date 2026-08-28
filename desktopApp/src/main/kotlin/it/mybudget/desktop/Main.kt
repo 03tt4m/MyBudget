@@ -87,6 +87,9 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
     // bisogno di un contatore di revisione passato da qui.
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
     var griglia by remember { mutableStateOf(false) }
+    var gestione by remember { mutableStateOf(false) }
+    var esportando by remember { mutableStateOf(false) }
+    var budgetSchermata by remember { mutableStateOf(false) }
 
     fun accedi() {
         accessoInCorso = true
@@ -147,6 +150,12 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
             onModificatoCambia = onModificatoCambia,
         )
 
+        gestione -> GestioneScreen(container = container, onChiudi = { gestione = false })
+
+        esportando -> ExportScreen(container = container, onChiudi = { esportando = false })
+
+        budgetSchermata -> BudgetScreen(container = container, onChiudi = { budgetSchermata = false })
+
         stato is AuthState.SignedIn || saltato -> HomeScreen(
             container = container,
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
@@ -163,6 +172,9 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
             // non c'e' niente da caricare.
             onApriTransazione = { id -> editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
             onGriglia = { griglia = true },
+            onGestione = { gestione = true },
+            onEsporta = { esportando = true },
+            onBudget = { budgetSchermata = true },
         )
 
         else -> SchermataAccesso(

@@ -5,6 +5,7 @@ import it.mybudget.core.auth.AuthRepository
 import it.mybudget.core.auth.DesktopGoogleSignIn
 import it.mybudget.core.auth.FileSessionStore
 import it.mybudget.core.auth.createAuthRepository
+import it.mybudget.core.budget.BudgetService
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.config.AppConfig
@@ -12,6 +13,7 @@ import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
+import it.mybudget.core.export.ExportService
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
@@ -55,6 +57,8 @@ class AppContainer {
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
     val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
+    val export: ExportService by lazy { ExportService(db, ledgerId) }
+    val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
 
     /**
      * Come si chiama questo computer per la sincronizzazione.
