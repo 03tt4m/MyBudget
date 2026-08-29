@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -113,6 +116,7 @@ fun GrigliaTransazioni(
     var ultimoComando by remember { mutableStateOf<ComandoGriglia?>(null) }
     var scegliCategoriaBulk by remember { mutableStateOf(false) }
     var anteprimaIncolla by remember { mutableStateOf<List<RigaGriglia>?>(null) }
+    var mostraGiroconto by remember { mutableStateOf(false) }
     // Le righe toccate ma non ancora scritte a database: usciti da qui senza
     // premere Salva le si perde, ed e' proprio per questo che serve saperlo.
     var indiciModificati by remember(intervallo) { mutableStateOf(emptySet<Int>()) }
@@ -136,6 +140,23 @@ fun GrigliaTransazioni(
         indiciModificati = indiciModificati + indice
     }
 
+    /**
+     * Aggiunge una riga gia' scritta a database - un giroconto fatto dalla sua
+     * schermata a parte - senza ricaricare tutto.
+     *
+     * Un `ricarica()` qui butterebbe via qualunque correzione a meta' che
+     * questo file gia' aveva addosso, ed e' esattamente quello che la
+     * schermata a parte promette di non fare. Si inserisce la riga prima di
+     * quella vuota finale, e gli indici di [indiciModificati] che cadono da li'
+     * in poi si spostano avanti di uno: altrimenti punterebbero alla riga
+     * sbagliata dopo l'inserimento.
+     */
+    fun inserisciRiga(nuova: RigaGriglia) {
+        val punto = righe.size - 1
+        righe = righe.toMutableList().also { it.add(punto, nuova) }
+        indiciModificati = indiciModificati.map { if (it >= punto) it + 1 else it }.toSet()
+    }
+
     fun chiudiVerificando() { if (indiciModificati.isNotEmpty()) confermaUscita = true else onChiudi() }
     LaunchedEffect(indiciModificati) { onModificatoCambia(indiciModificati.isNotEmpty()) }
     DisposableEffect(Unit) { onDispose { onModificatoCambia(false) } }
@@ -148,7 +169,7 @@ fun GrigliaTransazioni(
         val riga = righe.getOrNull(indice) ?: return
         if (!riga.pronta(elencoValute)) return
         val vecchio = riga.id?.let { container.transactions.load(it) }
-        when (val esito = container.transactions.save(riga.aDraft(valutaLedger, container))) {
+        when (val esito = container.transactions.save(riga.aDraft(valutaLedger, container, conti))) {
             is SaveResult.Saved -> {
                 val eraNuova = riga.id == null
                 ultimoComando = if (eraNuova) ComandoGriglia.Creato(esito.id) else ComandoGriglia.Modificato(vecchio!!)
@@ -157,6 +178,7 @@ fun GrigliaTransazioni(
                     if (eraNuova) it.add(rigaVuota(oggi, valutaLedger))
                 }
                 indiciModificati = indiciModificati - indice
+                container.autoSync.segnala()
             }
             is SaveResult.Invalid -> Unit // resta com'e': manca ancora qualcosa, o non torna
         }
@@ -171,6 +193,7 @@ fun GrigliaTransazioni(
             null -> return
         }
         ultimoComando = null
+        container.autoSync.segnala()
         ricarica()
     }
 
@@ -179,6 +202,7 @@ fun GrigliaTransazioni(
         if (precedenti.isEmpty()) return
         selezione.forEach { container.transactions.delete(it) }
         ultimoComando = ComandoGriglia.Eliminati(precedenti)
+        container.autoSync.segnala()
         ricarica()
     }
 
@@ -230,6 +254,19 @@ fun GrigliaTransazioni(
         )
     }
 
+    if (mostraGiroconto) {
+        SchermataGiroconto(
+            conti = conti, valute = elencoValute, valutaLedger = valutaLedger, oggi = oggi, container = container,
+            onChiudi = { mostraGiroconto = false },
+            onSalvato = { nuova ->
+                inserisciRiga(nuova)
+                ultimoComando = ComandoGriglia.Creato(nuova.id!!)
+                container.autoSync.segnala()
+                mostraGiroconto = false
+            },
+        )
+    }
+
     anteprimaIncolla?.let { righeIncollate ->
         AnteprimaIncollaDialog(
             righe = righeIncollate,
@@ -240,17 +277,28 @@ fun GrigliaTransazioni(
             onConferma = {
                 val creati = mutableListOf<String>()
                 righeIncollate.filter { it.prontaPerIncolla(elencoValute) }.forEach { r ->
-                    val esito = container.transactions.save(r.aDraft(valutaLedger, container))
+                    val esito = container.transactions.save(r.aDraft(valutaLedger, container, conti))
                     if (esito is SaveResult.Saved) creati += esito.id
                 }
-                if (creati.isNotEmpty()) ultimoComando = ComandoGriglia.Incollati(creati)
+                if (creati.isNotEmpty()) {
+                    ultimoComando = ComandoGriglia.Incollati(creati)
+                    container.autoSync.segnala()
+                }
                 anteprimaIncolla = null
                 ricarica()
             },
         )
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    // Sfondo bianco fisso e non quello del tema: e' la schermata dove si
+    // legge di piu' - venti righe di fila senza staccare gli occhi - e un
+    // grigio scuro o un colore che cambia con la modalita' del sistema e' un
+    // punto di contrasto in meno proprio dove serve di piu'. Il tema chiaro
+    // qui e' forzato apposta: senza, i testi dei dialoghi e delle celle
+    // (`MaterialTheme.colorScheme.*`) resterebbero quelli scuri, pensati per
+    // sfondi scuri, e diventerebbero illeggibili sulle righe chiare qui sotto.
+    MaterialTheme(colorScheme = lightColorScheme()) {
+    Surface(Modifier.fillMaxSize(), color = Color.White, contentColor = Color(0xFF1A1A1A)) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
@@ -266,6 +314,7 @@ fun GrigliaTransazioni(
                     TextButton(onClick = { incollaDaExcel(conti, categorieDi(TxnKind.EXPENSE) + categorieDi(TxnKind.INCOME), valutaLedger, oggi) { anteprimaIncolla = it } }) {
                         Text("Incolla da Excel")
                     }
+                    TextButton(onClick = { mostraGiroconto = true }) { Text("+ Giroconto") }
                     TextButton(onClick = ::annulla, enabled = ultimoComando != null) { Text("Annulla ultima (Ctrl+Z)") }
                     Box {
                         TextButton(onClick = { menuColonne = true }) { Text("Colonne") }
@@ -327,12 +376,13 @@ fun GrigliaTransazioni(
                 HorizontalDivider()
 
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 28.dp, vertical = 4.dp)) {
-                    items(righeFiltrate, key = { it.id ?: "nuova-${it.hashCode()}" }) { riga ->
+                    itemsIndexed(righeFiltrate, key = { _, r -> r.id ?: "nuova-${r.hashCode()}" }) { posizione, riga ->
                         val indice = righe.indexOf(riga)
                         RigaGrigliaVista(
                             riga = riga, colonne = colonne, larghezze = larghezze,
                             conti = conti, categorie = categorieDi(riga.tipo), tag = tutteLeEtichette, valute = elencoValute,
                             selezionata = riga.id != null && riga.id in selezione,
+                            pari = posizione % 2 == 0,
                             onSelezionaCambia = { sel ->
                                 riga.id?.let { id -> selezione = if (sel) selezione + id else selezione - id }
                             },
@@ -345,6 +395,7 @@ fun GrigliaTransazioni(
                 }
             }
         }
+    }
     }
 }
 
@@ -393,19 +444,36 @@ private data class RigaGriglia(
 
     fun prontaPerIncolla(valute: List<it.mybudget.core.db.Currency>): Boolean = tipo != TxnKind.TRANSFER && pronta(valute)
 
-    fun aDraft(valutaLedger: String, container: AppContainer): TransactionDraft {
+    fun aDraft(valutaLedger: String, container: AppContainer, conti: List<AccountView>): TransactionDraft {
         val imp = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta)) ?: 0L
         val base = if (valuta == valutaLedger) imp
         else container.exchangeRates.cached(data, valuta, valutaLedger)
             ?.let { container.exchangeRates.convert(imp, it, valuta, valutaLedger) }
 
+        // Il saldo somma "amount" senza guardare la moneta della riga: deve
+        // arrivare gia' scritta nella valuta DEL CONTO scelto, non in quella
+        // di [valuta] - che puo' essere diversa quando si sceglie a mano la
+        // moneta di uno scontrino pagato con una carta di un altro conto.
+        fun rigaPerConto(accountId: String, categoryId: String?, segno: Int): LineDraft {
+            val valutaConto = conti.firstOrNull { it.id == accountId }?.currency ?: valuta
+            val importoConto = if (valuta == valutaConto) imp
+            else container.exchangeRates.cached(data, valuta, valutaConto)
+                ?.let { container.exchangeRates.convert(imp, it, valuta, valutaConto) } ?: imp
+            return LineDraft(
+                accountId, categoryId,
+                amount = segno * importoConto, currency = valutaConto, amountBase = base?.let { segno * it },
+                enteredAmount = if (valutaConto == valuta) null else segno * imp,
+                enteredCurrency = if (valutaConto == valuta) null else valuta,
+            )
+        }
+
         val righe = when (tipo) {
             TxnKind.TRANSFER -> listOf(
-                LineDraft(contoId.orEmpty(), null, amount = -imp, currency = valuta, amountBase = base?.let { -it }),
-                LineDraft(contoArrivoId.orEmpty(), null, amount = imp, currency = valuta, amountBase = base),
+                rigaPerConto(contoId.orEmpty(), null, -1),
+                rigaPerConto(contoArrivoId.orEmpty(), null, 1),
             )
-            TxnKind.INCOME -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = imp, currency = valuta, amountBase = base))
-            else -> listOf(LineDraft(contoId.orEmpty(), categoriaId, amount = -imp, currency = valuta, amountBase = base?.let { -it }))
+            TxnKind.INCOME -> listOf(rigaPerConto(contoId.orEmpty(), categoriaId, 1))
+            else -> listOf(rigaPerConto(contoId.orEmpty(), categoriaId, -1))
         }
         return TransactionDraft(id = id, kind = tipo, date = data, note = nota, lines = righe, tagIds = tagIds)
     }
@@ -507,25 +575,30 @@ private fun RigaGrigliaVista(
     tag: List<it.mybudget.core.category.TagNode>,
     valute: List<it.mybudget.core.db.Currency>,
     selezionata: Boolean,
+    pari: Boolean,
     pronta: Boolean,
     onSelezionaCambia: (Boolean) -> Unit,
     onCambia: (RigaGriglia) -> Unit,
     onSalva: () -> Unit,
     onApri: () -> Unit,
 ) {
+    // Colori fissi e non quelli del tema: righe alternate a bande chiarissime
+    // per seguire l'occhio lungo la tabella, un azzurro tenue per quella
+    // selezionata, e il grigio solo su quello che qui non si tocca - un
+    // giroconto o uno split gia' scritti, da riaprire nell'editor.
+    val sfondo = when {
+        selezionata -> Color(0xFFDCEEFB)
+        riga.soloLettura -> Color(0xFFF0F0F0)
+        riga.id == null -> Color(0xFFF2FBF4)
+        pari -> Color(0xFFFAFAFA)
+        else -> Color.White
+    }
     Card(
         Modifier.fillMaxWidth().padding(vertical = 2.dp)
             .let { if (riga.soloLettura) it.clickable(onClick = onApri) else it },
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                selezionata -> MaterialTheme.colorScheme.secondaryContainer
-                riga.soloLettura -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                riga.id == null -> MaterialTheme.colorScheme.surface
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            },
-        ),
+        colors = CardDefaults.cardColors(containerColor = sfondo, contentColor = Color(0xFF1A1A1A)),
     ) {
-        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(28.dp), Alignment.Center) {
                 if (riga.id != null && !riga.soloLettura) {
                     Checkbox(checked = selezionata, onCheckedChange = onSelezionaCambia)
@@ -734,6 +807,189 @@ private fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, 
         if (calendario != null && calendario.canGoForward(oggi)) {
             TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }) { Text("›") }
         }
+    }
+}
+
+// =============================================================================
+//  Il giroconto, in una schermata a parte
+// =============================================================================
+
+/**
+ * Il giroconto in una finestra a parte, invece che cella per cella nella
+ * griglia.
+ *
+ * Un giroconto tocca due conti insieme, e la griglia lavora una cella alla
+ * volta: prima si trascinava dentro lo stesso meccanismo con un tasto per
+ * cambiare tipo e un dialogo per il conto di arrivo, ma restava scomodo da
+ * rileggere. Qui e' un modulo a se', e chiudendolo - salvato o annullato -
+ * si torna alla griglia esattamente com'era: le correzioni a meta' sulle
+ * altre righe non si toccano, perche' la griglia resta viva sotto e non si
+ * ricarica.
+ */
+@Composable
+private fun SchermataGiroconto(
+    conti: List<AccountView>,
+    valute: List<it.mybudget.core.db.Currency>,
+    valutaLedger: String,
+    oggi: LocalDate,
+    container: AppContainer,
+    onChiudi: () -> Unit,
+    onSalvato: (RigaGriglia) -> Unit,
+) {
+    var data by remember { mutableStateOf(oggi) }
+    var dataTesto by remember { mutableStateOf(dataDigitata(oggi)) }
+    var contoOrigine by remember { mutableStateOf<String?>(null) }
+    var contoDestinazione by remember { mutableStateOf<String?>(null) }
+    var valuta by remember { mutableStateOf(valutaLedger) }
+    var valutaManuale by remember { mutableStateOf(false) }
+    var importoTesto by remember { mutableStateOf("") }
+    var nota by remember { mutableStateOf("") }
+    var selettoreOrigine by remember { mutableStateOf(false) }
+    var selettoreDestinazione by remember { mutableStateOf(false) }
+    var selettoreValuta by remember { mutableStateOf(false) }
+    var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confermaUscita by remember { mutableStateOf(false) }
+
+    val modificato = contoOrigine != null || contoDestinazione != null || importoTesto.isNotBlank() || nota.isNotBlank()
+    fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
+
+    fun salva() {
+        val imp = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta))
+        val origine = contoOrigine
+        val destinazione = contoDestinazione
+        if (origine == null || destinazione == null || origine == destinazione || imp == null || imp <= 0) {
+            problemi = listOf("Servono due conti diversi e un importo maggiore di zero.")
+            return
+        }
+        val base = if (valuta == valutaLedger) imp
+        else container.exchangeRates.cached(data, valuta, valutaLedger)
+            ?.let { container.exchangeRates.convert(imp, it, valuta, valutaLedger) }
+
+        fun rigaPerConto(accountId: String, segno: Int): LineDraft {
+            val valutaConto = conti.firstOrNull { it.id == accountId }?.currency ?: valuta
+            val importoConto = if (valuta == valutaConto) imp
+            else container.exchangeRates.cached(data, valuta, valutaConto)
+                ?.let { container.exchangeRates.convert(imp, it, valuta, valutaConto) } ?: imp
+            return LineDraft(
+                accountId, null, amount = segno * importoConto, currency = valutaConto,
+                amountBase = base?.let { segno * it },
+                enteredAmount = if (valutaConto == valuta) null else segno * imp,
+                enteredCurrency = if (valutaConto == valuta) null else valuta,
+            )
+        }
+
+        val draft = TransactionDraft(
+            kind = TxnKind.TRANSFER, date = data, note = nota,
+            lines = listOf(rigaPerConto(origine, -1), rigaPerConto(destinazione, 1)),
+        )
+        when (val esito = container.transactions.save(draft)) {
+            is SaveResult.Saved -> {
+                val valutaConto = conti.firstOrNull { it.id == origine }?.currency ?: valuta
+                onSalvato(
+                    RigaGriglia(
+                        id = esito.id, data = data, tipo = TxnKind.TRANSFER,
+                        contoId = origine, contoArrivoId = destinazione, categoriaId = null,
+                        valuta = valutaConto, importoTesto = importo(imp, valutaConto, valutaConto, container.exchangeRates.decimalsOf(valutaConto)),
+                        nota = nota, tagIds = emptySet(), voci = 2,
+                    )
+                )
+            }
+            is SaveResult.Invalid -> problemi = esito.problems
+        }
+    }
+
+    if (confermaUscita) {
+        DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
+        return
+    }
+
+    Dialog(onDismissRequest = { chiudiVerificando() }) {
+        Surface(Modifier.widthIn(min = 420.dp, max = 480.dp), shape = RoundedCornerShape(12.dp)) {
+            Column(Modifier.padding(20.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Giroconto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { chiudiVerificando() }) { Text("Chiudi") }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = dataTesto,
+                    onValueChange = { dataTesto = it; leggiData(it)?.let { d -> data = d } },
+                    label = { Text("Data") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = conti.firstOrNull { it.id == contoOrigine }?.name ?: "",
+                    onValueChange = {}, readOnly = true, singleLine = true,
+                    label = { Text("Da") },
+                    modifier = Modifier.fillMaxWidth().clickable { selettoreOrigine = true },
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = conti.firstOrNull { it.id == contoDestinazione }?.name ?: "",
+                    onValueChange = {}, readOnly = true, singleLine = true,
+                    label = { Text("A") },
+                    modifier = Modifier.fillMaxWidth().clickable { selettoreDestinazione = true },
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = importoTesto, onValueChange = { importoTesto = it },
+                        label = { Text("Importo") }, singleLine = true, modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedTextField(
+                        value = valuta, onValueChange = {}, readOnly = true, singleLine = true,
+                        label = { Text("Valuta") },
+                        modifier = Modifier.width(100.dp).clickable { selettoreValuta = true },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = nota, onValueChange = { nota = it },
+                    label = { Text("Nota") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                if (problemi.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        problemi.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = ::salva) { Text("Salva") }
+                }
+            }
+        }
+    }
+
+    if (selettoreOrigine) {
+        SelettoreContoDialog(
+            gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+            escluso = contoDestinazione, titolo = "Conto di partenza",
+            onChiudi = { selettoreOrigine = false },
+            onScegli = {
+                contoOrigine = it.id
+                if (!valutaManuale) valuta = it.currency
+                selettoreOrigine = false
+            },
+        )
+    }
+    if (selettoreDestinazione) {
+        SelettoreContoDialog(
+            gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+            escluso = contoOrigine, titolo = "Conto di arrivo",
+            onChiudi = { selettoreDestinazione = false },
+            onScegli = { contoDestinazione = it.id; selettoreDestinazione = false },
+        )
+    }
+    if (selettoreValuta) {
+        SelettoreValutaDialog(
+            valute = valute, onChiudi = { selettoreValuta = false },
+            onScegli = { valuta = it; valutaManuale = true; selettoreValuta = false },
+        )
     }
 }
 

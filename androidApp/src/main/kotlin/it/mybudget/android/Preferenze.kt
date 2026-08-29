@@ -158,6 +158,20 @@ class Preferenze(context: Context) {
         set(valore) = prefs.edit().putBoolean(SYNC_CHIUSURA, valore).apply()
 
     /**
+     * Se un giro parte da solo poco dopo ogni movimento salvato, invece che
+     * solo alla chiusura o a intervalli.
+     *
+     * Acceso di partenza: e' quello che si aspetta chi ha appena segnato una
+     * spesa e vuole vederla sull'altro dispositivo senza premere niente. Non
+     * parte all'istante ma dopo qualche secondo di quiete - vedi
+     * `AutoSyncTrigger` nel core - cosi' otto spese segnate una via l'altra
+     * restano un giro solo e non otto.
+     */
+    var syncDopoOgniOperazione: Boolean
+        get() = prefs.getBoolean(SYNC_DOPO_OPERAZIONE, true)
+        set(valore) = prefs.edit().putBoolean(SYNC_DOPO_OPERAZIONE, valore).apply()
+
+    /**
      * Quando e' finito l'ultimo giro, comunque sia partito.
      *
      * Lo scrivono tutti e tre - il pulsante, il lavoro periodico e la chiusura
@@ -210,6 +224,7 @@ class Preferenze(context: Context) {
         private const val SYNC_WIFI = "sync_solo_wifi"
         private const val SYNC_AVVIO = "sync_all_avvio"
         private const val SYNC_CHIUSURA = "sync_alla_chiusura"
+        private const val SYNC_DOPO_OPERAZIONE = "sync_dopo_operazione"
         private const val SYNC_ULTIMO_GIRO = "sync_ultimo_giro"
         private const val SYNC_ULTIMO = "sync_ultimo_automatico"
         private const val SYNC_ULTIMO_OK = "sync_ultimo_automatico_ok"

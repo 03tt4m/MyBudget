@@ -1,6 +1,7 @@
 package it.mybudget.core.claim
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Import_batch
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.model.TxnKind
@@ -71,7 +72,7 @@ data class MigrationOutcome(
 class RefundMigration(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val claims by lazy { ClaimService(db, ledgerId, now) }

@@ -256,6 +256,13 @@ CREATE TABLE txn_line (
     base_currency  TEXT    NOT NULL,
     applied_rate   REAL,
     reference_rate REAL,
+    -- Quanto si e' davvero digitato e in quale moneta, quando e' diversa da
+    -- quella del conto (uno scontrino pagato in dollari con una carta in
+    -- euro): amount/currency restano nella moneta del conto, che e' l'unica
+    -- cosa che il saldo sa sommare, e questi due campi tengono il dato
+    -- originale solo per mostrarlo. NULL quando coincide con amount/currency.
+    entered_amount   INTEGER,
+    entered_currency TEXT    REFERENCES currency(code),
     direction      TEXT    NOT NULL,               -- out | in
     line_note      TEXT,
     sort_order     INTEGER NOT NULL DEFAULT 0,

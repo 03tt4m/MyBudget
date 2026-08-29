@@ -58,6 +58,9 @@ class TransactionAdapter(
                         ?: SyncValue.Niente),
                     "reference_rate" to (linea.reference_rate?.let { SyncValue.Decimale(it) }
                         ?: SyncValue.Niente),
+                    "entered_amount" to (linea.entered_amount?.let { SyncValue.Numero(it) }
+                        ?: SyncValue.Niente),
+                    "entered_currency" to SyncValue.di(linea.entered_currency),
                     "direction" to SyncValue.Testo(linea.direction),
                     "line_note" to SyncValue.di(linea.line_note),
                     "sort_order" to SyncValue.Numero(linea.sort_order),
@@ -142,6 +145,8 @@ class TransactionAdapter(
             base_currency = linea.testo("base_currency") ?: "EUR",
             applied_rate = linea.decimale("applied_rate"),
             reference_rate = linea.decimale("reference_rate"),
+            entered_amount = linea.numero("entered_amount"),
+            entered_currency = linea.testo("entered_currency"),
             direction = linea.testo("direction") ?: "out",
             line_note = linea.testo("line_note"),
             sort_order = linea.numero("sort_order") ?: posto.toLong(),

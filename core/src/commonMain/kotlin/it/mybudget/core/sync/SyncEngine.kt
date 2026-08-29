@@ -1,6 +1,7 @@
 package it.mybudget.core.sync
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Device
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Sync_conflict
@@ -57,7 +58,7 @@ class SyncEngine(
     private val ledgerId: String,
     private val client: SyncTransport,
     private val adattatori: List<SyncAdapter>,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     /**
@@ -96,6 +97,33 @@ class SyncEngine(
 
     fun conflittiAperti(): Int =
         db.syncQueries.countConflicts(ledgerId).executeAsOne().toInt()
+
+    /** I conflitti non ancora guardati, dal piu' recente. */
+    fun conflitti(): List<Sync_conflict> =
+        db.syncQueries.selectConflicts(ledgerId).executeAsList()
+
+    /** Segna un conflitto come guardato: resta nello storico, sparisce dall'elenco da rivedere. */
+    fun risolviConflitto(id: String) = db.syncQueries.markConflictReviewed(now(), id)
+
+    /**
+     * Le righe che il server rifiuta in modo definitivo e nessun giro
+     * successivo puo' portare via da solo: [spedisci] le lascia apposta in
+     * coda quando l'errore non e' recuperabile, cosi' si vedano invece di
+     * sparire, ma restando li' continuano a contare in [inCoda] per sempre -
+     * il "111 che non scende mai" segnalato da chi usa l'app.
+     */
+    fun bloccate(): List<it.mybudget.core.db.Sync_outbox> =
+        db.syncQueries.selectStuck(ledgerId, SOGLIA_BLOCCATA).executeAsList()
+
+    /**
+     * Toglie dalla coda una riga bloccata senza mai riuscire a spedirla.
+     *
+     * Non e' un "riprova": e' un "rinuncia", per una riga che ha gia' fallito
+     * [SOGLIA_BLOCCATA] volte con lo stesso rifiuto definitivo. Chi la scarta
+     * lo fa sapendo che quella modifica non arrivera' sul server - la si vede
+     * ancora nel dato locale, solo non si tenta piu' di mandarla.
+     */
+    fun scartaBloccata(id: Long) = db.syncQueries.deleteFromOutbox(id)
 
     /**
      * Segna che questo dispositivo esiste ed e' vivo.
@@ -442,5 +470,13 @@ class SyncEngine(
 
         /** Un tetto ai giri: un ciclo che non finisce mangerebbe il piano gratuito. */
         const val PAGINE_MASSIME = 20
+
+        /**
+         * Da quanti tentativi falliti una riga si considera bloccata e non
+         * "sta ancora provando". Cinque giri di sincronizzazione che rifiutano
+         * tutti allo stesso modo non sono sfortuna di rete, sono un payload che
+         * il server non accettera' mai.
+         */
+        const val SOGLIA_BLOCCATA = 5L
     }
 }

@@ -19,6 +19,13 @@ data class LineDraft(
     val amountBase: Long? = null,
     val appliedRate: Double? = null,
     val referenceRate: Double? = null,
+    /**
+     * Quanto si e' davvero digitato, quando e' in una moneta diversa da
+     * quella del conto - uno scontrino pagato in dollari con una carta in
+     * euro. Nullo nel caso normale, in cui coincide con [amount]/[currency].
+     */
+    val enteredAmount: Long? = null,
+    val enteredCurrency: String? = null,
     val note: String? = null,
 ) {
     val effectiveBase: Long get() = amountBase ?: amount

@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import it.mybudget.core.db.Exchange_rate
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.MyBudgetDb
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
@@ -34,7 +35,7 @@ private data class FrankfurterResponse(
 class ExchangeRateService(
     private val db: MyBudgetDb,
     private val http: HttpClient,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     /** Il decimali con cui si scrive una valuta: 0 per lo yen, 2 per quasi tutte le altre. */

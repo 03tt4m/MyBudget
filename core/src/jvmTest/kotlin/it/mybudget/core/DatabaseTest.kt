@@ -104,6 +104,7 @@ class DatabaseTest {
             category_id = categoryId, amount = amount, currency = currency,
             amount_base = amountBase, base_currency = "EUR",
             applied_rate = appliedRate, reference_rate = referenceRate,
+            entered_amount = null, entered_currency = null,
             direction = direction.code, line_note = null, sort_order = order,
             updated_at = now, deleted_at = null, modified_by = null,
         )

@@ -156,6 +156,54 @@ fun EditorTransazione(
     }
     var voceInModifica by remember { mutableStateOf<Pair<Int?, LineDraft>?>(null) }
 
+    // I tassi dalla valuta scelta verso ognuna delle monete dei conti
+    // coinvolti: il saldo somma "amount" senza guardare la moneta, quindi
+    // ogni riga deve arrivare gia' scritta nella valuta DEL SUO conto, non in
+    // quella scelta per il movimento - che puo' essere diversa quando si
+    // paga uno scontrino in una moneta con una carta in un'altra.
+    var tassiConto by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(valuta, data, contoScelto?.currency, arrivoScelto?.currency, voci) {
+        val serve = buildSet {
+            contoScelto?.currency?.let { add(it) }
+            if (tipo == TxnKind.TRANSFER) arrivoScelto?.currency?.let { add(it) }
+            voci.forEach { v -> conti.firstOrNull { it.id == v.accountId }?.currency?.let { add(it) } }
+        } - valuta
+        tassiConto = serve.mapNotNull { destinazione ->
+            container.exchangeRates.rate(data, valuta, destinazione)?.let { destinazione to it }
+        }.toMap()
+    }
+
+    fun importoNelConto(importoValuta: Long, valutaConto: String): Long =
+        if (valuta == valutaConto) importoValuta
+        else tassiConto[valutaConto]?.let {
+            container.exchangeRates.convert(importoValuta, it, valuta, valutaConto)
+        } ?: importoValuta
+
+    /**
+     * Una riga pronta per il database: importo e valuta sempre in quelli del
+     * conto scelto, con l'eventuale importo digitato tenuto da parte solo per
+     * mostrarlo - mai per farci la somma.
+     */
+    fun rigaPerConto(
+        accountId: String,
+        categoryId: String?,
+        segno: Int,
+        importoValuta: Long,
+        base: Long,
+        appliedRate: Double? = null,
+        referenceRate: Double? = null,
+    ): LineDraft {
+        val valutaConto = conti.firstOrNull { it.id == accountId }?.currency ?: valuta
+        val importoConto = importoNelConto(importoValuta, valutaConto)
+        return LineDraft(
+            accountId, categoryId,
+            amount = segno * importoConto, currency = valutaConto,
+            amountBase = segno * base, appliedRate = appliedRate, referenceRate = referenceRate,
+            enteredAmount = if (valutaConto == valuta) null else segno * importoValuta,
+            enteredCurrency = if (valutaConto == valuta) null else valuta,
+        )
+    }
+
     var revisioneCrediti by remember { mutableStateOf(0) }
     val rimborsate = remember(esistente, revisioneCrediti) {
         esistente?.id?.let { container.claims.reimbursedBy(it) }.orEmpty()
@@ -232,7 +280,14 @@ fun EditorTransazione(
     }
 
     fun vociInValuta(): List<LineDraft> = voci.map { v ->
-        v.copy(currency = valuta, amountBase = baseAutomatica(v.amount) ?: v.amount)
+        val valutaConto = conti.firstOrNull { it.id == v.accountId }?.currency ?: valuta
+        val importoConto = importoNelConto(v.amount, valutaConto)
+        v.copy(
+            amount = importoConto, currency = valutaConto,
+            amountBase = baseAutomatica(v.amount) ?: v.amount,
+            enteredAmount = if (valutaConto == valuta) null else v.amount,
+            enteredCurrency = if (valutaConto == valuta) null else valuta,
+        )
     }
 
     fun importoCorrente(): Long = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta)) ?: 0L
@@ -249,7 +304,7 @@ fun EditorTransazione(
                     else -> tassoArrivo?.let { container.exchangeRates.convert(imp, it, valuta, valutaArrivo) } ?: imp
                 }
                 listOf(
-                    LineDraft(contoId.orEmpty(), null, amount = -imp, currency = valuta, amountBase = -baseOrigine),
+                    rigaPerConto(contoId.orEmpty(), null, -1, imp, baseOrigine),
                     LineDraft(
                         contoDestinazione.orEmpty(), null, amount = importoArrivo,
                         currency = valutaArrivo, amountBase = baseOrigine,
@@ -259,18 +314,18 @@ fun EditorTransazione(
             TxnKind.INCOME -> {
                 val base = baseEffettiva(imp)
                 listOf(
-                    LineDraft(
-                        contoId.orEmpty(), categoriaId, amount = imp, currency = valuta,
-                        amountBase = base, appliedRate = tassoApplicato(imp, base), referenceRate = tassoRiferimento,
+                    rigaPerConto(
+                        contoId.orEmpty(), categoriaId, 1, imp, base,
+                        tassoApplicato(imp, base), tassoRiferimento,
                     )
                 ) + vociInValuta()
             }
             else -> {
                 val base = baseEffettiva(imp)
                 listOf(
-                    LineDraft(
-                        contoId.orEmpty(), categoriaId, amount = -imp, currency = valuta,
-                        amountBase = -base, appliedRate = tassoApplicato(imp, base), referenceRate = tassoRiferimento,
+                    rigaPerConto(
+                        contoId.orEmpty(), categoriaId, -1, imp, base,
+                        tassoApplicato(imp, base), tassoRiferimento,
                     )
                 ) + vociInValuta()
             }
@@ -287,8 +342,12 @@ fun EditorTransazione(
                 val persona = rimborsoPersonaId
                 if (persona == null) guai += "Hai segnato la spesa da farsi rimborsare ma non hai detto da chi."
                 else {
-                    val atteso = leggiImportoTesto(rimborsoAtteso, "EUR") ?: importoCorrente()
-                    val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data)
+                    // Il credito e' in quello che si aspetta indietro: quanto e'
+                    // stato scritto sul conto, non quanto costava lo scontrino -
+                    // i due possono differire pagando in un'altra valuta, ed e'
+                    // il conto quello da cui i soldi rientrano davvero.
+                    val atteso = leggiImportoTesto(rimborsoAtteso, prima.currency) ?: kotlin.math.abs(prima.amount)
+                    val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data, prima.currency)
                     if (esito is ClaimResult.Invalid) guai += esito.problems
                 }
             } else container.claims.removeClaimFromLine(prima.id)
@@ -308,7 +367,10 @@ fun EditorTransazione(
         when (val esito = container.transactions.save(costruisci())) {
             is SaveResult.Saved -> {
                 val guai = salvaCreditiEsalvature(esito.id)
-                if (guai.isEmpty()) onChiudi() else problemi = guai
+                if (guai.isEmpty()) {
+                    container.autoSync.segnala()
+                    onChiudi()
+                } else problemi = guai
             }
             is SaveResult.Invalid -> problemi = esito.problems
         }
@@ -430,6 +492,7 @@ fun EditorTransazione(
             confirmButton = {
                 TextButton(onClick = {
                     esistente?.id?.let { container.transactions.delete(it) }
+                    container.autoSync.segnala()
                     confermaCancellazione = false
                     onChiudi()
                 }) { Text("Elimina") }
@@ -509,6 +572,20 @@ fun EditorTransazione(
                         Text(
                             "Espressione non riconosciuta.", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    // Quanto muove davvero il conto, quando si digita in un'altra
+                    // valuta: e' questo l'importo che conta per il saldo, non
+                    // quello scritto sopra, che resta quello dello scontrino.
+                    val valutaConto = contoScelto?.currency
+                    if (valutaConto != null && valuta != valutaConto) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "= ${importo(importoNelConto(importoCorrente(), valutaConto), valutaConto, valutaConto, container.exchangeRates.decimalsOf(valutaConto))} sul conto",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
 

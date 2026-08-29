@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -57,6 +59,8 @@ import it.mybudget.core.notify.NotificationFrequency
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.notify.NotificationSetting
 import it.mybudget.core.setup.QuantoCancellato
+import it.mybudget.core.sync.ConflictView
+import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.sync.SyncStato
 
@@ -98,6 +102,12 @@ fun SchermataImpostazioni(
     /** Com'e' andato l'ultimo giro, o nullo se non se n'e' ancora fatto uno. */
     esitoSync: SyncReport?,
     onSincronizza: () -> Unit,
+    /** Le righe che il server rifiuta sempre e nessun giro in piu' sbloccherebbe. */
+    righeBloccate: List<RigaBloccata>,
+    onScartaBloccata: (Long) -> Unit,
+    /** Le modifiche perse perche' un altro dispositivo aveva scritto una versione piu' recente. */
+    conflitti: List<ConflictView>,
+    onRisolviConflitto: (String) -> Unit,
     onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
     /** L'export sta in una schermata sua: sono tre scelte e un pulsante. */
@@ -115,6 +125,9 @@ fun SchermataImpostazioni(
     var confermaRevoca by remember { mutableStateOf(false) }
     var confermaSvuota by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
+    var mostraBloccate by remember { mutableStateOf(false) }
+    var mostraConflitti by remember { mutableStateOf(false) }
+    var conflittoAperto by remember { mutableStateOf<ConflictView?>(null) }
     /** Se lo svuotamento deve arrivare anche al server e agli altri dispositivi. */
     var svuotaDappertutto by remember { mutableStateOf(false) }
     // La spunta e' il freno: non serve a raccogliere una promessa, serve a
@@ -305,6 +318,115 @@ fun SchermataImpostazioni(
         )
     }
 
+    if (mostraBloccate) {
+        AlertDialog(
+            onDismissRequest = { mostraBloccate = false },
+            title = { Text("Fermo in coda") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Il server rifiuta sempre queste righe, con lo stesso errore. " +
+                            "Scartarle non tocca il dato qui sul telefono: smette solo di " +
+                            "tentare di mandarle.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    righeBloccate.forEach { riga ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    riga.entita?.name ?: riga.entityId,
+                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    "${riga.tentativi} tentativi" +
+                                        (riga.ultimoErrore?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            TextButton(onClick = { onScartaBloccata(riga.id) }) { Text("Scarta") }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mostraBloccate = false }) { Text("Chiudi") }
+            },
+        )
+    }
+
+    if (mostraConflitti) {
+        AlertDialog(
+            onDismissRequest = { mostraConflitti = false },
+            title = { Text("Sovrascritte da un altro dispositivo") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Su ognuna hanno scritto sia questo telefono sia un altro dispositivo: " +
+                            "ha vinto la modifica più recente, e quella scartata resta qui sotto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    conflitti.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { conflittoAperto = c }.padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                c.entita?.name ?: c.entityId,
+                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text("Apri", color = MaterialTheme.colorScheme.primary)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mostraConflitti = false }) { Text("Chiudi") }
+            },
+        )
+    }
+
+    conflittoAperto?.let { c ->
+        AlertDialog(
+            onDismissRequest = { conflittoAperto = null },
+            title = { Text(c.entita?.name ?: c.entityId) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text("Versione vincente (rimasta)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                    Text(c.vincenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Versione scartata (persa)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
+                    Text(c.perdenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRisolviConflitto(c.id)
+                    conflittoAperto = null
+                    if (conflitti.size <= 1) mostraConflitti = false
+                }) { Text("Segna vista") }
+            },
+            dismissButton = {
+                TextButton(onClick = { conflittoAperto = null }) { Text("Chiudi") }
+            },
+        )
+    }
+
     Column(Modifier.fillMaxSize()) {
         BarraSuperiore(titolo = "Impostazioni", onApriMenu = onApriMenu)
 
@@ -470,11 +592,33 @@ fun SchermataImpostazioni(
                                         (if (statoSync.conflitti == 1) "modifica è stata"
                                         else "modifiche sono state") +
                                         " sovrascritta da una più recente fatta altrove. " +
-                                        "La versione scartata è conservata: la schermata " +
-                                        "per rileggerla non c'è ancora.",
+                                        "La versione scartata è conservata.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(onClick = { mostraConflitti = true }) {
+                                    Text("Guarda cosa è stato sovrascritto")
+                                }
+                            }
+                            if (righeBloccate.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    // E' la spiegazione di "il numero in coda non " +
+                                    // scende mai": il server rifiuta queste sempre
+                                    // allo stesso modo, e nessun giro le porta via.
+                                    "${righeBloccate.size} " +
+                                        (if (righeBloccate.size == 1) "modifica è ferma"
+                                        else "modifiche sono ferme") +
+                                        " in coda: il server le rifiuta sempre, e continuano " +
+                                        "a contare senza mai partire.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(onClick = { mostraBloccate = true }) {
+                                    Text("Guarda cosa è fermo")
+                                }
                             }
 
                             Spacer(Modifier.height(12.dp))
@@ -521,6 +665,15 @@ fun SchermataImpostazioni(
 
                             Spacer(Modifier.height(6.dp))
                             HorizontalDivider()
+                            SpuntaConNota(
+                                titolo = "Dopo ogni movimento",
+                                nota = "Un giro parte da solo pochi secondi dopo aver " +
+                                    "segnato o cancellato qualcosa, cosi' non serve premere " +
+                                    "\"Sincronizza adesso\" ogni volta. Segnandone parecchi " +
+                                    "uno via l'altro resta comunque un giro solo.",
+                                valore = remember(revisione) { preferenze.syncDopoOgniOperazione },
+                                onCambia = { preferenze.syncDopoOgniOperazione = it; revisione++ },
+                            )
                             SpuntaConNota(
                                 titolo = "Quando chiudi l'app",
                                 nota = "È il momento in cui hai appena finito di segnare, " +

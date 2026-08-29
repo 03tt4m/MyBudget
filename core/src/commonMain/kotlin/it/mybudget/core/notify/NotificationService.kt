@@ -1,6 +1,7 @@
 package it.mybudget.core.notify
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.budget.BudgetService
 import it.mybudget.core.budget.StatoBudget
@@ -235,7 +236,7 @@ data class PendingNotification(
 class NotificationService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val conti by lazy { AccountService(db, ledgerId) }

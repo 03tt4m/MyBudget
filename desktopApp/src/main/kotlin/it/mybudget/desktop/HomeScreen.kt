@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,6 +72,7 @@ import it.mybudget.core.home.oggi
 import it.mybudget.core.home.variazione
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.sync.ConflictView
 import it.mybudget.core.sync.SyncReport
 import kotlinx.datetime.LocalDate
 
@@ -146,6 +148,11 @@ fun HomeScreen(
     // Cresce a ogni ricategorizzazione: forza a rileggere saldi e riepiloghi,
     // che altrimenti resterebbero quelli di prima dello spostamento.
     var revisione by remember { mutableStateOf(0) }
+    var mostraBloccate by remember { mutableStateOf(false) }
+    val righeBloccate = remember(revisione, esitoSync) { container.sync.righeBloccate() }
+    var mostraConflitti by remember { mutableStateOf(false) }
+    var conflittoAperto by remember { mutableStateOf<ConflictView?>(null) }
+    val conflitti = remember(revisione, esitoSync) { container.sync.conflitti() }
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
@@ -223,7 +230,136 @@ fun HomeScreen(
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (righeBloccate.isNotEmpty()) {
+            Text(
+                // La spiegazione di "in coda non scende mai": il server
+                // rifiuta queste sempre allo stesso modo.
+                "${righeBloccate.size} ferme in coda: il server le rifiuta sempre — " +
+                    "guarda cosa è fermo",
+                Modifier.padding(horizontal = 28.dp, vertical = 4.dp).fillMaxWidth()
+                    .clickable { mostraBloccate = true },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (conflitti.isNotEmpty()) {
+            Text(
+                "${conflitti.size} sovrascritte da un altro dispositivo — guarda cosa è cambiato",
+                Modifier.padding(horizontal = 28.dp, vertical = 4.dp).fillMaxWidth()
+                    .clickable { mostraConflitti = true },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         HorizontalDivider()
+
+        if (mostraBloccate) {
+            AlertDialog(
+                onDismissRequest = { mostraBloccate = false },
+                title = { Text("Fermo in coda") },
+                text = {
+                    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                        Text(
+                            "Il server rifiuta sempre queste righe, con lo stesso errore. " +
+                                "Scartarle non tocca il dato qui sul computer: smette solo " +
+                                "di tentare di mandarle.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        righeBloccate.forEach { riga ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        riga.entita?.name ?: riga.entityId,
+                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        "${riga.tentativi} tentativi" +
+                                            (riga.ultimoErrore?.let { " · $it" } ?: ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    container.sync.scartaBloccata(riga.id)
+                                    revisione++
+                                }) { Text("Scarta") }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { mostraBloccate = false }) { Text("Chiudi") }
+                },
+            )
+        }
+
+        if (mostraConflitti) {
+            AlertDialog(
+                onDismissRequest = { mostraConflitti = false },
+                title = { Text("Sovrascritte da un altro dispositivo") },
+                text = {
+                    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                        Text(
+                            "Su ognuna hanno scritto sia questo computer sia un altro dispositivo: " +
+                                "ha vinto la modifica più recente, e quella scartata resta qui sotto.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        conflitti.forEach { c ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { conflittoAperto = c }.padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(c.entita?.name ?: c.entityId, fontWeight = FontWeight.Medium)
+                                Text("Apri", color = MaterialTheme.colorScheme.primary)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { mostraConflitti = false }) { Text("Chiudi") }
+                },
+            )
+        }
+
+        conflittoAperto?.let { c ->
+            AlertDialog(
+                onDismissRequest = { conflittoAperto = null },
+                title = { Text(c.entita?.name ?: c.entityId) },
+                text = {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        Text("Versione vincente (rimasta)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text(c.vincenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Versione scartata (persa)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
+                        Text(c.perdenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        container.sync.risolviConflitto(c.id)
+                        revisione++
+                        conflittoAperto = null
+                        if (conflitti.size <= 1) mostraConflitti = false
+                    }) { Text("Segna vista") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { conflittoAperto = null }) { Text("Chiudi") }
+                },
+            )
+        }
 
         Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(

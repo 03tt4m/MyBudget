@@ -57,18 +57,47 @@ fun main() = application {
     // la X della finestra deve chiederlo, non chiudere e basta.
     var contenutoNonSalvato by remember { mutableStateOf(false) }
     var confermaChiusura by remember { mutableStateOf(false) }
+    // Vero mentre si sincronizza prima di uscire davvero: il computer resta
+    // acceso finche' non si chiude la finestra, al contrario del telefono, ed
+    // e' il momento buono per non lasciare niente indietro in coda.
+    var chiudendo by remember { mutableStateOf(false) }
+    val scopeChiusura = rememberCoroutineScope()
+
+    fun chiudiDavvero() {
+        if (chiudendo) return
+        chiudendo = true
+        scopeChiusura.launch {
+            if (container.sync.configurata) {
+                container.sync.sincronizza(
+                    deviceId = container.idDispositivo,
+                    etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                )
+            }
+            exitApplication()
+        }
+    }
 
     Window(
-        onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else exitApplication() },
+        onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
         state = state, title = "MyBudget",
     ) {
         val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
         MaterialTheme(colorScheme = colors) {
             Surface(Modifier.fillMaxSize()) {
-                if (confermaChiusura) {
-                    DialogoConfermaUscita(onScarta = ::exitApplication, onAnnulla = { confermaChiusura = false })
+                when {
+                    chiudendo -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Spacer(Modifier.height(12.dp))
+                            Text("Sincronizzazione prima di uscire...")
+                        }
+                    }
+                    confermaChiusura -> {
+                        DialogoConfermaUscita(onScarta = ::chiudiDavvero, onAnnulla = { confermaChiusura = false })
+                        Root(container, onModificatoCambia = { contenutoNonSalvato = it })
+                    }
+                    else -> Root(container, onModificatoCambia = { contenutoNonSalvato = it })
                 }
-                Root(container, onModificatoCambia = { contenutoNonSalvato = it })
             }
         }
     }

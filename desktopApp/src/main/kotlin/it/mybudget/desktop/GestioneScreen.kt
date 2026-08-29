@@ -270,14 +270,16 @@ private fun DialogoConto(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(
-                        valuta, {}, Modifier.fillMaxWidth().clickable { menuValuta = true },
-                        label = { Text("Valuta") }, readOnly = true, singleLine = true,
+                OutlinedTextField(
+                    valuta, {}, Modifier.fillMaxWidth().clickable { menuValuta = true },
+                    label = { Text("Valuta") }, readOnly = true, singleLine = true,
+                )
+                if (menuValuta) {
+                    SelettoreValutaDialog(
+                        valute = valute,
+                        onScegli = { valuta = it; menuValuta = false },
+                        onChiudi = { menuValuta = false },
                     )
-                    DropdownMenu(menuValuta, { menuValuta = false }, modifier = Modifier.heightIn(max = 400.dp)) {
-                        valute.forEach { v -> DropdownMenuItem(text = { Text("${v.code} — ${v.name}") }, onClick = { valuta = v.code; menuValuta = false }) }
-                    }
                 }
                 if (conto == null) {
                     Spacer(Modifier.height(8.dp))

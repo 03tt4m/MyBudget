@@ -19,11 +19,16 @@ import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.search.SearchService
+import it.mybudget.core.sync.AutoSyncTrigger
 import it.mybudget.core.sync.SyncFactory
+import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.txn.SuggestionService
 import it.mybudget.core.txn.TransactionService
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.setup.ResetService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Le dipendenze dell'applicazione, costruite una volta sola.
@@ -62,6 +67,22 @@ class AppContainer(context: Context) {
     val search: SearchService by lazy { SearchService(db, ledgerId) }
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
     val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
+
+    private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Chiamato dopo ogni salvataggio che conta - un movimento, un conto, una
+     * categoria - per far partire da sola la sincronizzazione poco dopo,
+     * invece di aspettare il pulsante o il lavoro periodico.
+     */
+    val autoSync: AutoSyncTrigger by lazy {
+        val preferenze = Preferenze(context)
+        AutoSyncTrigger(scopeSync) {
+            if (preferenze.syncDopoOgniOperazione && sync.configurata) {
+                sync.sincronizza(deviceId = preferenze.idDispositivo, etichetta = android.os.Build.MODEL)
+            } else SyncReport()
+        }
+    }
 
     /**
      * Svuotare tutto e ripartire.

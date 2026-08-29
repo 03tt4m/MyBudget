@@ -1,0 +1,14 @@
+-- MyBudget - migrazione 5 -> 6
+--
+-- Quanto si e' davvero digitato per una riga e in quale moneta, quando e'
+-- diversa da quella del conto: uno scontrino pagato in dollari con una carta
+-- in euro. Prima d'ora l'editor scriveva in `amount`/`currency` l'importo
+-- cosi' come digitato, nella moneta scelta per il movimento, anche quando il
+-- conto ne aveva un'altra - e il saldo, che somma `amount` senza guardare la
+-- moneta, sballava esattamente di quella differenza. Da qui in avanti
+-- `amount`/`currency` restano sempre nella moneta del conto, ed
+-- `entered_amount`/`entered_currency` tengono il dato originale solo per
+-- mostrarlo. Nascono vuoti: le righe gia' scritte non si toccano, restano
+-- con l'eventuale importo sbagliato di prima.
+ALTER TABLE txn_line ADD COLUMN entered_amount INTEGER;
+ALTER TABLE txn_line ADD COLUMN entered_currency TEXT REFERENCES currency(code);

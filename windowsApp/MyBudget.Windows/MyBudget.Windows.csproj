@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Il rifacimento nativo Windows (WinUI 3), pensato allo stesso modo delle
+    due app Compose: la logica resta nel core condiviso (Kotlin, compilato
+    qui come una libreria nativa - vedi CoreNative.dll qui sotto), e questo
+    progetto e' solo l'interfaccia, in controlli Windows veri e non disegnati
+    a mano da un motore grafico.
+
+    Non impacchettata (WindowsPackageType=None): un eseguibile normale, senza
+    MSIX ne' certificati di firma - piu' semplice mentre le schermate si
+    scrivono una alla volta. L'impacchettamento si puo' aggiungere quando
+    l'app e' pronta per essere consegnata.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>MyBudget.Windows</RootNamespace>
+    <AssemblyName>MyBudget</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260101001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
+  </ItemGroup>
+
+  <!--
+    La libreria nativa del core (compilata da Gradle, non da questo
+    progetto) e la sqlite3.dll da cui dipende: entrambe copiate accanto
+    all'eseguibile, cosi' i P/Invoke la trovano senza bisogno di installarla
+    da nessuna parte.
+  -->
+  <ItemGroup>
+    <None Include="..\..\core\build\bin\mingwX64\releaseShared\mybudgetcore.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>mybudgetcore.dll</Link>
+    </None>
+    <None Include="..\..\native-libs\sqlite3\sqlite3.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>sqlite3.dll</Link>
+    </None>
+  </ItemGroup>
+
+</Project>

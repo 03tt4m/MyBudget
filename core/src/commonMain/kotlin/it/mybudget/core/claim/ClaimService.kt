@@ -1,6 +1,7 @@
 package it.mybudget.core.claim
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Claim
 import it.mybudget.core.db.Claim_settlement
 import it.mybudget.core.db.MyBudgetDb
@@ -155,7 +156,7 @@ sealed interface ClaimResult {
 class ClaimService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     // ------------------------------------------------------------------ persone

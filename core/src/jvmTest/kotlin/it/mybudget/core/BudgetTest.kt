@@ -475,6 +475,7 @@ class BudgetTest {
                 amount = centesimi, currency = "EUR",
                 amount_base = centesimi, base_currency = "EUR",
                 applied_rate = null, reference_rate = null,
+                entered_amount = null, entered_currency = null,
                 direction = if (centesimi < 0) LineDirection.OUT.code else LineDirection.IN.code,
                 line_note = null, sort_order = 0,
                 updated_at = now, deleted_at = null, modified_by = null,

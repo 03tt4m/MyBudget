@@ -1,6 +1,7 @@
 package it.mybudget.core.sync
 
 import it.mybudget.core.auth.AuthRepository
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.config.AppConfig
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.net.createHttpClient
@@ -26,7 +27,7 @@ class SyncFactory(
     private val auth: AuthRepository,
     private val piattaforma: String,
     private val projectId: String = AppConfig.FIREBASE_PROJECT_ID,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val http by lazy { createHttpClient() }
@@ -236,11 +237,72 @@ class SyncFactory(
     /** Quanto c'e' fermo in coda e quanti conflitti aspettano di essere guardati. */
     fun stato(): SyncStato {
         val motore = motore()
-        return SyncStato(inCoda = motore.inCoda(), conflitti = motore.conflittiAperti())
+        return SyncStato(
+            inCoda = motore.inCoda(),
+            conflitti = motore.conflittiAperti(),
+            bloccate = motore.bloccate().size,
+        )
     }
+
+    /**
+     * Le righe rimaste ferme in coda: il server le rifiuta sempre allo stesso
+     * modo, e nessun giro in piu' le fara' passare. E' quello che spiega un
+     * "in coda" che non scende mai nonostante ogni sincronizzazione dica
+     * "riuscita".
+     */
+    fun righeBloccate(): List<RigaBloccata> = motore().bloccate().map {
+        RigaBloccata(
+            id = it.id,
+            entita = SyncEntity.from(it.entity),
+            entityId = it.entity_id,
+            tentativi = it.attempts.toInt(),
+            ultimoErrore = it.last_error,
+        )
+    }
+
+    /** Rinuncia a spedire una riga bloccata: resta cosi' com'e' in locale, e basta. */
+    fun scartaBloccata(id: Long) = motore().scartaBloccata(id)
+
+    /** I conflitti non ancora guardati, con dentro la versione persa e quella vincente. */
+    fun conflitti(): List<ConflictView> = motore().conflitti().map {
+        ConflictView(
+            id = it.id,
+            entita = SyncEntity.from(it.entity),
+            entityId = it.entity_id,
+            perdenteJson = it.losing_json,
+            vincenteJson = it.winning_json,
+            rilevatoIl = it.detected_at,
+        )
+    }
+
+    /** Segna un conflitto come guardato. */
+    fun risolviConflitto(id: String) = motore().risolviConflitto(id)
 }
 
+/** Un conflitto come lo si mostra a chi deve solo prenderne atto. */
+data class ConflictView(
+    val id: String,
+    val entita: SyncEntity?,
+    val entityId: String,
+    /** La versione scartata, cosi' com'era: un JSON piatto, per essere letto e non rielaborato. */
+    val perdenteJson: String,
+    /** La versione che ha vinto ed e' quella rimasta. */
+    val vincenteJson: String,
+    val rilevatoIl: Long,
+)
+
 /** Come sta la sincronizzazione, senza toccare la rete. */
-data class SyncStato(val inCoda: Int, val conflitti: Int) {
+data class SyncStato(val inCoda: Int, val conflitti: Int, val bloccate: Int = 0) {
     val tuttoAPosto: Boolean get() = inCoda == 0 && conflitti == 0
+    /** In coda ma che non si muove: il vero "111 che non scende mai". */
+    val ferma: Boolean get() = bloccate > 0 && bloccate >= inCoda
 }
+
+/** Una riga ferma in coda, come la si mostra a chi deve decidere se scartarla. */
+data class RigaBloccata(
+    val id: Long,
+    val entita: SyncEntity?,
+    val entityId: String,
+    val tentativi: Int,
+    val ultimoErrore: String?,
+)

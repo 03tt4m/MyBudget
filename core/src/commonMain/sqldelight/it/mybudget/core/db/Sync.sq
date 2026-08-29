@@ -423,8 +423,8 @@ syncTxnLineById:
 SELECT * FROM txn_line WHERE id = :id;
 
 syncUpsertTxnLine:
-INSERT INTO txn_line (id, txn_id, ledger_id, account_id, category_id, amount, currency, amount_base, base_currency, applied_rate, reference_rate, direction, line_note, sort_order, updated_at, deleted_at, modified_by)
-VALUES (:id, :txn_id, :ledger_id, :account_id, :category_id, :amount, :currency, :amount_base, :base_currency, :applied_rate, :reference_rate, :direction, :line_note, :sort_order, :updated_at, :deleted_at, :modified_by)
+INSERT INTO txn_line (id, txn_id, ledger_id, account_id, category_id, amount, currency, amount_base, base_currency, applied_rate, reference_rate, entered_amount, entered_currency, direction, line_note, sort_order, updated_at, deleted_at, modified_by)
+VALUES (:id, :txn_id, :ledger_id, :account_id, :category_id, :amount, :currency, :amount_base, :base_currency, :applied_rate, :reference_rate, :entered_amount, :entered_currency, :direction, :line_note, :sort_order, :updated_at, :deleted_at, :modified_by)
 ON CONFLICT(id) DO UPDATE SET
     txn_id = excluded.txn_id,
     ledger_id = excluded.ledger_id,
@@ -436,6 +436,8 @@ ON CONFLICT(id) DO UPDATE SET
     base_currency = excluded.base_currency,
     applied_rate = excluded.applied_rate,
     reference_rate = excluded.reference_rate,
+    entered_amount = excluded.entered_amount,
+    entered_currency = excluded.entered_currency,
     direction = excluded.direction,
     line_note = excluded.line_note,
     sort_order = excluded.sort_order,

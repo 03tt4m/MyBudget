@@ -133,6 +133,8 @@ class ImportRunner(
                             base_currency = plan.baseCurrency,
                             applied_rate = tasso(movimento),
                             reference_rate = null,
+                            entered_amount = null,
+                            entered_currency = null,
                             direction = if (movimento.income) LineDirection.IN.code
                             else LineDirection.OUT.code,
                             line_note = null,
@@ -176,6 +178,7 @@ class ImportRunner(
                         amount = -bonifico.amountOut, currency = bonifico.currencyOut,
                         amount_base = -baseUscita, base_currency = plan.baseCurrency,
                         applied_rate = null, reference_rate = null,
+                        entered_amount = null, entered_currency = null,
                         direction = LineDirection.OUT.code, line_note = null, sort_order = 0,
                         updated_at = istante, deleted_at = null, modified_by = null,
                     )
@@ -191,6 +194,7 @@ class ImportRunner(
                             bonifico.amountIn.toDouble() / bonifico.amountOut
                         } else null,
                         reference_rate = null,
+                        entered_amount = null, entered_currency = null,
                         direction = LineDirection.IN.code, line_note = null, sort_order = 1,
                         updated_at = istante, deleted_at = null, modified_by = null,
                     )

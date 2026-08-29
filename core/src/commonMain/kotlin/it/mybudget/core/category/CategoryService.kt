@@ -1,6 +1,7 @@
 package it.mybudget.core.category
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Category
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Tag
@@ -86,7 +87,7 @@ sealed interface CategoryResult {
 class CategoryService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     // ------------------------------------------------------------------ letture

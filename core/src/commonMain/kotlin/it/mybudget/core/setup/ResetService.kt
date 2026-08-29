@@ -1,6 +1,7 @@
 package it.mybudget.core.setup
 
 import it.mybudget.core.auth.AuthSession
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.MyBudgetDb
 
 /**
@@ -44,7 +45,7 @@ data class QuantoCancellato(
  */
 class ResetService(
     private val db: MyBudgetDb,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val ledgers = LedgerService(db)

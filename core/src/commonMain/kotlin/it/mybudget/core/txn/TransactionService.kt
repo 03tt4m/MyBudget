@@ -1,6 +1,7 @@
 package it.mybudget.core.txn
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Txn
@@ -28,7 +29,7 @@ sealed interface SaveResult {
 class TransactionService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     // I crediti nascono dalle righe di questa transazione, quindi vanno tenuti
@@ -106,6 +107,8 @@ class TransactionService(
                             base_currency = valutaBase,
                             applied_rate = riga.appliedRate,
                             reference_rate = riga.referenceRate,
+                            entered_amount = riga.enteredAmount,
+                            entered_currency = riga.enteredCurrency,
                             direction = verso,
                             line_note = riga.note,
                             sort_order = indice.toLong(),
@@ -124,6 +127,8 @@ class TransactionService(
                         baseCurrency = valutaBase,
                         appliedRate = riga.appliedRate,
                         referenceRate = riga.referenceRate,
+                        enteredAmount = riga.enteredAmount,
+                        enteredCurrency = riga.enteredCurrency,
                         direction = verso,
                         lineNote = riga.note,
                         sortOrder = indice.toLong(),
@@ -203,6 +208,8 @@ class TransactionService(
                 amountBase = r.amount_base,
                 appliedRate = r.applied_rate,
                 referenceRate = r.reference_rate,
+                enteredAmount = r.entered_amount,
+                enteredCurrency = r.entered_currency,
                 note = r.line_note,
             )
         }

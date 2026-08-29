@@ -503,6 +503,7 @@ private fun SchedaConto(
     var dialogoApertura by remember { mutableStateOf(false) }
     var dialogoRettifica by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
+    var selettoreValuta by remember { mutableStateOf(false) }
 
     val simbolo = simboli[valuta] ?: valuta
 
@@ -517,11 +518,22 @@ private fun SchedaConto(
         when {
             dialogoApertura -> dialogoApertura = false
             dialogoRettifica -> dialogoRettifica = false
+            selettoreValuta -> selettoreValuta = false
             else -> indietroVerificando()
         }
     }
     if (confermaUscita) {
         DialogoConfermaUscita(onScarta = { confermaUscita = false; onIndietro() }, onAnnulla = { confermaUscita = false })
+    }
+
+    if (selettoreValuta) {
+        SelettoreValuta(
+            valute = valute,
+            selezionata = valuta,
+            onScegli = { valuta = it; selettoreValuta = false },
+            onChiudi = { selettoreValuta = false },
+        )
+        return
     }
 
     fun modulo() = AccountDraft(
@@ -649,16 +661,15 @@ private fun SchedaConto(
 
         item {
             Etichetta("Valuta")
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                valute.forEach { c ->
-                    FilterChip(
-                        selected = c.code == valuta,
-                        onClick = { valuta = c.code },
-                        label = { Text("${c.code} ${c.symbol.orEmpty()}".trim()) },
-                    )
+            val scelta = valute.firstOrNull { it.code == valuta }
+            Card(Modifier.fillMaxWidth().clickable { selettoreValuta = true }) {
+                Row(
+                    Modifier.padding(14.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${valuta}${scelta?.symbol?.let { " $it" }.orEmpty()}", fontWeight = FontWeight.Medium)
+                    Text("Cambia", color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

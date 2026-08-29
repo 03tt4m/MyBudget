@@ -17,9 +17,14 @@ import it.mybudget.core.export.ExportService
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.AutoSyncTrigger
 import it.mybudget.core.sync.SyncFactory
+import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.txn.SuggestionService
 import it.mybudget.core.txn.TransactionService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
 /**
@@ -73,6 +78,21 @@ class AppContainer {
         val salvato = if (file.isFile) file.readText().trim() else ""
         if (salvato.isNotBlank()) salvato
         else it.mybudget.core.Ids.new().also { file.writeText(it) }
+    }
+
+    private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Chiamato dopo ogni salvataggio che conta, per far partire da sola la
+     * sincronizzazione poco dopo invece di aspettare il pulsante - lo stesso
+     * meccanismo di Android, vedi `AutoSyncTrigger` nel core.
+     */
+    val autoSync: AutoSyncTrigger by lazy {
+        AutoSyncTrigger(scopeSync) {
+            if (sync.configurata) {
+                sync.sincronizza(deviceId = idDispositivo, etichetta = System.getenv("COMPUTERNAME") ?: "Windows")
+            } else SyncReport()
+        }
     }
 
     companion object {

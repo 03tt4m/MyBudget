@@ -318,6 +318,7 @@ UPDATE txn_line
 SET account_id = :accountId, category_id = :categoryId, amount = :amount,
     currency = :currency, amount_base = :amountBase, base_currency = :baseCurrency,
     applied_rate = :appliedRate, reference_rate = :referenceRate,
+    entered_amount = :enteredAmount, entered_currency = :enteredCurrency,
     direction = :direction, line_note = :lineNote, sort_order = :sortOrder,
     updated_at = :updatedAt
 WHERE id = :id;
@@ -397,6 +398,7 @@ linesBetween:
 SELECT l.id AS lineId, l.txn_id AS txnId, l.account_id AS accountId,
        l.category_id AS categoryId, l.amount AS amount, l.currency AS currency,
        l.amount_base AS amountBase, l.direction AS direction,
+       l.entered_amount AS enteredAmount, l.entered_currency AS enteredCurrency,
        t.kind AS kind, t.txn_date AS txnDate, t.txn_time AS txnTime, t.note AS note
 FROM txn_line l
 JOIN txn t ON t.id = l.txn_id
@@ -443,6 +445,7 @@ SELECT l.id AS lineId, l.txn_id AS txnId, l.account_id AS accountId,
        l.category_id AS categoryId, l.amount AS amount, l.currency AS currency,
        l.amount_base AS amountBase, l.base_currency AS baseCurrency,
        l.applied_rate AS appliedRate, l.reference_rate AS referenceRate,
+       l.entered_amount AS enteredAmount, l.entered_currency AS enteredCurrency,
        l.direction AS direction, l.line_note AS lineNote, l.sort_order AS sortOrder,
        t.kind AS kind, t.txn_date AS txnDate, t.txn_time AS txnTime,
        t.note AS note, t.person_id AS personId

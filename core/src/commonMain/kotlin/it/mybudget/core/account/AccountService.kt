@@ -1,6 +1,7 @@
 package it.mybudget.core.account
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Account
 import it.mybudget.core.db.Account_type
 import it.mybudget.core.db.MyBudgetDb
@@ -240,7 +241,7 @@ sealed interface AdjustmentResult {
 class AccountService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
     private val today: () -> LocalDate = ::oggi,
 ) {
 

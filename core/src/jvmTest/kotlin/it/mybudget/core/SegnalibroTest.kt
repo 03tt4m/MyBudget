@@ -323,6 +323,7 @@ class SegnalibroTest {
                 amount = -1_000, currency = "EUR",
                 amount_base = -1_000, base_currency = "EUR",
                 applied_rate = null, reference_rate = null,
+                entered_amount = null, entered_currency = null,
                 direction = LineDirection.OUT.code,
                 line_note = null, sort_order = 0,
                 updated_at = istante, deleted_at = null, modified_by = null,

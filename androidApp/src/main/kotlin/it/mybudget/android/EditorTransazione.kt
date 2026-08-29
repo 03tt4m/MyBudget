@@ -193,6 +193,57 @@ fun EditorTransazione(
     }
     var voceAperta by remember { mutableStateOf<VoceInModifica?>(null) }
 
+    // I tassi dalla valuta scelta verso ognuna delle monete dei conti
+    // coinvolti: il saldo somma "amount" cosi' com'e', senza guardare la
+    // moneta, quindi ogni riga deve arrivare gia' scritta nella valuta DEL
+    // SUO conto - non in quella scelta per il movimento, che puo' essere
+    // diversa quando si paga uno scontrino in una moneta con una carta in
+    // un'altra. Una mappa e non un valore solo perche' uno split puo'
+    // toccare conti in monete diverse fra loro.
+    var tassiConto by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(valuta, data, contoScelto?.currency, arrivoScelto?.currency, voci) {
+        val serve = buildSet {
+            contoScelto?.currency?.let { add(it) }
+            if (tipo == TxnKind.TRANSFER) arrivoScelto?.currency?.let { add(it) }
+            voci.forEach { v -> conti.firstOrNull { it.id == v.accountId }?.currency?.let { add(it) } }
+        } - valuta
+        tassiConto = serve.mapNotNull { destinazione ->
+            container.exchangeRates.rate(data, valuta, destinazione)?.let { destinazione to it }
+        }.toMap()
+    }
+
+    /** L'importo, digitato in [valuta], riscritto nella moneta di un conto. */
+    fun importoNelConto(importoValuta: Long, valutaConto: String): Long =
+        if (valuta == valutaConto) importoValuta
+        else tassiConto[valutaConto]?.let {
+            container.exchangeRates.convert(importoValuta, it, valuta, valutaConto)
+        } ?: importoValuta
+
+    /**
+     * Una riga pronta per il database: importo e valuta sempre in quelli del
+     * conto scelto, con l'eventuale importo digitato tenuto da parte solo per
+     * mostrarlo - mai per farci la somma.
+     */
+    fun rigaPerConto(
+        accountId: String,
+        categoryId: String?,
+        segno: Int,
+        importoValuta: Long,
+        base: Long,
+        appliedRate: Double? = null,
+        referenceRate: Double? = null,
+    ): LineDraft {
+        val valutaConto = conti.firstOrNull { it.id == accountId }?.currency ?: valuta
+        val importoConto = importoNelConto(importoValuta, valutaConto)
+        return LineDraft(
+            accountId, categoryId,
+            amount = segno * importoConto, currency = valutaConto,
+            amountBase = segno * base, appliedRate = appliedRate, referenceRate = referenceRate,
+            enteredAmount = if (valutaConto == valuta) null else segno * importoValuta,
+            enteredCurrency = if (valutaConto == valuta) null else valuta,
+        )
+    }
+
     // Le spese che questa entrata sta rimborsando. Si legge dalle saldature e
     // non dalle righe: le righe portano un testo, le saldature sanno quale
     // credito hanno chiuso.
@@ -280,12 +331,19 @@ fun EditorTransazione(
     }
 
     /**
-     * Le voci oltre la prima nella stessa valuta della prima: uno scontrino
-     * diviso e' pagato in un posto solo, e non ha senso che le sue righe
-     * abbiano ognuna una moneta diversa.
+     * Le voci oltre la prima: stessa valuta base della prima - uno scontrino
+     * diviso e' pagato in un posto solo - ma ognuna riscritta nella moneta del
+     * SUO conto, che puo' avere la sua carta e quindi la sua valuta.
      */
     fun vociInValuta(): List<LineDraft> = voci.map { v ->
-        v.copy(currency = valuta, amountBase = baseAutomatica(v.amount) ?: v.amount)
+        val valutaConto = conti.firstOrNull { it.id == v.accountId }?.currency ?: valuta
+        val importoConto = importoNelConto(v.amount, valutaConto)
+        v.copy(
+            amount = importoConto, currency = valutaConto,
+            amountBase = baseAutomatica(v.amount) ?: v.amount,
+            enteredAmount = if (valutaConto == valuta) null else v.amount,
+            enteredCurrency = if (valutaConto == valuta) null else valuta,
+        )
     }
 
     fun costruisci(): TransactionDraft {
@@ -295,7 +353,10 @@ fun EditorTransazione(
             // divide, e le voci in piu' non lo riguardano. In valuta base le
             // due righe restano sempre esattamente opposte, qualunque sia
             // l'importo arrivato dall'altra parte: e' quello - non il cambio -
-            // a dover tornare per forza.
+            // a dover tornare per forza. Ogni riga resta pero' nella moneta
+            // del SUO conto: la destinazione la segue gia' per conto suo
+            // (e' cosi' che [tassoArrivo] e [importoArrivo] nascono), l'origine
+            // la insegue qui allo stesso modo di una spesa qualunque.
             TxnKind.TRANSFER -> {
                 val valutaArrivo = arrivoScelto?.currency ?: valuta
                 val baseOrigine = baseEffettiva(importo)
@@ -306,10 +367,7 @@ fun EditorTransazione(
                         ?: importo
                 }
                 listOf(
-                    LineDraft(
-                        contoId.orEmpty(), null, amount = -importo,
-                        currency = valuta, amountBase = -baseOrigine,
-                    ),
+                    rigaPerConto(contoId.orEmpty(), null, -1, importo, baseOrigine),
                     LineDraft(
                         contoDestinazione.orEmpty(), null, amount = importoArrivo,
                         currency = valutaArrivo, amountBase = baseOrigine,
@@ -320,10 +378,9 @@ fun EditorTransazione(
             TxnKind.INCOME -> {
                 val base = baseEffettiva(importo)
                 listOf(
-                    LineDraft(
-                        contoId.orEmpty(), categoriaId, amount = importo, currency = valuta,
-                        amountBase = base, appliedRate = tassoApplicato(importo, base),
-                        referenceRate = tassoRiferimento,
+                    rigaPerConto(
+                        contoId.orEmpty(), categoriaId, 1, importo, base,
+                        tassoApplicato(importo, base), tassoRiferimento,
                     )
                 ) + vociInValuta()
             }
@@ -331,10 +388,9 @@ fun EditorTransazione(
             else -> {
                 val base = baseEffettiva(importo)
                 listOf(
-                    LineDraft(
-                        contoId.orEmpty(), categoriaId, amount = -importo, currency = valuta,
-                        amountBase = -base, appliedRate = tassoApplicato(importo, base),
-                        referenceRate = tassoRiferimento,
+                    rigaPerConto(
+                        contoId.orEmpty(), categoriaId, -1, importo, base,
+                        tassoApplicato(importo, base), tassoRiferimento,
                     )
                 ) + vociInValuta()
             }
@@ -530,6 +586,7 @@ fun EditorTransazione(
             confirmButton = {
                 TextButton(onClick = {
                     esistente?.id?.let { container.transactions.delete(it) }
+                    container.autoSync.segnala()
                     confermaCancellazione = false
                     onChiudi()
                 }) { Text("Elimina") }
@@ -635,6 +692,21 @@ fun EditorTransazione(
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                // --- quanto muove davvero il conto, quando si digita in un'altra
+                // valuta: e' questo l'importo che conta per il saldo, non quello
+                // grande sopra, che resta quello dello scontrino.
+                val valutaConto = contoScelto?.currency
+                if (valutaConto != null && valuta != valutaConto) {
+                    Text(
+                        "= ${importo(importoNelConto(importoAttuale, valutaConto), valutaConto, valutaConto, container.exchangeRates.decimalsOf(valutaConto))} sul conto",
+                        Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
 
                 // --- il cambio, solo quando si sta scrivendo in un'altra valuta ---
                 if (valuta != valutaLedger) {
@@ -901,11 +973,13 @@ fun EditorTransazione(
                                 txnId = esito.id,
                                 tipo = tipo,
                                 data = data,
-                                importo = calc.value,
                                 rimborso = rimborso,
                                 saldature = saldature,
                             )
-                            if (guai.isEmpty()) onChiudi() else problemi = guai
+                            if (guai.isEmpty()) {
+                                container.autoSync.segnala()
+                                onChiudi()
+                            } else problemi = guai
                         }
                         is SaveResult.Invalid -> problemi = esito.problems
                     }
@@ -1227,66 +1301,6 @@ private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: (
     }
 }
 
-/**
- * La valuta in cui si sta scrivendo l'importo: cercabile, perche' sono
- * centocinquanta e scorrerle tutte per trovare "corona norvegese" non è
- * praticabile.
- */
-@Composable
-private fun SelettoreValuta(
-    valute: List<it.mybudget.core.db.Currency>,
-    selezionata: String,
-    onScegli: (String) -> Unit,
-    onChiudi: () -> Unit,
-) {
-    var cerca by remember { mutableStateOf("") }
-    val trovate = remember(cerca, valute) {
-        if (cerca.isBlank()) valute
-        else valute.filter {
-            it.code.contains(cerca, ignoreCase = true) || it.name.contains(cerca, ignoreCase = true)
-        }
-    }
-
-    Surface(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            item {
-                IntestazioneSelettore("Valuta", onChiudi)
-                CasellaRicerca(cerca) { cerca = it }
-                Spacer(Modifier.height(6.dp))
-            }
-            if (trovate.isEmpty()) {
-                item { NessunRisultato("Nessuna valuta si chiama così.") }
-            }
-            items(trovate, key = { it.code }) { v ->
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { onScegli(v.code) }
-                ) {
-                    Row(
-                        Modifier.padding(14.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                v.code,
-                                fontWeight = if (v.code == selezionata) FontWeight.Bold else FontWeight.Medium,
-                            )
-                            Text(
-                                v.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        v.symbol?.let {
-                            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Corregge a mano un importo convertito, quando il tasso proposto non va bene. */
 @Composable
 private fun DialogoImporto(
@@ -1328,7 +1342,6 @@ private fun salvaCrediti(
     txnId: String,
     tipo: TxnKind,
     data: LocalDate,
-    importo: Long,
     rimborso: Rimborso,
     saldature: Map<String, Long>,
 ): List<String> {
@@ -1342,8 +1355,12 @@ private fun salvaCrediti(
             if (persona == null) {
                 guai += "Hai segnato la spesa da farsi rimborsare ma non hai detto da chi."
             } else {
-                val atteso = leggiImporto(rimborso.atteso) ?: importo
-                val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data)
+                // Il credito e' in quello che si aspetta indietro: quanto e'
+                // stato scritto sul conto, non quanto costava lo scontrino - i
+                // due possono differire quando si paga in un'altra valuta, ed
+                // e' il conto quello da cui i soldi rientrano davvero.
+                val atteso = leggiImporto(rimborso.atteso) ?: kotlin.math.abs(prima.amount)
+                val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data, prima.currency)
                 if (esito is ClaimResult.Invalid) guai += esito.problems
             }
         } else {

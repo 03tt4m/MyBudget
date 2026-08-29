@@ -1,6 +1,7 @@
 package it.mybudget.core.budget
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.db.Budget
 import it.mybudget.core.db.MyBudgetDb
@@ -229,7 +230,7 @@ sealed interface BudgetResult {
 class BudgetService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val conti by lazy { AccountService(db, ledgerId) }

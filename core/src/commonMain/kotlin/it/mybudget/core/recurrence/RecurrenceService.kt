@@ -1,6 +1,7 @@
 package it.mybudget.core.recurrence
 
 import it.mybudget.core.Ids
+import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Recurrence
 import it.mybudget.core.model.TxnKind
@@ -136,7 +137,7 @@ sealed interface RecurrenceResult {
 class RecurrenceService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::oraDiSistema,
 ) {
 
     private val transazioni by lazy { TransactionService(db, ledgerId, now) }

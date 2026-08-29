@@ -36,3 +36,8 @@ data/
 # Python di servizio
 __pycache__/
 *.pyc
+
+# Windows nativo (WinUI3): output di build .NET, non il codice
+windowsApp/**/bin/
+windowsApp/**/obj/
+.vs/
