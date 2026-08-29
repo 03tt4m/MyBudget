@@ -20,22 +20,24 @@ dati finanziari a terzi non necessari.
 
 ## Stato
 
-Aggiornato al 28 agosto 2026. In una riga: **Android è un'app finita che si usa
+Aggiornato al 29 agosto 2026. In una riga: **Android è un'app finita che si usa
 tutti i giorni, si sincronizza da sola, sa portarsi via i propri dati e sa
 tenere dei budget; Windows adesso fa quasi tutto quello che fa Android —
 home, editor da tastiera, griglia per l'inserimento veloce, gestione di
 conti/categorie/tag/persone, export e budget — oltre a importare e
 sincronizzare; restano solo i dettagli desktop più piccoli (Windows Hello,
 avvio automatico, trascinamento file) e l'installer MSI, mai provato perché
-richiede un JDK completo che questa macchina non ha; e il pezzo che unisce i
-due non è mai stato acceso contro un server vero.**
+richiede un JDK completo che questa macchina non ha; e la sincronizzazione,
+messa alla prova sul campo per la prima volta il 29 agosto, ha mostrato due
+difetti veri — corretti lo stesso giorno, vedi `instructions.md` — e adesso ha
+anche un risolutore di conflitti.**
 
 | Modulo | Stato |
 |---|---|
 | 00 · Fondamenta | **fatto** — accesso Google, blocco con impronta o codice |
 | 01 · Import dello storico | **fatto** — motore condiviso, schermata Windows. Si importa solo da Windows, per scelta |
 | 02 · Nucleo transazioni | **fatto su Android** — inserimento, modifica, calcolatrice, split, tag |
-| 03 · Sincronizzazione | **motore fatto, mai provato sul campo** — le prove girano contro un server finto. Su Android parte da sola alla chiusura dell'app, all'apertura e a cadenza scelta. Il segnalibro è una posizione, non un istante: vedi `SegnalibroTest` |
+| 03 · Sincronizzazione | **provata sul campo, due difetti veri corretti il 29/8** — conflitti e righe bloccate visibili, sincronizzazione dopo ogni operazione. Il segnalibro è una posizione, non un istante: vedi `SegnalibroTest` |
 | 04 · Consultazione | **fatto su Android** — home, periodi, drill-down, ricerca con filtri, torta, confronto col periodo prima, patrimonio nel tempo |
 | 05 · Crediti verso persone | **fatto su Android** — il rimborso è un'entrata vera |
 | 06 · Export | **fatto** — Excel compatibile e completo, estratto conto (per periodo, conto, tipologia o conti scelti), report analitico ed estratto per debitore in PDF e Excel, tutto senza librerie esterne. Su Windows manca la schermata |
@@ -46,7 +48,7 @@ due non è mai stato acceso contro un server vero.**
 **Cosa manca e in che ordine affrontarlo**, per Android e per Windows, sta in
 [`instructions.md`](instructions.md), nella sezione *I prossimi passi*.
 
-Il core è coperto da 417 test che girano su JVM. Le due interfacce non hanno
+Il core è coperto da 423 test che girano su JVM. Le due interfacce non hanno
 test automatici, per scelta: si compila, girano i test del dominio, e l'APK si
 prova sul telefono.
 

@@ -1,6 +1,6 @@
 # MyBudget — cosa resta da fare
 
-Stato al 28 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
+Stato al 29 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
 fra Android, Windows e la parte condivisa. È pensato per essere aggiornato:
 quando una voce è fatta, si sposta nella sezione "Fatto" in fondo con una riga
 che dice cosa è cambiato.
@@ -16,8 +16,11 @@ che cambiano davvero l'uso quotidiano.
 
 **In una riga: Android è un'app finita che si usa tutti i giorni e che adesso
 si sincronizza da sola, sa portarsi via i propri dati e sa tenere dei budget;
-Windows è un importatore; e il pezzo che unisce i due non è ancora mai stato
-acceso contro un server vero.**
+Windows fa quasi tutto quello che fa Android; e la sincronizzazione, dopo due
+difetti veri trovati il 29 agosto sull'account e su "cancella tutto ovunque",
+adesso ha anche un risolutore di conflitti e un modo di vedere le righe che il
+server rifiuta sempre — ma resta da provare per bene contro un server vero con
+due dispositivi che scrivono davvero nello stesso momento.**
 
 | Modulo | Android | Windows | Core condiviso |
 |---|---|---|---|
@@ -35,7 +38,7 @@ acceso contro un server vero.**
 | Ricorrenti | fatto | **manca** | fatto |
 | Notifiche | fatto (10 su 11) | non previsto | fatto |
 | Impostazioni, temi, blocco | fatto | **manca** | preferenze locali |
-| **Sincronizzazione** | alla chiusura, periodica o a mano | pulsante manuale | **fatto, mai provato** |
+| **Sincronizzazione** | alla chiusura, periodica, a mano o dopo ogni operazione | pulsante manuale, dopo ogni operazione, e prima di chiudere | **conflitti e righe bloccate visibili, due difetti veri corretti il 29/8, mai provata su due dispositivi reali insieme** |
 | Export Excel e PDF | fatto (6 documenti) | fatto | fatto |
 | Budget e obiettivi | fatto | fatto | fatto |
 | Investimenti | rinviato | rinviato | solo tabella |
@@ -56,13 +59,17 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
 
 ### Android
 
-1. **Provare la sincronizzazione sul campo.** Finché non gira contro Firestore
-   vero non sappiamo se regge, e ogni cosa costruita sopra sarebbe costruita al
-   buio. Come farlo sta in 3.1. È anche il passo che sblocca quella automatica:
-   la cadenza periodica parte da "Mai" apposta, perché un giro che parte da
-   solo non può fermarsi a chiedere quale dei due archivi tenere.
-2. **La schermata dei conflitti** (3.1). Senza, la sincronizzazione chiede di
-   fidarsi: le versioni scartate si conservano ma non le vede nessuno.
+1. **Provare la sincronizzazione sul campo, con due dispositivi veri che
+   scrivono nello stesso momento.** Finché non gira così non sappiamo se regge
+   un conflitto vero, e ogni cosa costruita sopra sarebbe costruita al buio.
+   Come farlo sta in 3.1. Due difetti seri sono già stati trovati e corretti
+   il 29 agosto proprio provandola a mano (vedi il Fatto) - è il genere di
+   cosa che le prove contro un server finto non potevano scoprire da sole. È
+   anche il passo che sblocca quella automatica periodica: la cadenza parte da
+   "Mai" apposta, perché un giro che parte da solo non può fermarsi a chiedere
+   quale dei due archivi tenere.
+2. ~~**La schermata dei conflitti**~~ (3.1). Fatta il 29 agosto: sta in fondo,
+   nel Fatto.
 3. **La firma dell'APK** (sezione 4). Adesso è di debug: è quello che separa
    una build che si prova da una build che si installa e basta.
 4. **Widget e inserimento rapido** (1.2).
@@ -74,8 +81,10 @@ Un ordine, non un elenco: ogni voce è lì perché sblocca quella dopo.
    pulsante c'è già in home.
 2. ~~**Home in modalità normale** (2.1).~~ Fatta: sta in fondo, nel Fatto.
 3. ~~**Inserimento e modifica da tastiera** (2.3).~~ Fatta: sta in fondo, nel Fatto.
-4. ~~**Modalità griglia** (2.2).~~ Fatta: sta in fondo, nel Fatto. Da provare sul
-   campo prima di fidarsene per venti movimenti di fila veri.
+4. ~~**Modalità griglia** (2.2).~~ Fatta: sta in fondo, nel Fatto. Il 29 agosto
+   ha guadagnato uno sfondo bianco fisso più leggibile e il giroconto in una
+   finestra a parte invece che dentro le celle. Da provare sul campo prima di
+   fidarsene per venti movimenti di fila veri.
 5. ~~**Gestione conti, categorie, tag, persone** (2.4).~~ Fatta: sta in fondo,
    nel Fatto.
 6. ~~**Export e budget** (2.5).~~ Fatta: sta in fondo, nel Fatto.
@@ -248,22 +257,25 @@ riceve:
 
 Resta:
 
-- **La schermata dei conflitti.** Le versioni scartate si conservano in
-  `sync_conflict` e il numero si vede nelle impostazioni, ma non c'è ancora
-  niente che le mostri. È la ragione per cui si conservano.
-- ~~**Quando parte da sola.**~~ Fatta: sta in fondo, nel Fatto. Tre momenti -
-  **alla chiusura** dell'app, che è quello che conta, più l'apertura e un
-  lavoro periodico. "Dopo ogni salvataggio" è stata scartata: segnando otto
-  spese di seguito sarebbero otto giri di rete per portare via quello che il
-  nono avrebbe portato tutto insieme, e la chiusura è lo stesso momento ma una
-  volta sola.
+- ~~**La schermata dei conflitti.**~~ Fatta il 29 agosto, su Android e Windows:
+  sta in fondo, nel Fatto.
+- ~~**Quando parte da sola.**~~ Fatta: sta in fondo, nel Fatto. Quattro momenti
+  ormai - **alla chiusura** dell'app (anche su Windows, dal 29 agosto), più
+  l'apertura, un lavoro periodico, e dopo ogni operazione con un ritardo di
+  qualche secondo (29 agosto, con debounce - vedi il Fatto). "Dopo ogni
+  salvataggio" era stata scartata perché farla partire *subito* avrebbe voluto
+  dire un giro di rete per ogni spesa segnata di fila; col ritardo invece
+  restano un giro solo, e si guadagna comunque il "vedilo sull'altro
+  dispositivo senza premere niente" per cui era stata chiesta.
 - **Svuotare anche il server.** Il registro si può svuotare da questo
-  dispositivo (in fondo, nel Fatto), ma quello che è già finito su Firestore
-  resta lì: la prima sincronizzazione dopo lo svuotamento lo riporta indietro.
-  Per un "ricomincio da capo" vero servirebbe cancellare anche i documenti
-  remoti - qualche migliaio di `DELETE`, che nel piano gratuito ci stanno - e
-  non è ancora scritto. Nel frattempo la schermata dice come si fa lo stesso:
-  si spegne la sincronizzazione, si svuota, si importa dal computer.
+  dispositivo (in fondo, nel Fatto), e la propagazione agli altri dispositivi -
+  rotta fino al 29 agosto da un difetto vero, vedi il Fatto - adesso funziona:
+  i documenti vecchi diventano davvero invisibili su ogni dispositivo che
+  onora lo svuotamento, invece di tornare indietro alla prima sincronizzazione
+  successiva. Quello che **non** è ancora scritto è cancellarli sul serio dal
+  server: restano lì, invisibili ma presenti - qualche migliaio di `DELETE`,
+  che nel piano gratuito ci starebbero, ma è una pulizia e non una correzione,
+  e può aspettare.
 - **Le collezioni che nessuno scrive ancora**: valutazioni,
   allegati, lotti di import. Le regole le prevedono già; gli adattatori si
   aggiungono al generatore quando quei moduli esisteranno.
@@ -383,7 +395,7 @@ Ultimo, come previsto. Il modello dati e le regole Firestore lo reggono già.
   a vicenda: riabbassare il minSdk senza riabbassare il dialetto non dà nessun
   errore di compilazione, dà un `ON CONFLICT DO UPDATE` che esplode a runtime
   sul telefono vecchio.
-- **Test su Android.** Il core è coperto da 358 test che girano solo su JVM.
+- **Test su Android.** Il core è coperto da 423 test che girano solo su JVM.
   Le due interfacce non hanno test automatici, e **non si provano più
   sull'emulatore**: le build le installa e le prova Matteo sul telefono. Vedi
   la sezione 5. Questo significa che un difetto di sola interfaccia — un testo
@@ -902,16 +914,40 @@ tranne il campione di test, che è inventato riga per riga.
   sulla sola biometria, invece di dire "non si può" a telefoni che invece
   possono. `MainActivity` è diventata una `FragmentActivity`: è l'unico modo di
   ospitare la finestra di `BiometricPrompt`.
-- **Revoca dell'accesso** (28 agosto) — accanto a "Esci", che chiude la
-  sessione di questo dispositivo e basta. Questa cancella l'account dal
-  progetto Firebase **e** dice al sistema di dimenticarlo: cancellare solo lato
-  Firebase lascerebbe il selettore di Google pronto a rimettere dentro con lo
-  stesso account al primo tocco. La sessione locale si chiude comunque, anche
-  se la parte remota fallisce: chi ha premuto "revoca" ha chiesto di tagliare
-  il legame, e lasciarlo dentro perché la rete non c'era vorrebbe dire non aver
-  fatto niente di quello che ha chiesto. Cosa non è riuscito glielo si dice.
+- **Revoca dell'accesso** (28 agosto, **corretta il 29** — leggere fino in
+  fondo) — accanto a "Esci", che chiude la sessione di questo dispositivo e
+  basta. Nata per cancellare **anche** l'account dal progetto Firebase, oltre
+  a dire al sistema di dimenticarlo.
+
+  > ### ⚠️ Bloccava fuori dal proprio registro per sempre, e non serviva a niente
+  >
+  > Successo davvero il 29 agosto: un tocco per sbaglio su un tablet ha
+  > cancellato l'account, e rientrando con lo stesso Google è nato un uid
+  > **nuovo** - Firebase non lo riconosce più come "lo stesso". Le regole
+  > Firestore, giustamente, non lasciano un uid nuovo intestarsi il registro di
+  > un altro: il tablet è rimasto bloccato fuori dal proprio registro, con
+  > "esci e rientra" - il consiglio dato dal messaggio d'errore - a non
+  > funzionare mai, perché rientrare produce sempre un uid diverso. Sbloccato
+  > solo a mano, editando `owner_uid` e la sottoraccolta `members` da console
+  > Firebase.
+  >
+  > Peggio: **la cancellazione non comprava nemmeno la sicurezza per cui
+  > esisteva.** L'idea era una specie di "kill switch" per un telefono perso,
+  > ma senza un server proprio non c'è modo di invalidare da remoto la
+  > sessione già aperta su un *altro* dispositivo - serve l'SDK Admin di
+  > Firebase, che richiede credenziali privilegiate lato server e questo
+  > progetto non ha. Restava solo il rischio, senza il beneficio.
+  >
+  > Ora "Revoca" non cancella più l'account: chiude la sessione su questo
+  > dispositivo **e** dice al sistema di dimenticare l'account scelto, cosa
+  > che "Esci" da solo non fa - così il prossimo accesso lo richiede di nuovo
+  > invece di riproporlo in automatico. Si rientra sempre con lo stesso
+  > account e lo stesso uid. Non protegge più da un dispositivo rubato già
+  > sbloccato, ma prima non lo faceva comunque.
+
   Il dialogo dice prima cosa succede e soprattutto cosa non succede: i
-  movimenti non sono nell'account, sono nel telefono, e restano.
+  movimenti non sono nell'account, sono nel telefono, e restano; e adesso dice
+  anche che si può sempre rientrare.
 - **Le fondamenta della sincronizzazione** (28 agosto) — il motore, il client
   REST e il modello, con 14 prove. Tre decisioni che sono costate più della
   scrittura:
@@ -1157,3 +1193,79 @@ tranne il campione di test, che è inventato riga per riga.
   questo vuoto e gli altri pieni, e al primo giro si riempirebbe di nuovo da
   loro. Chi era spento perde quello che non aveva ancora sincronizzato, ed è
   nella natura della cosa: sta scritto nella conferma.
+- **Il saldo sbagliato quando si paga in un'altra valuta** (29 agosto) — se si
+  sceglieva a mano una valuta diversa da quella del conto - uno scontrino
+  pagato in dollari con una carta in euro - l'importo finiva a database così
+  com'era digitato, nella valuta scelta per il movimento, e il saldo somma gli
+  importi delle righe senza guardare la loro moneta: pagare 10 $ scalava
+  10 € invece di 8,59 €, e lo stesso capitava al credito eventualmente legato
+  a quella riga. Da qui in avanti `amount`/`currency` di una riga sono sempre
+  nella valuta del **conto** scelto, convertiti al momento del salvataggio;
+  l'importo digitato, quando differisce, si tiene da parte solo per mostrarlo
+  (`entered_amount`/`entered_currency`, migrazione `5.sqm`) - mai per farci la
+  somma. Vale per spese, entrate, giroconti e split, su Android e su Windows
+  (editor e griglia). Non tocca i dati già scritti: chi ha di questi errori
+  nello storico se li corregge a mano, per scelta.
+- **Sincronizzazione dopo ogni operazione** (29 agosto) — un giro parte da
+  solo qualche secondo dopo un salvataggio, e non a ogni singola scrittura:
+  otto spese segnate una via l'altra - come si fa la sera recuperando la
+  giornata - restano un giro di rete solo, quello dopo l'ultima, con lo stesso
+  ritardo (debounce) che già scartava l'idea a suo tempo su Android. Su
+  Windows la chiusura della finestra adesso sincronizza anche lei, prima non
+  lo faceva.
+- **Le righe bloccate in coda, finalmente visibili** (29 agosto) — un
+  documento che il server rifiuta in modo definitivo restava in coda per
+  sempre, e il numero mostrato non scendeva mai nonostante ogni giro dicesse
+  "riuscito" - il "111 che non scende mai" segnalato da chi usa l'app.
+  `selectStuck` esisteva già a database ma nessuna schermata la usava. Ora
+  Android e Windows mostrano quali righe sono ferme, con l'ultimo errore e un
+  bottone per scartarle: scartare non tocca il dato locale, smette solo di
+  tentare di mandarlo.
+- **Il risolutore di conflitti** (29 agosto) — le versioni scartate,
+  conservate in `sync_conflict` fin dalle fondamenta della sincronizzazione,
+  finalmente si vedono: su Android e su Windows un avviso apre l'elenco, e
+  aprendone uno si legge la versione vincente accanto a quella persa, con un
+  bottone "Segna vista".
+- **Il selettore di valuta riusato nella gestione conti** (29 agosto) — prima
+  c'era solo nell'editor dei movimenti; i conti mostravano le valute come
+  pastiglie in scorrimento orizzontale, senza ricerca, e con venti conti in
+  valute diverse era già un nastro scomodo. Stesso componente cercabile
+  dell'editor, non una copia: due schermate che cercano la stessa cosa nello
+  stesso elenco.
+- **"Cancella tutto ovunque" non arrivava agli altri dispositivi** (29 agosto)
+  — un difetto vero, distinto da quello raccontato sopra in 3.1, e più serio:
+  `preparaRegistro` - la funzione che ad ogni avvio dell'app dice al server chi
+  possiede il registro - mandava un `PATCH` **senza la maschera dei campi**.
+  Su Firestore un `PATCH` senza `updateMask` non aggiorna, **sostituisce**
+  l'intero documento con solo i campi mandati: ogni volta che un dispositivo
+  qualsiasi si riavviava - anche quello che aveva appena svuotato - il campo
+  `wiped_at` scritto un minuto prima da `segnaSvuotato` spariva dal documento.
+  Da quel momento ogni altro dispositivo, sincronizzando, non trovava più
+  niente da onorare e continuava a ripescare e mostrare i vecchi dati.
+  `segnaSvuotato` la maschera ce l'aveva già; `preparaRegistro` e
+  `registraIlRegistro` no, e adesso sì, con delle prove che verificano che
+  ogni `PATCH` parziale la porti - così se sparisce di nuovo un test se ne
+  accorge subito, invece di scoprirlo mesi dopo su un dato vero. In più, il
+  motore adesso ignora esplicitamente qualunque documento arrivato con una
+  data precedente all'ultimo svuotamento onorato: prima, un dispositivo che
+  si risincronizzava da zero dopo essersi svuotato si ritrovava a riprendersi
+  da solo i vecchi documenti dal server, scambiandoli per arrivati ora.
+- **"Revoca l'accesso" non cancella più l'account** (29 agosto) — vedi la nota
+  nella voce "Revoca dell'accesso" qui sopra: cancellava l'account dal
+  progetto Firebase, un tocco per sbaglio ha bloccato un dispositivo fuori dal
+  proprio registro per sempre, e la sicurezza per cui esisteva non era
+  comunque ottenibile senza un server proprio. Ora è un logout che dimentica
+  anche l'account scelto dal selettore di sistema: si rientra sempre con lo
+  stesso account.
+- **Tentato e abbandonato: la UI Windows in WinUI3/C# nativo** (29 agosto) —
+  Matteo aveva chiesto componenti nativi Win32 veri al posto di Compose
+  Desktop, per aspetto, accessibilità e integrazione col sistema. Si era
+  arrivati a una prima fetta funzionante per davvero: `core` compilato per un
+  terzo bersaglio (`mingwX64`) come libreria condivisa, un confine in stile C
+  esportato con `@CName`, un'app WinUI3 in C# con due schermate (Conti,
+  Movimenti) che leggeva e scriveva il database reale. Abbandonato lo stesso
+  giorno: il risultato non convinceva e il doppio linguaggio - due
+  manutenzioni per ogni schermata da qui in avanti - non valeva il guadagno.
+  Tolto tutto: `windowsApp/`, `core/src/mingwX64Main`, la libreria sqlite3 per
+  MinGW, il bersaglio `mingwX64` dal build di `core`. **Non riproporlo senza
+  che sia Matteo a richiederlo di nuovo.**
