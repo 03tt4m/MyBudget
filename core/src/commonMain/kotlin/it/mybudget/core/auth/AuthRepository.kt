@@ -85,32 +85,24 @@ class AuthRepository(
         _state.value = AuthState.Error(message)
     }
 
+    /**
+     * Chiude la sessione su questo dispositivo. L'account nel progetto
+     * Firebase resta, e rientrando si ritrova lo stesso uid - chi vuole
+     * anche dimenticare l'account scelto dal selettore di sistema chiama in
+     * piu' `dimenticaAccount()` sulla parte di piattaforma (vedi `revoca()` in
+     * `MainActivity`).
+     *
+     * **Prima esisteva anche `revoke()`**, che cancellava l'account dal
+     * progetto Firebase: un uid nuovo a ogni rientro, irreversibile. E'
+     * rimasto un dispositivo bloccato fuori dal proprio registro per sempre
+     * dopo un tocco per sbaglio - e senza un server proprio non c'e' comunque
+     * modo di invalidare da remoto la sessione di un *altro* dispositivo (e'
+     * l'SDK Admin di Firebase a saperlo fare, non disponibile qui), quindi
+     * quella cancellazione non comprava nemmeno la sicurezza per cui era nata.
+     */
     fun signOut() {
         store.clear()
         _state.value = AuthState.SignedOut
-    }
-
-    /**
-     * Toglie all'applicazione il diritto di sapere chi sei.
-     *
-     * "Esci" chiude la sessione su questo dispositivo e basta: l'account nel
-     * progetto Firebase resta, e rientrando si ritrova lo stesso uid. Questo
-     * invece lo cancella.
-     *
-     * **La sessione locale si chiude comunque**, anche se la parte remota
-     * fallisce. Chi ha premuto "revoca" ha chiesto di tagliare il legame, e
-     * lasciarlo dentro perche' la rete non c'era vorrebbe dire non aver fatto
-     * niente di quello che ha chiesto. Cosa non e' riuscito glielo si dice.
-     */
-    suspend fun revoke(): RevokeResult {
-        val token = validIdToken()
-        val esito =
-            if (token == null) RevokeResult.Done   // gia' fuori: non c'e' niente da revocare
-            else client.deleteAccount(token)
-
-        store.clear()
-        _state.value = AuthState.SignedOut
-        return esito
     }
 
     /**

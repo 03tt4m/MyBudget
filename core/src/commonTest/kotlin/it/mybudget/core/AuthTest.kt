@@ -14,7 +14,6 @@ import it.mybudget.core.auth.AuthSession
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.FirebaseAuthClient
 import it.mybudget.core.auth.InMemorySessionStore
-import it.mybudget.core.auth.RevokeResult
 import it.mybudget.core.net.appJson
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -193,59 +192,9 @@ class AuthTest {
         assertEquals(AuthState.SignedOut, repo.state.value)
     }
 
-    // --------------------------------------------------------- la revoca
-
-    @Test
-    fun `revocare cancella l'account e chiude la sessione`() = runTest {
-        val viste = mutableListOf<String>()
-        val repo = AuthRepository(
-            client = clientCheRisponde(rispostaOk, HttpStatusCode.OK to "{}", richiesteViste = viste),
-            store = InMemorySessionStore(),
-            now = { adesso },
-        )
-        repo.completeSignIn("token-di-google")
-
-        val esito = repo.revoke()
-
-        assertTrue(esito is RevokeResult.Done, "$esito")
-        assertTrue(viste.any { it.endsWith("accounts:delete") }, "viste: $viste")
-        assertTrue(repo.state.value is AuthState.SignedOut)
-        assertNull(repo.currentSession)
-    }
-
-    @Test
-    fun `se la revoca remota fallisce la sessione locale si chiude lo stesso`() = runTest {
-        // Chi ha premuto "revoca" ha chiesto di tagliare il legame: lasciarlo
-        // dentro perche' la rete non c'era vorrebbe dire non aver fatto niente
-        // di quello che ha chiesto. Cosa non e' riuscito glielo si dice.
-        val repo = AuthRepository(
-            client = clientCheRisponde(
-                rispostaOk,
-                HttpStatusCode.BadRequest to """{"error":{"message":"USER_NOT_FOUND"}}""",
-            ),
-            store = InMemorySessionStore(),
-            now = { adesso },
-        )
-        repo.completeSignIn("token-di-google")
-
-        val esito = repo.revoke()
-
-        assertTrue(esito is RevokeResult.Failure, "$esito")
-        assertTrue(esito.message.contains("gia' stato revocato"), esito.message)
-        assertTrue(repo.state.value is AuthState.SignedOut, "fuori comunque")
-    }
-
-    @Test
-    fun `revocare senza essere entrati non chiama nessuno`() = runTest {
-        val viste = mutableListOf<String>()
-        val repo = AuthRepository(
-            client = clientCheRisponde(rispostaOk, richiesteViste = viste),
-            store = InMemorySessionStore(),
-            now = { adesso },
-        )
-        repo.restore()
-
-        assertTrue(repo.revoke() is RevokeResult.Done)
-        assertTrue(viste.isEmpty(), "non c'era niente da revocare: viste $viste")
-    }
+    // La "revoca" nell'interfaccia (vedi `MainActivity.revoca()`) e' ormai
+    // `signOut()` piu' `dimenticaAccount()` sulla parte di piattaforma - non
+    // un percorso a se' nel core, e la prima meta' e' gia' la prova qui sopra
+    // ("uscire cancella davvero la sessione dal disco"). La seconda meta' e'
+    // specifica di Android e non ha senso qui.
 }

@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
-import it.mybudget.core.auth.RevokeResult
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.SyncReport
@@ -251,18 +250,18 @@ private fun Root(
     }
 
     /**
-     * Cancella l'account e dice al sistema di dimenticarlo.
+     * Esce e dice al sistema di dimenticare l'account scelto.
      *
-     * Le due cose vanno insieme: cancellare solo lato Firebase lascerebbe il
-     * selettore di Google pronto a rimettere dentro con lo stesso account al
-     * primo tocco, senza chiedere niente a nessuno.
+     * Le due cose vanno insieme: uscire da soli lascerebbe il selettore di
+     * Google pronto a rimettere dentro con lo stesso account al primo tocco,
+     * senza chiedere niente a nessuno - il prossimo accesso deve proporli
+     * tutti di nuovo.
      */
     fun revoca() {
         accessoInCorso = true
         scope.launch {
-            val esito = container.auth.revoke()
+            container.auth.signOut()
             container.googleSignIn.dimenticaAccount()
-            if (esito is RevokeResult.Failure) container.auth.failed(esito.message)
             accessoInCorso = false
         }
     }

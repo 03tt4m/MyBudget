@@ -169,24 +169,28 @@ fun SchermataImpostazioni(
         revisione++
     }
 
-    // Non si disfa rientrando, quindi si dice prima cosa succede - e
-    // soprattutto cosa **non** succede: i movimenti non si toccano.
+    // Si dice prima cosa succede - e soprattutto cosa **non** succede: i
+    // movimenti non si toccano, e l'account resta. Si torna indietro
+    // rientrando, a differenza di prima: revocare cancellava l'account dal
+    // progetto Firebase, e un tocco per sbaglio bastava per restare fuori dal
+    // proprio registro per sempre.
     if (confermaRevoca) {
         AlertDialog(
             onDismissRequest = { confermaRevoca = false },
             title = { Text("Revocare l'accesso?") },
             text = {
                 Text(
-                    "L'account viene cancellato dal progetto: MyBudget non saprà più chi sei, " +
-                        "e Google smetterà di proporlo in automatico.\n\n" +
+                    "Esci da questo dispositivo e MyBudget dimentica l'account scelto: " +
+                        "la prossima volta te lo chiede di nuovo, invece di riproporre in " +
+                        "automatico questo.\n\n" +
                         "I tuoi movimenti restano dove sono, su questo dispositivo: " +
                         "non sono nell'account, sono nel telefono.\n\n" +
-                        "Rientrando si parte da un account nuovo. Non si torna indietro."
+                        "Puoi rientrare quando vuoi con lo stesso account."
                 )
             },
             confirmButton = {
                 TextButton(onClick = { confermaRevoca = false; onRevoca() }) {
-                    Text("Revoca", color = MaterialTheme.colorScheme.error)
+                    Text("Revoca")
                 }
             },
             dismissButton = {
@@ -478,14 +482,13 @@ fun SchermataImpostazioni(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
                                 Spacer(Modifier.width(8.dp))
-                                // Uscire e revocare sono due cose diverse e la
-                                // differenza conta: la prima si disfa
-                                // rientrando, la seconda no.
+                                // Uscire e revocare sono due cose diverse: la
+                                // seconda dimentica anche l'account scelto dal
+                                // selettore di sistema, e al rientro bisogna
+                                // sceglierlo di nuovo. Tutte e due si disfano
+                                // rientrando - nessuna cancella l'account.
                                 TextButton(onClick = { confermaRevoca = true }) {
-                                    Text(
-                                        "Revoca l'accesso",
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
+                                    Text("Revoca l'accesso")
                                 }
                             }
                         } else {

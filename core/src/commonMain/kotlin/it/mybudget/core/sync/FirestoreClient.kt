@@ -221,6 +221,8 @@ class FirestoreClient(
     ): SyncCall<Unit> = provando {
         val risposta = http.patch("$base/userIndex/$uid") {
             autorizza()
+            parameter("updateMask.fieldPaths", "ledger_id")
+            parameter("updateMask.fieldPaths", "updated_at")
             contentType(ContentType.Application.Json)
             setBody(
                 documento(
@@ -289,7 +291,21 @@ class FirestoreClient(
         esito(risposta) { }
     }
 
-    /** Registra il documento del registro e l'iscrizione di chi lo possiede. */
+    /**
+     * Registra il documento del registro e l'iscrizione di chi lo possiede.
+     *
+     * **`PATCH` con la maschera, qui pure.** Senza, ogni chiamata riscrive
+     * l'intero documento del registro con solo questi tre campi - e la
+     * chiamata parte a ogni avvio dell'app, non una volta sola (il
+     * `registroPreparatoPer` che la salta e' in memoria, e sparisce con
+     * l'applicazione). Un `wiped_at` scritto da [segnaSvuotato] un minuto
+     * prima verrebbe cancellato dal primo riavvio successivo di un
+     * dispositivo qualunque - anche di quello che ha appena svuotato - e da
+     * quel momento ogni altro dispositivo, non trovando piu' niente da
+     * onorare, continuerebbe a risincronizzare i documenti vecchi come se lo
+     * svuotamento non fosse mai successo. E' esattamente il "cancella tutto
+     * ovunque non svuota niente" segnalato da chi usa l'app.
+     */
     suspend fun preparaRegistro(
         ledgerId: String,
         nome: String,
@@ -299,6 +315,9 @@ class FirestoreClient(
     ): SyncCall<Unit> = provando {
         val registro = http.patch("$base/ledgers/$ledgerId") {
             autorizza()
+            parameter("updateMask.fieldPaths", "name")
+            parameter("updateMask.fieldPaths", "owner_uid")
+            parameter("updateMask.fieldPaths", "updated_at")
             contentType(ContentType.Application.Json)
             setBody(
                 documento(
@@ -318,6 +337,9 @@ class FirestoreClient(
 
         val membro = http.patch("$base/ledgers/$ledgerId/members/$uid") {
             autorizza()
+            parameter("updateMask.fieldPaths", "role")
+            parameter("updateMask.fieldPaths", "email")
+            parameter("updateMask.fieldPaths", "updated_at")
             contentType(ContentType.Application.Json)
             setBody(
                 documento(

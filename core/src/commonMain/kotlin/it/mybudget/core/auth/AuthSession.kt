@@ -42,17 +42,6 @@ sealed interface AuthResult {
 }
 
 /**
- * Esito di una revoca.
- *
- * Non riusa [AuthResult] perche' una revoca riuscita non produce nessuna
- * sessione: il successo qui e' proprio il contrario: non c'e' piu' niente.
- */
-sealed interface RevokeResult {
-    data object Done : RevokeResult
-    data class Failure(val message: String, val cause: Throwable? = null) : RevokeResult
-}
-
-/**
  * Esito della sola parte specifica di piattaforma: ottenere da Google un
  * token identita'. Da qui in poi Android e Windows seguono lo stesso
  * percorso, e per questo non riusa [AuthResult]: qui una sessione Firebase
