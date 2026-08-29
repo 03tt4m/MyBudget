@@ -41,3 +41,7 @@ __pycache__/
 windowsApp/**/bin/
 windowsApp/**/obj/
 .vs/
+
+# Copie del database vero usate per provare l'app senza rischiare i dati reali
+windowsApp/*.db
+windowsApp/*.db-*

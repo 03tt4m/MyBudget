@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using MyBudget.Windows.Interop;
-using MyBudget.Windows.Models;
+using MyBudget.Windows.Pages;
 
 namespace MyBudget.Windows;
 
@@ -9,10 +10,12 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        CaricaConti();
+        ApriDatabase();
+        ContenutoFrame.Navigate(typeof(TransactionsPage));
+        VoceMovimenti.IsSelected = true;
     }
 
-    private void CaricaConti()
+    private void ApriDatabase()
     {
         // Stesso file del database che gia' usano il telefono (via
         // sincronizzazione) e l'app Compose per Windows: nessun dato duplicato,
@@ -21,10 +24,16 @@ public sealed partial class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MyBudget");
         Directory.CreateDirectory(cartella);
-        var percorso = Path.Combine(cartella, "mybudget.db");
-        File.WriteAllText(Path.Combine(Path.GetTempPath(), "mybudget-debug.log"), $"percorso={percorso}\ncartella-esiste={Directory.Exists(cartella)}\n");
+        CoreBridge.Init(Path.Combine(cartella, "mybudget.db"));
+    }
 
-        CoreBridge.Init(percorso);
-        ContiList.ItemsSource = AccountsRepository.LoadAll();
+    private void Navigazione_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        var voce = args.SelectedItemContainer as NavigationViewItem;
+        switch (voce?.Tag as string)
+        {
+            case "conti": ContenutoFrame.Navigate(typeof(AccountsPage)); break;
+            case "movimenti": ContenutoFrame.Navigate(typeof(TransactionsPage)); break;
+        }
     }
 }

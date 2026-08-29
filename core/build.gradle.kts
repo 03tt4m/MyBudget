@@ -53,7 +53,9 @@ kotlin {
         val jvmCommonMain by creating { dependsOn(commonMain) }
         val jvmMain by getting { dependsOn(jvmCommonMain) }
         val androidMain by getting { dependsOn(jvmCommonMain) }
-        val mingwX64Main by getting { dependsOn(commonMain) }
+        // Gia' collegato a commonMain dal template di gerarchia qui sopra:
+        // dichiararlo di nuovo produce solo un avviso di ridondanza.
+        val mingwX64Main by getting
 
         commonMain {
             kotlin.srcDir(generateAppConfig)

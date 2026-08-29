@@ -9,12 +9,8 @@ import it.mybudget.core.setup.LedgerService
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.get
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.rawValue
-import kotlinx.cinterop.set
-import kotlinx.cinterop.toKString
 import kotlin.experimental.ExperimentalNativeApi
 
 /**
@@ -25,17 +21,18 @@ import kotlin.experimental.ExperimentalNativeApi
  * automatica di Kotlin/Native (`binaries.sharedLib`) genera si' un header con
  * dentro tutto il grafo di classi, ma con un ABI a puntatori opachi pensato
  * per essere consumato da altro codice Kotlin/Native - scomodo da un
- * `[DllImport]` C#. Ogni funzione qui sotto e' annotata `@CName`: firma
+ * `[LibraryImport]` C#. Ogni funzione qui sotto e' annotata `@CName`: firma
  * piatta, tipi primitivi o stringhe, e chi la chiama non deve sapere niente
  * della forma interna del core.
  *
  * **Uno stato solo, globale.** L'app Windows e' un processo singolo con un
  * database locale solo: non serve un handle per istanza, e complicarlo con un
  * contesto passato avanti e indietro attraverso il confine C non
- * guadagnerebbe niente.
+ * guadagnerebbe niente. Gli altri file `Bridge*.kt` condividono questo stesso
+ * [Bridge] oggetto.
  */
 @OptIn(ExperimentalForeignApi::class)
-private object Bridge {
+internal object Bridge {
     lateinit var db: MyBudgetDb
     lateinit var ledgerId: String
 }
@@ -49,7 +46,7 @@ private object Bridge {
 @OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 @CName("mb_init")
 fun mbInit(percorsoUtf8: CPointer<ByteVar>): Int = try {
-    val percorso = percorsoUtf8.toKString()
+    val percorso = percorsoUtf8.leggiStringa()
     val db = openDatabase(DriverFactory(), percorso)
     Bridge.db = db
     Bridge.ledgerId = LedgerService(db).currentLedger(oraDiSistema()).id
@@ -75,13 +72,6 @@ fun mbFreeString(puntatore: CPointer<ByteVar>?) {
 /**
  * I conti attivi, in un JSON piatto: un elenco di oggetti con id, nome,
  * valuta, saldo (in centesimi) e nome del tipo.
- *
- * Non c'e' ancora bisogno di `kotlinx.serialization` per una vista cosi'
- * semplice - costruire la stringa a mano, come gia' fa `SyncRecord.comeJson`
- * nel motore di sincronizzazione, evita di dover rendere serializzabile ogni
- * classe vista del core solo per attraversare questo confine. Se le
- * schermate successive avranno bisogno di forme piu' ricche, li' conviene
- * riconsiderarlo.
  */
 @OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 @CName("mb_accounts_json")
@@ -95,28 +85,20 @@ fun mbAccountsJson(): CPointer<ByteVar> {
     return json.toNativeCString()
 }
 
-/** Una stringa Kotlin come letterale JSON, con le virgolette e gli escape a posto. */
-private fun jsonStringa(testo: String): String {
-    val fuori = StringBuilder(testo.length + 2).append('"')
-    for (c in testo) {
-        when (c) {
-            '"' -> fuori.append("\\\"")
-            '\\' -> fuori.append("\\\\")
-            '\n' -> fuori.append("\\n")
-            '\r' -> fuori.append("\\r")
-            '\t' -> fuori.append("\\t")
-            else -> fuori.append(c)
-        }
+/** Le valute attive: codice, nome, simbolo, decimali - quello che serve al selettore. */
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
+@CName("mb_currencies_json")
+fun mbCurrenciesJson(): CPointer<ByteVar> {
+    val valute = AccountService(Bridge.db, Bridge.ledgerId).currencies()
+    val json = valute.joinToString(",", "[", "]") { v ->
+        """{"code":${jsonStringa(v.code)},"name":${jsonStringa(v.name)},""" +
+            """"symbol":${jsonStringaONull(v.symbol)},"decimals":${v.decimals}}"""
     }
-    return fuori.append('"').toString()
+    return json.toNativeCString()
 }
 
-/** Copia una stringa Kotlin in una stringa C null-terminated sull'heap nativo. */
-@OptIn(ExperimentalForeignApi::class)
-private fun String.toNativeCString(): CPointer<ByteVar> {
-    val bytes = encodeToByteArray()
-    val puntatore = nativeHeap.allocArray<ByteVar>(bytes.size + 1)
-    for (i in bytes.indices) puntatore[i] = bytes[i]
-    puntatore[bytes.size] = 0
-    return puntatore
-}
+/** La valuta base del registro: quella su cui si sommano i totali del periodo. */
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
+@CName("mb_base_currency")
+fun mbBaseCurrency(): CPointer<ByteVar> =
+    AccountService(Bridge.db, Bridge.ledgerId).baseCurrency().toNativeCString()
