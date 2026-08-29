@@ -61,7 +61,8 @@ class SyncFactory(
 
     private fun motore(): SyncEngine {
         val id = ledgerId()
-        return SyncEngine(db, id, client, tuttiGliAdattatori(db, id), now)
+        val wipedAt = ledgers.currentLedger(now()).wiped_at ?: 0L
+        return SyncEngine(db, id, client, tuttiGliAdattatori(db, id), wipedAt, now)
     }
 
     /** Se ha senso anche solo provarci: senza accesso non si va da nessuna parte. */

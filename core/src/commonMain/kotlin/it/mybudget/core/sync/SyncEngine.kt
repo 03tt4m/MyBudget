@@ -58,6 +58,24 @@ class SyncEngine(
     private val ledgerId: String,
     private val client: SyncTransport,
     private val adattatori: List<SyncAdapter>,
+    /**
+     * Fin quando risale l'ultimo "cancella dappertutto" onorato da questo
+     * dispositivo, se c'e' stato.
+     *
+     * I documenti vecchi non si cancellano davvero dal server - costerebbe
+     * migliaia di richieste e comunque non si propagherebbe, vedi
+     * `FirestoreClient.segnaSvuotato` - restano li' e dovrebbero limitarsi a
+     * "diventare invisibili". Senza questo confronto non lo diventano per
+     * niente: uno svuotamento riporta i segnalibri di lettura all'inizio
+     * apposta (`azzeraSyncState`, perche' il dispositivo appena svuotato deve
+     * ripartire da zero coi *suoi* dati nuovi), e il giro successivo si
+     * ritroverebbe a scaricare da capo tutti i documenti di prima - che per
+     * definizione non esistono piu' in locale - e a ricrearli come se fossero
+     * arrivati ora. E' esattamente il "lo svuotamento non svuota, la
+     * sincronizzazione successiva riporta tutto indietro" segnalato da chi
+     * usa l'app.
+     */
+    private val wipedAt: Long = 0L,
     private val now: () -> Long = ::oraDiSistema,
 ) {
 
@@ -316,6 +334,13 @@ class SyncEngine(
     private enum class Esito { SCRITTO, CONFLITTO, NIENTE }
 
     private fun applica(adattatore: SyncAdapter, remoto: SyncRecord, concordato: Long): Esito {
+        // Precedente all'ultimo svuotamento onorato: e' uno dei documenti
+        // vecchi rimasti sul server, quello che deve restare invisibile. Si
+        // segna comunque come vista (chi chiama fa `segnaRicevuta` sempre) e
+        // basta - riprenderlo vorrebbe dire far tornare esattamente quello
+        // che lo svuotamento doveva far sparire.
+        if (remoto.updatedAt <= wipedAt) return Esito.NIENTE
+
         val locale = adattatore.quandoLocale(remoto.id)
 
         // Non c'era: si prende e basta.

@@ -128,8 +128,8 @@ class SyncEngineTest {
             "2026-08-28T00:00:${tick.toString().padStart(9, '0')}Z"
     }
 
-    private fun motore(server: Server, vararg tavoli: Tavolo) =
-        SyncEngine(db, ledgerId, server, tavoli.toList()) { now }
+    private fun motore(server: Server, vararg tavoli: Tavolo, wipedAt: Long = 0L) =
+        SyncEngine(db, ledgerId, server, tavoli.toList(), wipedAt) { now }
 
     // ------------------------------------------------------------ in uscita
 
@@ -243,6 +243,37 @@ class SyncEngineTest {
 
         assertEquals(0, motore.inCoda(), "scartata, non conta piu' in coda")
         assertTrue(motore.bloccate().isEmpty())
+    }
+
+    @Test
+    fun `dopo uno svuotamento i documenti di prima restano invisibili`() = runTest {
+        // Il bug segnalato: "cancella tutto ovunque" non cancella i documenti
+        // sul server - resta cosi' per scelta, vedi FirestoreClient.segnaSvuotato
+        // - ma senza questo confronto la sincronizzazione successiva li
+        // riprende comunque, perche' lo svuotamento riporta il segnalibro di
+        // lettura all'inizio e per il motore sono "arrivati adesso".
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "vecchia", 100, "Da prima dello svuotamento") }
+        val tavolo = Tavolo() // vuoto: come dopo uno svuotamento locale vero
+        val motore = motore(server, tavolo, wipedAt = 500)
+
+        val esito = motore.sincronizza()
+
+        assertEquals(0, esito.ricevute, "il documento vecchio non deve contare come ricevuto")
+        assertTrue(tavolo.righe.isEmpty(), "e non deve tornare in locale")
+    }
+
+    @Test
+    fun `uno svuotamento non nasconde quello che arriva dopo`() = runTest {
+        val server = Server().apply {
+            metti(SyncEntity.CATEGORY, "vecchia", 100, "Da prima")
+            metti(SyncEntity.CATEGORY, "nuova", 900, "Da dopo lo svuotamento")
+        }
+        val tavolo = Tavolo()
+        val motore = motore(server, tavolo, wipedAt = 500)
+
+        motore.sincronizza()
+
+        assertEquals(setOf("nuova"), tavolo.righe.keys, "solo quella successiva allo svuotamento arriva")
     }
 
     @Test

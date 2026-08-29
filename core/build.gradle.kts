@@ -23,27 +23,6 @@ kotlin {
         minSdk = libs.versions.androidMinSdk.get().toInt()
     }
 
-    // La terza piattaforma: Windows nativo, per la UI in WinUI3 (modulo del
-    // restyling). Non e' un'altra JVM come Android/Desktop, quindi resta
-    // fuori dalla gerarchia jvmCommonMain - qui sotto non c'e' java.util.zip
-    // ne' un parser XML della piattaforma da riusare.
-    //
-    // Si compila come libreria condivisa (una .dll): la UI C# non parla
-    // Kotlin, parla C, e binaries.sharedLib e' quello che genera sia la .dll
-    // sia l'header con le firme esportate.
-    mingwX64 {
-        binaries {
-            sharedLib {
-                baseName = "mybudgetcore"
-                // Il driver nativo di SQLDelight collega -lsqlite3, ma MinGW
-                // non porta sqlite3 di serie come lo porta la JVM col suo
-                // JDBC: qui c'e' la libreria di import generata da
-                // sqlite3.dll con `dlltool` (vedi native-libs/sqlite3/README).
-                linkerOpts("-L${rootDir}/native-libs/sqlite3")
-            }
-        }
-    }
-
     // Android e JVM sono entrambi JVM: il lettore XLSX usa java.util.zip e
     // il parser XML della piattaforma, e non ha senso scriverlo due volte.
     applyDefaultHierarchyTemplate()
@@ -53,9 +32,6 @@ kotlin {
         val jvmCommonMain by creating { dependsOn(commonMain) }
         val jvmMain by getting { dependsOn(jvmCommonMain) }
         val androidMain by getting { dependsOn(jvmCommonMain) }
-        // Gia' collegato a commonMain dal template di gerarchia qui sopra:
-        // dichiararlo di nuovo produce solo un avviso di ridondanza.
-        val mingwX64Main by getting
 
         commonMain {
             kotlin.srcDir(generateAppConfig)
@@ -92,10 +68,6 @@ kotlin {
             implementation(libs.androidx.credentials)
             implementation(libs.androidx.credentials.play.services)
             implementation(libs.google.id)
-        }
-        mingwX64Main.dependencies {
-            implementation(libs.sqldelight.driver.native)
-            implementation(libs.ktor.client.winhttp)
         }
     }
 }
