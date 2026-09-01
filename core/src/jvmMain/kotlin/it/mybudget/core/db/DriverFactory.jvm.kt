@@ -14,6 +14,11 @@ actual class DriverFactory {
         // vanno riaccese a ogni connessione: senza, le righe orfane passerebbero
         // inosservate finche' non fanno danni.
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+        if (name != null) {
+            driver.execute(null, "PRAGMA journal_mode = WAL", 0)
+            driver.execute(null, "PRAGMA synchronous = NORMAL", 0)
+            driver.execute(null, "PRAGMA busy_timeout = 5000", 0)
+        }
 
         preparaSchema(driver)
         return driver
@@ -40,16 +45,18 @@ actual class DriverFactory {
             return
         }
 
-        // Le tabelle ci sono gia'. Se manca il numero e' un database creato
-        // prima che la versione venisse annotata, e quello e' lo schema della
-        // prima versione: va migrato come tutti gli altri, non solo timbrato.
-        // Timbrarlo e basta gli farebbe saltare ogni ALTER TABLE, e la colonna
-        // mancante si scoprirebbe alla prima query.
         val attuale = if (annotata == 0L) 1L else annotata
         if (attuale < schema.version) {
             schema.migrate(driver, attuale, schema.version).value
         }
         impostaVersione(driver, schema.version)
+
+        // Indici di performance aggiunti per velocizzare il caricamento della home e delle query storiche
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_txn_date_active ON txn(ledger_id, deleted_at, txn_date DESC, txn_time DESC)", 0)
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_txn_kind_note ON txn(ledger_id, kind, deleted_at, note)", 0)
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_line_ledger_acc ON txn_line(ledger_id, account_id, deleted_at)", 0)
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_line_ledger_cat ON txn_line(ledger_id, category_id, deleted_at)", 0)
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_line_txn_active ON txn_line(txn_id, deleted_at)", 0)
     }
 
     private fun versioneCorrente(driver: SqlDriver): Long =

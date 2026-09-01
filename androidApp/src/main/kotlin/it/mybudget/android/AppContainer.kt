@@ -53,9 +53,10 @@ class AppContainer(context: Context) {
     )
 
     /** Il registro su cui si sta lavorando, creato al primo avvio. */
-    val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
+    val ledgerId: String by lazy { db.ledgerQueries.selectLedgers().executeAsList().firstOrNull()?.id ?: ledgers.currentLedger(System.currentTimeMillis()).id }
 
-    val accounts: AccountService by lazy { AccountService(db, ledgerId) }
+    val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
+    val accounts: AccountService by lazy { AccountService(db, ledgerId, exchangeRates = exchangeRates) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
     val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
@@ -66,7 +67,8 @@ class AppContainer(context: Context) {
     val recurrences: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val search: SearchService by lazy { SearchService(db, ledgerId) }
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
-    val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
+    val backup: it.mybudget.core.export.BackupService by lazy { it.mybudget.core.export.BackupService(db, ledgerId) }
+    val stats: it.mybudget.core.stats.StatsService by lazy { it.mybudget.core.stats.StatsService(db, ledgerId, exchangeRates) }
 
     private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

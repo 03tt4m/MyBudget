@@ -26,13 +26,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -41,10 +48,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -54,10 +64,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountService
+import it.mybudget.core.account.AccountsOverview
+import it.mybudget.core.account.PatrimonioPunto
+import it.mybudget.core.account.SelectedBalance
 import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.category.CategoryService
-import it.mybudget.core.account.AccountsOverview
-import it.mybudget.core.account.SelectedBalance
 import it.mybudget.core.home.CategorySlice
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.home.HomeRepository
@@ -89,47 +100,96 @@ fun HomeScreen(
     conti: AccountService,
     categorie: CategoryService,
     revisione: Int,
-    /** Su cosa si apre: la scelta fatta nelle impostazioni. */
-    periodoIniziale: Period,
+    periodo: PeriodSelection,
+    onPeriodoCambia: (PeriodSelection) -> Unit,
+    syncInCorso: Boolean = false,
+    onSincronizza: (() -> Unit)? = null,
     onApriMenu: () -> Unit,
     onCerca: () -> Unit,
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
+    onEliminaTransazioni: ((Set<String>) -> Unit)? = null,
+    exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
 ) {
-    var periodo by remember {
-        mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(periodoIniziale))
-    }
     var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
     var categoriaAperta by remember { mutableStateOf<CategorySlice?>(null) }
     var sezione by remember { mutableStateOf(Sezione.USCITE) }
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
-    val elencoConti = remember(revisione) { conti.overview() }
-    val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
-
-    val riepilogo = remember(intervallo, filtro, revisione) { home.summary(intervallo, filtro.ids) }
-    // Il periodo prima, per il confronto. Costa un secondo riepilogo a ogni
-    // cambio di periodo o di filtro: con duemila movimenti non si sente, e
-    // quando si sentira' sara' lo stesso spostamento su coroutine che aspetta
-    // gia' tutto il resto della schermata.
-    val precedente = remember(periodo) { periodo.previous(dataOggi) }
-    val riepilogoPrima = remember(precedente, filtro, revisione) {
-        precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
+    val elencoConti by produceState(
+        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, needingOpeningBalance = emptyList()),
+        key1 = revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            val baseOverview = conti.overview()
+            value = baseOverview
+            val rates = exchangeRates
+            if (rates != null) {
+                val esteri = baseOverview.all.filter { it.currency != baseOverview.baseCurrency }.map { it.currency }.toSet()
+                if (esteri.isNotEmpty()) {
+                    rates.aggiornaTassiValute(esteri, baseOverview.baseCurrency)
+                    value = conti.overview()
+                }
+            }
+        }
     }
-    val saldo = remember(filtro, revisione) { conti.balanceFor(filtro.ids) }
-    val giroconti = remember(intervallo, filtro, revisione) { home.transfers(intervallo, filtro.ids) }
-    // Solo quando la si guarda: e' una scansione di tutto lo storico, e non ha
-    // senso pagarla a ogni cambio di mese per una sezione che non e' aperta.
-    val andamento = remember(intervallo, revisione, sezione) {
-        // Mai oltre oggi: "tutti i tempi" finisce nel 2999, e dodici mesi
-        // tutti uguali in fondo al prossimo millennio non sono un andamento.
-        // Guardando invece un mese passato i dodici mesi sono quelli fino a
-        // li', e le frecce del periodo scorrono anche il grafico.
-        if (sezione == Sezione.PATRIMONIO)
-            conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
-        else emptyList()
+    val simboli by produceState(
+        initialValue = emptyMap<String, String>(),
+        key1 = revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
+        }
+    }
+
+    val riepilogo by produceState(
+        initialValue = HomeSummary(intervallo, 0, 0, emptyList(), emptyList(), 0),
+        intervallo, filtro, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = home.summary(intervallo, filtro.ids)
+        }
+    }
+
+    val precedente = remember(periodo) { periodo.previous(dataOggi) }
+    val riepilogoPrima by produceState<HomeSummary?>(
+        initialValue = null,
+        precedente, filtro, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
+        }
+    }
+
+    val saldo by produceState(
+        initialValue = SelectedBalance(0, "EUR", 0, 0, emptyList()),
+        filtro, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.balanceFor(filtro.ids)
+        }
+    }
+
+    val giroconti by produceState(
+        initialValue = emptyList<TransferRow>(),
+        intervallo, filtro, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = home.transfers(intervallo, filtro.ids)
+        }
+    }
+
+    val andamento by produceState(
+        initialValue = emptyList<PatrimonioPunto>(),
+        intervallo, revisione, sezione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = if (sezione == Sezione.PATRIMONIO)
+                conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
+            else emptyList<PatrimonioPunto>()
+        }
     }
 
     val aperta = categoriaAperta
@@ -138,9 +198,14 @@ fun HomeScreen(
     BackHandler(enabled = aperta != null) { categoriaAperta = null }
 
     if (aperta != null) {
-        val righe = remember(aperta, intervallo, filtro, revisione, sezione) {
-            home.transactions(intervallo, aperta.categoryId, filtro.ids)
-                .filter { if (sezione == Sezione.ENTRATE) it.amountBase > 0 else it.amountBase < 0 }
+        val righe by produceState(
+            initialValue = emptyList<TxnRow>(),
+            aperta, intervallo, filtro, revisione, sezione,
+        ) {
+            withContext(Dispatchers.IO) {
+                value = home.transactions(intervallo, aperta.categoryId, filtro.ids)
+                    .filter { if (sezione == Sezione.ENTRATE) it.amountBase > 0 else it.amountBase < 0 }
+            }
         }
         DettaglioCategoria(
             categoria = aperta,
@@ -151,6 +216,7 @@ fun HomeScreen(
             onIndietro = { categoriaAperta = null },
             onApri = onApriTransazione,
             onRicategorizzate = onRicategorizzate,
+            onEliminaTransazioni = onEliminaTransazioni ?: {},
         )
         return
     }
@@ -159,8 +225,10 @@ fun HomeScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { onNuovaTransazione(periodo.suggestedDate(dataOggi), sezione.tipo) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
+                Icon(Icons.Rounded.Add, contentDescription = "Nuovo movimento", Modifier.size(28.dp))
             }
         },
     ) { padding ->
@@ -168,10 +236,17 @@ fun HomeScreen(
             BarraSuperiore(
                 titolo = "MyBudget",
                 onApriMenu = onApriMenu,
-                // Scritto e non una lente: la lente e' un carattere che su
-                // qualche telefono si disegna a colori e su qualche altro non
-                // si disegna affatto, e questa e' l'unica porta per la ricerca.
-                azioni = { TextButton(onClick = onCerca) { Text("Cerca") } },
+                syncInCorso = syncInCorso,
+                onSincronizza = onSincronizza,
+                azioni = {
+                    IconButton(onClick = onCerca) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = "Cerca movimenti",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
             )
 
             LazyColumn(
@@ -186,7 +261,10 @@ fun HomeScreen(
                     PannelloPeriodo(
                         periodo = periodo,
                         oggi = dataOggi,
-                        onPeriodo = { periodo = it; categoriaAperta = null },
+                        onPeriodo = {
+                            onPeriodoCambia(it)
+                            categoriaAperta = null
+                        },
                     )
                 }
 
@@ -642,15 +720,21 @@ private fun TendinaConti(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(conto.name, style = MaterialTheme.typography.bodyMedium)
-                                Spacer(Modifier.width(16.dp))
                                 Text(
-                                    importo(
+                                    text = conto.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                    softWrap = true,
+                                )
+                                Text(
+                                    text = importo(
                                         conto.balance, conto.currency,
                                         simboli[conto.currency] ?: conto.currency,
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = if (conto.balance < 0) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1017,14 +1101,20 @@ private fun DettaglioCategoria(
     onIndietro: () -> Unit,
     onApri: (String) -> Unit,
     onRicategorizzate: () -> Unit,
+    onEliminaTransazioni: (Set<String>) -> Unit,
 ) {
     // La selezione multipla si accende tenendo premuta una riga, come ci si
     // aspetta da un elenco. Un pulsante fisso "seleziona" starebbe li' a
     // ingombrare tutte le volte che non serve, che sono quasi tutte.
     var selezione by remember(righe) { mutableStateOf(emptySet<String>()) }
     var scegliCategoria by remember { mutableStateOf(false) }
+    var confermaEliminaBulk by remember { mutableStateOf(false) }
     var esito by remember { mutableStateOf<String?>(null) }
     val inSelezione = selezione.isNotEmpty()
+    val dataOggi = remember { oggi() }
+    val perGiorno = remember(righe) {
+        righe.groupBy { it.date }.toList().sortedByDescending { it.first }
+    }
 
     BackHandler(enabled = inSelezione) { selezione = emptySet() }
 
@@ -1054,6 +1144,37 @@ private fun DettaglioCategoria(
         return
     }
 
+    if (confermaEliminaBulk && selezione.isNotEmpty()) {
+        val quanti = selezione.size
+        AlertDialog(
+            onDismissRequest = { confermaEliminaBulk = false },
+            title = {
+                Text(if (quanti == 1) "Eliminare il movimento?" else "Eliminare i movimenti selezionati?")
+            },
+            text = {
+                Text(
+                    if (quanti == 1) "Il movimento selezionato verrà eliminato definitivamente. L'operazione non si annulla."
+                    else "Verranno eliminati $quanti movimenti selezionati. L'operazione non si annulla."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEliminaTransazioni(selezione)
+                    selezione = emptySet()
+                    confermaEliminaBulk = false
+                    esito = if (quanti == 1) "Movimento eliminato." else "$quanti movimenti eliminati."
+                }) {
+                    Text(if (quanti == 1) "Elimina" else "Elimina tutti", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaEliminaBulk = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
+    }
+
     Scaffold(
         bottomBar = {
             if (inSelezione) {
@@ -1072,6 +1193,13 @@ private fun DettaglioCategoria(
                             TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
                             Spacer(Modifier.width(4.dp))
                             Button(onClick = { scegliCategoria = true }) { Text("Sposta in…") }
+                            Spacer(Modifier.width(4.dp))
+                            Button(
+                                onClick = { confermaEliminaBulk = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(if (selezione.size == 1) "Elimina" else "Elimina (${selezione.size})")
+                            }
                         }
                     }
                 }
@@ -1124,19 +1252,29 @@ private fun DettaglioCategoria(
                 Spacer(Modifier.height(8.dp))
             }
 
-            items(righe, key = { it.txnId }) { riga ->
-                RigaMovimento(
-                    riga = riga,
-                    scelta = riga.txnId in selezione,
-                    inSelezione = inSelezione,
-                    onClick = {
-                        if (inSelezione) {
-                            selezione = if (riga.txnId in selezione) selezione - riga.txnId
-                            else selezione + riga.txnId
-                        } else onApri(riga.txnId)
-                    },
-                    onLungo = { selezione = selezione + riga.txnId },
-                )
+            perGiorno.forEach { (giorno, righeGiorno) ->
+                val subtotaleGiorno = righeGiorno.sumOf { it.amountBase }
+                item(key = "hdr_${giorno}") {
+                    IntestazioneGiorno(
+                        epochDay = giorno,
+                        oggi = dataOggi,
+                        subtotale = subtotaleGiorno,
+                    )
+                }
+                items(righeGiorno, key = { it.txnId }) { riga ->
+                    RigaMovimento(
+                        riga = riga,
+                        scelta = riga.txnId in selezione,
+                        inSelezione = inSelezione,
+                        onClick = {
+                            if (inSelezione) {
+                                selezione = if (riga.txnId in selezione) selezione - riga.txnId
+                                else selezione + riga.txnId
+                            } else onApri(riga.txnId)
+                        },
+                        onLungo = { selezione = selezione + riga.txnId },
+                    )
+                }
             }
         }
     }

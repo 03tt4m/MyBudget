@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -37,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -280,18 +286,83 @@ fun DialogoConfermaUscita(onScarta: () -> Unit, onAnnulla: () -> Unit) {
     )
 }
 
+/** Header stilizzato per raggruppare i movimenti per giorno con subtotale. */
+@Composable
+fun IntestazioneGiorno(
+    epochDay: Long,
+    oggi: kotlinx.datetime.LocalDate,
+    subtotale: Long? = null,
+    valuta: String = "EUR",
+    simbolo: String = "€",
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = etichettaGiornoIntelligente(epochDay, oggi),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (subtotale != null && subtotale != 0L) {
+            Text(
+                text = importoConSegno(subtotale, valuta, simbolo),
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                color = if (subtotale > 0) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+fun IntestazioneGiorno(
+    data: kotlinx.datetime.LocalDate,
+    oggi: kotlinx.datetime.LocalDate,
+    subtotale: Long? = null,
+    valuta: String = "EUR",
+    simbolo: String = "€",
+    modifier: Modifier = Modifier,
+) {
+    IntestazioneGiorno(
+        epochDay = data.toEpochDays().toLong(),
+        oggi = oggi,
+        subtotale = subtotale,
+        valuta = valuta,
+        simbolo = simbolo,
+        modifier = modifier,
+    )
+}
+
 /** L'intestazione di una schermata che si apre sopra un'altra e si chiude. */
 @Composable
 fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit, etichettaChiudi: String = "Chiudi") {
     Column {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onChiudi) { Text(etichettaChiudi) }
+            IconButton(onClick = onChiudi) {
+                Icon(
+                    Icons.Rounded.ArrowBack,
+                    contentDescription = etichettaChiudi,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                titolo,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
         }
         Spacer(Modifier.height(4.dp))
     }

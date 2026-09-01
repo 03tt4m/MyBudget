@@ -27,7 +27,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -38,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.search.SearchFilters
+import it.mybudget.core.search.SearchIndex
 import it.mybudget.core.search.SearchOutcome
 
 /**
@@ -88,15 +93,19 @@ fun SchermataRicerca(
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
 
     val dataOggi = remember { oggi() }
-    val conti = remember { container.accounts.overview().all }
+    val conti = remember { container.accounts.activeAccountViews() }
     val etichette = remember { container.categories.tags(includeArchived = true) }
     val persone = remember { container.claims.people(includeArchived = true) }
 
-    // Lo storico si rilegge solo quando cambia cosa leggere - il conto - e non
-    // a ogni lettera scritta: duemila movimenti riletti otto volte per
-    // scrivere una parola si sentirebbero sotto le dita.
-    val indice = remember(filtri.accountIds, filtri.range, revisione) {
-        container.search.index(dataOggi, filtri.accountIds, filtri.range)
+    // Lo storico si rilegge in background solo quando cambia cosa leggere - il conto, periodo - e non
+    // a ogni lettera scritta
+    val indice by produceState(
+        initialValue = SearchIndex(emptyList(), emptyMap()),
+        filtri.accountIds, filtri.range, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.search.index(dataOggi, filtri.accountIds, filtri.range)
+        }
     }
     val esito = remember(indice, filtri) { container.search.filtra(indice, filtri) }
 
@@ -252,6 +261,9 @@ fun SchermataRicerca(
             } else {
                 Totali(esito)
                 Spacer(Modifier.height(6.dp))
+                val perGiorno = remember(esito.rows) {
+                    esito.rows.groupBy { it.date }.toList().sortedByDescending { it.first }
+                }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
@@ -259,9 +271,20 @@ fun SchermataRicerca(
                 ) {
                     if (esito.rows.isEmpty()) {
                         item { NessunRisultato("Nessun movimento risponde a questa ricerca.") }
-                    }
-                    items(esito.rows, key = { it.txnId }) { riga ->
-                        RigaTrovata(riga) { onApriTransazione(riga.txnId) }
+                    } else {
+                        perGiorno.forEach { (giorno, righeGiorno) ->
+                            val subtotaleGiorno = righeGiorno.sumOf { it.amountBase }
+                            item(key = "hdr_${giorno}") {
+                                IntestazioneGiorno(
+                                    epochDay = giorno,
+                                    oggi = dataOggi,
+                                    subtotale = subtotaleGiorno,
+                                )
+                            }
+                            items(righeGiorno, key = { it.txnId }) { riga ->
+                                RigaTrovata(riga) { onApriTransazione(riga.txnId) }
+                            }
+                        }
                     }
                     if (esito.troncato) {
                         item {

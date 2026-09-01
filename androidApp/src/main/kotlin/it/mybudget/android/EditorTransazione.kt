@@ -103,7 +103,7 @@ fun EditorTransazione(
 
     var tipo by remember { mutableStateOf(esistente?.kind ?: tipoProposto) }
 
-    val gruppiConti = remember { container.accounts.overview().active }
+    val gruppiConti = remember { container.accounts.activeAccountGroups() }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
     val categorie = remember(tipo) {
         val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
@@ -589,7 +589,7 @@ fun EditorTransazione(
                     container.autoSync.segnala()
                     confermaCancellazione = false
                     onChiudi()
-                }) { Text("Elimina") }
+                }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confermaCancellazione = false }) { Text("Annulla") }
@@ -1021,8 +1021,13 @@ private fun RigaScelta(
             etichetta,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 12.dp),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
             if (valore != null && icona != null) {
                 IconaCategoria(icona, tinta ?: MaterialTheme.colorScheme.primary, dimensione = 26)
                 Spacer(Modifier.width(8.dp))
@@ -1030,6 +1035,8 @@ private fun RigaScelta(
             Text(
                 valore ?: valoreVuoto ?: "Scegli",
                 fontWeight = if (valore != null) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 2,
+                softWrap = true,
                 color = when {
                     valore != null -> MaterialTheme.colorScheme.onSurface
                     valoreVuoto != null -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1282,18 +1289,25 @@ private fun RigaContoScelta(conto: AccountView, selezionato: Boolean, onClick: (
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 PallinoConto(conto.icon, tinta)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     conto.name,
                     fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                    softWrap = true,
                 )
             }
             Text(
                 importo(conto.balance, conto.currency, if (conto.currency == "EUR") "€" else conto.currency),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
                 color = if (conto.balance < 0) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )

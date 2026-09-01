@@ -48,6 +48,12 @@ enum class TipoExport(
             "tassi applicati, crediti e conti.",
         "xlsx",
     ),
+    EXCEL_ESTRATTO(
+        "Estratto conto Excel",
+        "Saldo iniziale, movimenti con il saldo progressivo, saldo finale in formato foglio di calcolo.",
+        "xlsx",
+        scelta = SceltaExport.CONTI,
+    ),
     PDF_ESTRATTO(
         "Estratto conto PDF",
         "Saldo iniziale, movimenti con il saldo progressivo, saldo finale. " +
@@ -132,12 +138,16 @@ class ExportService(
         personId: String? = null,
         periodoPrima: DateRange? = null,
         nomePeriodoPrima: String? = null,
+        modalitaGiroconti: ModalitaGiroconti = ModalitaGiroconti.INCLUDI,
+        raggruppamento: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
     ): EsitoExport = try {
         when (tipo) {
             TipoExport.EXCEL_COMPATIBILE -> excelCompatibile(destinazione, periodo)
             TipoExport.EXCEL_COMPLETO -> excelCompleto(destinazione, periodo)
+            TipoExport.EXCEL_ESTRATTO ->
+                excelEstrattoConto(destinazione, accountIds, titoloConti, periodo, modalitaGiroconti, raggruppamento)
             TipoExport.PDF_ESTRATTO ->
-                estrattoConto(destinazione, accountIds, titoloConti, periodo, nomePeriodo)
+                estrattoConto(destinazione, accountIds, titoloConti, periodo, nomePeriodo, modalitaGiroconti, raggruppamento)
 
             TipoExport.PDF_REPORT ->
                 report(destinazione, periodo, nomePeriodo, periodoPrima, nomePeriodoPrima)
@@ -167,6 +177,7 @@ class ExportService(
             when (tipo) {
                 TipoExport.EXCEL_COMPATIBILE -> "movimenti"
                 TipoExport.EXCEL_COMPLETO -> "completo"
+                TipoExport.EXCEL_ESTRATTO -> "estratto"
                 TipoExport.PDF_ESTRATTO -> "estratto"
                 TipoExport.PDF_REPORT -> "report"
                 TipoExport.PDF_PERSONE, TipoExport.EXCEL_PERSONE -> "debitori"
@@ -383,96 +394,247 @@ class ExportService(
         titolo: String,
         periodo: DateRange,
         nomePeriodo: String,
+        modalitaGiroconti: ModalitaGiroconti = ModalitaGiroconti.INCLUDI,
+        raggruppamento: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
     ): EsitoExport {
-        val estratto = dati.estrattoConto(accountIds, periodo, titolo)
+        val estratto = dati.estrattoConto(accountIds, periodo, titolo, modalitaGiroconti, raggruppamento)
             ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste piu'.")
-        if (estratto.righe.isEmpty()) {
-            return EsitoExport.Vuoto("Su ${estratto.titolo} non c'e' nessun movimento nel periodo.")
+        val totaleRighe = estratto.sezioniValuta.sumOf { it.righe.size + it.girocontiSeparati.size }
+        if (totaleRighe == 0 && estratto.sezioniValuta.all { it.saldoIniziale == 0L }) {
+            return EsitoExport.Vuoto("Su ${estratto.titolo} non c'è nessun movimento nel periodo.")
         }
 
-        val valuta = estratto.valuta
         val pdf = PdfWriter()
         pdf.documento {
             pdf.titolo(estratto.titolo, 16f)
             pdf.sottotitolo(
-                "Estratto conto - $nomePeriodo - " +
-                    (if (estratto.piuDiUnConto) "${estratto.conti.size} conti"
-                    else estratto.conti.first().typeName) +
-                    " - $valuta"
+                "Estratto conto - $nomePeriodo" +
+                    (if (estratto.modalitaGiroconti == ModalitaGiroconti.ESCLUDI) " - Senza giroconti" else "") +
+                    (if (estratto.raggruppamento == RaggruppamentoConti.DIVISI_PER_CONTO) " - Diviso per conto" else "")
             )
             pdf.separatore(sopra = 0f, sotto = 10f)
         }
 
-        pdf.voce("Saldo iniziale", soldi(estratto.saldoIniziale, valuta), forte = true)
-        pdf.voce("Entrate nel periodo", soldi(estratto.entrate, valuta))
-        pdf.voce("Uscite nel periodo", soldi(-estratto.uscite, valuta))
-        pdf.voce("Saldo finale", soldi(estratto.saldoFinale, valuta), forte = true)
+        estratto.sezioniValuta.forEachIndexed { sIndex, sezione ->
+            if (sIndex > 0) {
+                pdf.nuovaPagina()
+            }
+            if (estratto.sezioniValuta.size > 1) {
+                pdf.titolo("Sezione Valuta: ${sezione.valuta}", 14f)
+                pdf.sottotitolo(
+                    "${sezione.conti.size} ${if (sezione.conti.size == 1) "conto" else "conti"}: " +
+                        sezione.conti.joinToString(", ") { it.name }
+                )
+                pdf.separatore(sopra = 2f, sotto = 6f)
+            }
 
-        // I conti lasciati fuori si dicono prima della tabella, non dopo: chi
-        // legge il saldo finale deve gia' sapere che non li comprende.
-        if (estratto.esclusi.isNotEmpty()) {
-            pdf.spazio(6f)
-            pdf.paragrafo(
-                "Fuori da questi totali: " +
-                    estratto.esclusi.joinToString(", ") { "${it.name} (${it.currency})" } +
-                    ". Sono in un'altra valuta, e senza i tassi di cambio sommarli darebbe " +
-                    "un numero che non vuol dire niente."
-            )
-        }
-        pdf.separatore()
+            pdf.voce("Saldo iniziale (${sezione.valuta})", soldi(sezione.saldoIniziale, sezione.valuta), forte = true)
+            pdf.voce("Entrate nel periodo", soldi(sezione.entrate, sezione.valuta))
+            pdf.voce("Uscite nel periodo", soldi(-sezione.uscite, sezione.valuta))
+            pdf.voce("Saldo finale (${sezione.valuta})", soldi(sezione.saldoFinale, sezione.valuta), forte = true)
+            pdf.separatore()
 
-        val colonne = buildList {
-            add(ColonnaPdf("Data", 55f))
-            if (estratto.piuDiUnConto) add(ColonnaPdf("Conto", 95f))
-            add(ColonnaPdf("Descrizione", if (estratto.piuDiUnConto) 130f else 215f))
-            add(ColonnaPdf("Categoria", 105f))
-            add(ColonnaPdf("Importo", 70f, numerica = true))
-            add(ColonnaPdf("Saldo", 70f, numerica = true))
-        }
+            if (estratto.raggruppamento == RaggruppamentoConti.DIVISI_PER_CONTO) {
+                sezione.sottoSezioniConto.forEachIndexed { cIndex, sottoConto ->
+                    if (cIndex > 0) {
+                        pdf.spazio(10f)
+                        pdf.assicura(80f)
+                    }
+                    pdf.titolo("Conto: ${sottoConto.conto.name} (${sottoConto.conto.typeName})", 12f)
+                    pdf.voce("Saldo iniziale conto", soldi(sottoConto.saldoIniziale, sezione.valuta))
+                    pdf.voce("Entrate conto", soldi(sottoConto.entrate, sezione.valuta))
+                    pdf.voce("Uscite conto", soldi(-sottoConto.uscite, sezione.valuta))
+                    pdf.voce("Saldo finale conto", soldi(sottoConto.saldoFinale, sezione.valuta), forte = true)
+                    pdf.spazio(4f)
 
-        pdf.tabella(
-            colonne = colonne,
-            righe = estratto.righe.map { riga ->
-                buildList {
-                    add(dataBreve(riga.data))
-                    if (estratto.piuDiUnConto) add(riga.conto)
-                    add(riga.descrizione)
-                    add(riga.categoria.orEmpty())
-                    add(soldi(riga.importo, null))
-                    add(soldi(riga.saldoDopo, null))
+                    if (sottoConto.righe.isEmpty()) {
+                        pdf.paragrafo("Nessun movimento ordinario nel periodo.")
+                    } else {
+                        val colonne = listOf(
+                            ColonnaPdf("Data", 60f),
+                            ColonnaPdf("Descrizione", 220f),
+                            ColonnaPdf("Categoria", 110f),
+                            ColonnaPdf("Importo", 75f, numerica = true),
+                            ColonnaPdf("Saldo", 75f, numerica = true),
+                        )
+                        pdf.tabella(colonne, sottoConto.righe.map { r ->
+                            listOf(
+                                dataBreve(r.data),
+                                r.descrizione,
+                                r.categoria.orEmpty(),
+                                soldi(r.importo, null),
+                                soldi(r.saldoDopo, null),
+                            )
+                        })
+                    }
+
+                    if (sottoConto.girocontiSeparati.isNotEmpty()) {
+                        pdf.spazio(6f)
+                        pdf.assicura(70f)
+                        pdf.titolo("Giroconti e trasferimenti di ${sottoConto.conto.name}", 11f)
+                        val colGiro = listOf(
+                            ColonnaPdf("Data", 60f),
+                            ColonnaPdf("Descrizione", 270f),
+                            ColonnaPdf("Categoria", 110f),
+                            ColonnaPdf("Importo", 80f, numerica = true),
+                        )
+                        pdf.tabella(colGiro, sottoConto.girocontiSeparati.map { r ->
+                            listOf(dataBreve(r.data), r.descrizione, r.categoria.orEmpty(), soldi(r.importo, null))
+                        })
+                    }
+                    pdf.separatore()
                 }
-            },
-        )
+            } else {
+                if (sezione.righe.isEmpty() && sezione.girocontiSeparati.isEmpty()) {
+                    pdf.paragrafo("Nessun movimento registrato per la valuta ${sezione.valuta} nel periodo.")
+                } else {
+                    if (sezione.righe.isNotEmpty()) {
+                        val colonne = buildList {
+                            add(ColonnaPdf("Data", 55f))
+                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 95f))
+                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 130f else 215f))
+                            add(ColonnaPdf("Categoria", 105f))
+                            add(ColonnaPdf("Importo", 70f, numerica = true))
+                            add(ColonnaPdf("Saldo", 70f, numerica = true))
+                        }
+                        pdf.tabella(colonne, sezione.righe.map { riga ->
+                            buildList {
+                                add(dataBreve(riga.data))
+                                if (sezione.piuDiUnConto) add(riga.conto)
+                                add(riga.descrizione)
+                                add(riga.categoria.orEmpty())
+                                add(soldi(riga.importo, null))
+                                add(soldi(riga.saldoDopo, null))
+                            }
+                        })
+                    }
 
-        pdf.spazio(8f)
-        pdf.separatore()
-        pdf.voce(
-            "Saldo al ${dataBreve(periodo.to)}", soldi(estratto.saldoFinale, valuta), forte = true,
-        )
-        if (estratto.piuDiUnConto) {
-            pdf.spazio(8f)
-            pdf.paragrafo("Come si divide fra i conti, alla fine del periodo:")
-            pdf.spazio(4f)
-            pdf.tabella(
-                colonne = listOf(
-                    ColonnaPdf("Conto", 300f),
-                    ColonnaPdf("Tipo", 120f),
-                    ColonnaPdf("Saldo", 95f, numerica = true),
-                ),
-                righe = estratto.conti.map {
-                    listOf(it.name, it.typeName, soldi(it.balance, null))
-                },
-            )
+                    if (sezione.girocontiSeparati.isNotEmpty()) {
+                        pdf.spazio(8f)
+                        pdf.assicura(70f)
+                        pdf.titolo("Giroconti e trasferimenti tra conti (${sezione.valuta})", 12f)
+                        val colGiro = buildList {
+                            add(ColonnaPdf("Data", 55f))
+                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 95f))
+                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 190f else 275f))
+                            add(ColonnaPdf("Categoria", 110f))
+                            add(ColonnaPdf("Importo", 80f, numerica = true))
+                        }
+                        pdf.tabella(colGiro, sezione.girocontiSeparati.map { r ->
+                            buildList {
+                                add(dataBreve(r.data))
+                                if (sezione.piuDiUnConto) add(r.conto)
+                                add(r.descrizione)
+                                add(r.categoria.orEmpty())
+                                add(soldi(r.importo, null))
+                            }
+                        })
+                    }
+
+                    if (sezione.piuDiUnConto) {
+                        pdf.spazio(8f)
+                        pdf.assicura(60f)
+                        pdf.paragrafo("Riepilogo saldi per conto (${sezione.valuta}) alla fine del periodo:")
+                        pdf.spazio(4f)
+                        pdf.tabella(
+                            colonne = listOf(
+                                ColonnaPdf("Conto", 300f),
+                                ColonnaPdf("Tipo", 120f),
+                                ColonnaPdf("Saldo", 95f, numerica = true),
+                            ),
+                            righe = sezione.conti.map {
+                                listOf(it.name, it.typeName, soldi(it.balance, null))
+                            },
+                        )
+                    }
+                }
+            }
         }
-        pdf.spazio(10f)
-        pdf.paragrafo(
-            "Documento generato da MyBudget a partire dall'archivio di questo " +
-                "dispositivo. Gli importi sono in $valuta. I giroconti fra due conti " +
-                "compresi qui dentro compaiono da tutte e due i lati e si annullano."
-        )
 
         pdf.salva(destinazione)
-        return EsitoExport.Fatto(destinazione, estratto.righe.size)
+        return EsitoExport.Fatto(destinazione, totaleRighe)
+    }
+
+    private fun excelEstrattoConto(
+        destinazione: File,
+        accountIds: Set<String>,
+        titolo: String,
+        periodo: DateRange,
+        modalitaGiroconti: ModalitaGiroconti,
+        raggruppamento: RaggruppamentoConti,
+    ): EsitoExport {
+        val estratto = dati.estrattoConto(accountIds, periodo, titolo, modalitaGiroconti, raggruppamento)
+            ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste piu'.")
+        val totaleRighe = estratto.sezioniValuta.sumOf { it.righe.size + it.girocontiSeparati.size }
+        if (totaleRighe == 0 && estratto.sezioniValuta.all { it.saldoIniziale == 0L }) {
+            return EsitoExport.Vuoto("Su ${estratto.titolo} non c'è nessun movimento nel periodo.")
+        }
+
+        val colonneMovimenti = listOf("Data", "Conto", "Descrizione", "Categoria", "Importo", "Saldo")
+        val colonneGiroconti = listOf("Data", "Conto", "Descrizione", "Categoria", "Importo")
+
+        fun rigaToCelle(riga: RigaEstratto, conSaldo: Boolean): List<Cella> = buildList {
+            add(Cella.Data(riga.data.toEpochDays().toLong()))
+            add(Cella.Testo(riga.conto))
+            add(Cella.Testo(riga.descrizione))
+            add(Cella.Testo(riga.categoria.orEmpty()))
+            add(Cella.Soldi(riga.importo))
+            if (conSaldo) add(Cella.Soldi(riga.saldoDopo))
+        }
+
+        val fogli = buildList {
+            estratto.sezioniValuta.forEach { sezione ->
+                val suffissoVal = if (estratto.sezioniValuta.size > 1) " (${sezione.valuta})" else ""
+                if (estratto.raggruppamento == RaggruppamentoConti.DIVISI_PER_CONTO) {
+                    sezione.sottoSezioniConto.forEach { sotto ->
+                        val nomeFoglio = pulisci("${sotto.conto.name}$suffissoVal").take(31)
+                        add(
+                            Foglio(
+                                nomeFoglio,
+                                "Estratto ${sotto.conto.name}$suffissoVal",
+                                colonneMovimenti,
+                                sotto.righe.map { rigaToCelle(it, conSaldo = true) },
+                            )
+                        )
+                        if (sotto.girocontiSeparati.isNotEmpty()) {
+                            val nomeFoglioGiro = pulisci("Giroconti ${sotto.conto.name}").take(31)
+                            add(
+                                Foglio(
+                                    nomeFoglioGiro,
+                                    "Giroconti ${sotto.conto.name}",
+                                    colonneGiroconti,
+                                    sotto.girocontiSeparati.map { rigaToCelle(it, conSaldo = false) },
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    val nomeFoglio = pulisci("Estratto$suffissoVal").take(31)
+                    add(
+                        Foglio(
+                            nomeFoglio,
+                            "Estratto conto$suffissoVal",
+                            colonneMovimenti,
+                            sezione.righe.map { rigaToCelle(it, conSaldo = true) },
+                        )
+                    )
+                    if (sezione.girocontiSeparati.isNotEmpty()) {
+                        val nomeFoglioGiro = pulisci("Giroconti$suffissoVal").take(31)
+                        add(
+                            Foglio(
+                                nomeFoglioGiro,
+                                "Giroconti e trasferimenti$suffissoVal",
+                                colonneGiroconti,
+                                sezione.girocontiSeparati.map { rigaToCelle(it, conSaldo = false) },
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        XlsxWriter().write(destinazione, fogli)
+        return EsitoExport.Fatto(destinazione, totaleRighe)
     }
 
     /**
@@ -584,11 +746,40 @@ class ExportService(
             )
         }
 
-        pdf.spazio(10f)
-        pdf.paragrafo(
-            "Ci sono anche le spese gia' rimborsate: questo documento racconta cosa e' " +
-                "successo nel periodo, non solo quello che resta da avere."
-        )
+        if (estratto.rimborsateSuccessivamente.isNotEmpty()) {
+            pdf.spazio(14f)
+            pdf.assicura(110f)
+            pdf.titolo("Rimborsate successivamente", 13f)
+            pdf.paragrafo(
+                "Queste spese erano ancora aperte alla fine del periodo, " +
+                    "ma sono state rimborsate in seguito."
+            )
+            pdf.spazio(4f)
+            pdf.tabella(
+                colonne = listOf(
+                    ColonnaPdf("Data anticipo", 65f),
+                    ColonnaPdf("Descrizione", 200f),
+                    ColonnaPdf("Anticipato", 75f, numerica = true),
+                    ColonnaPdf("Rimborsato il", 75f, numerica = true),
+                    ColonnaPdf("Rimborsato", 70f, numerica = true),
+                ),
+                righe = estratto.rimborsateSuccessivamente.sortedBy { it.date }.map { credito ->
+                    listOf(
+                        dataBreve(credito.date),
+                        credito.note.orEmpty(),
+                        soldi(credito.expected, null),
+                        credito.settlements.maxOfOrNull { it.date }?.let { dataBreve(it) }.orEmpty(),
+                        soldi(credito.settled, null),
+                    )
+                },
+            )
+            pdf.spazio(6f)
+            pdf.voce(
+                "Totale rimborsato successivamente",
+                soldi(estratto.rimborsateSuccessivamente.sumOf { it.settled }, valuta),
+                dimensione = 9.5f, forte = true,
+            )
+        }
     }
 
     /**
@@ -663,7 +854,35 @@ class ExportService(
             },
         )
 
-        XlsxWriter().write(destinazione, listOf(movimenti, riepilogo, aperti))
+        val rimborsatiDopo = Foglio(
+            "Rimborsati dopo", "crediti chiusi dopo la fine del periodo",
+            listOf("Persona", "Data anticipo", "Descrizione", "Anticipato", "Rimborsato il", "Rimborsato", "Valuta"),
+            estratti.flatMap { estratto ->
+                estratto.rimborsateSuccessivamente.sortedBy { it.date }.map { credito ->
+                    listOf(
+                        Cella.Testo(estratto.persona),
+                        Cella.Data(credito.date.toEpochDays().toLong()),
+                        Cella.Testo(credito.note.orEmpty()),
+                        Cella.Soldi(credito.expected),
+                        Cella.Testo(
+                            credito.settlements.maxOfOrNull { it.date }
+                                ?.let { dataBreve(it) }.orEmpty()
+                        ),
+                        Cella.Soldi(credito.settled),
+                        Cella.Testo(credito.currency),
+                    )
+                }
+            },
+        )
+
+        val fogli = buildList {
+            add(movimenti)
+            add(riepilogo)
+            add(aperti)
+            if (estratti.any { it.rimborsateSuccessivamente.isNotEmpty() }) add(rimborsatiDopo)
+        }
+
+        XlsxWriter().write(destinazione, fogli)
         return EsitoExport.Fatto(destinazione, estratti.sumOf { it.righe.size })
     }
 

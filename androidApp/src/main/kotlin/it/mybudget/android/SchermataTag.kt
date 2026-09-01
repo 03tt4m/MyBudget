@@ -19,10 +19,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -32,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,14 +48,11 @@ import it.mybudget.core.category.CategoryResult
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.category.TagDraft
 import it.mybudget.core.category.TagNode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * I tag.
- *
- * Sono trasversali alle categorie e risolvono i casi che un albero non regge:
- * "famiglia" o "viaggio USA 2022" tagliano di traverso alimentari, trasporti e
- * regali. Per questo l'elenco e' piatto e non c'e' niente da riordinare: fra
- * due tag non esiste un sopra e un sotto.
+ * L'elenco dei tag.
  */
 @Composable
 fun SchermataTag(
@@ -62,7 +63,14 @@ fun SchermataTag(
     var revisione by remember { mutableIntStateOf(0) }
     var inModifica by remember { mutableStateOf<TagDraft?>(null) }
 
-    val tag = remember(revisione) { categorie.tags() }
+    val tag by produceState<List<TagNode>>(
+        initialValue = emptyList(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = categorie.tags()
+        }
+    }
     val vivi = tag.filter { !it.archived }
     val archiviati = tag.filter { it.archived }
 
@@ -88,8 +96,12 @@ fun SchermataTag(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { inModifica = TagDraft(name = "") }) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
+            FloatingActionButton(
+                onClick = { inModifica = TagDraft(name = "") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Nuovo tag", Modifier.size(28.dp))
             }
         },
     ) { padding ->

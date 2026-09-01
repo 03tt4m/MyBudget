@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,8 @@ import androidx.compose.ui.window.rememberWindowState
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
+import it.mybudget.core.home.Period
+import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.SyncReport
@@ -52,6 +56,8 @@ private data class RichiestaEditor(val id: String?, val data: LocalDate, val tip
 
 fun main() = application {
     val container = remember { AppContainer().also { it.auth.restore(); it.ledgers.currentLedger(System.currentTimeMillis()) } }
+    val preferenze = remember { PreferenzeDesktop() }
+    var revisionePreferenze by remember { mutableStateOf(0) }
     val state = rememberWindowState(width = 1360.dp, height = 860.dp)
     // Vero quando l'editor o la griglia hanno qualcosa non ancora salvato:
     // la X della finestra deve chiederlo, non chiudere e basta.
@@ -67,11 +73,18 @@ fun main() = application {
         if (chiudendo) return
         chiudendo = true
         scopeChiusura.launch {
+            try {
+                // Snapshot di sicurezza locale su disco prima di uscire
+                salvaSnapshotDesktop(container)
+            } catch (_: Exception) {}
+
             if (container.sync.configurata) {
-                container.sync.sincronizza(
-                    deviceId = container.idDispositivo,
-                    etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
-                )
+                try {
+                    container.sync.sincronizza(
+                        deviceId = container.idDispositivo,
+                        etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                    )
+                } catch (_: Exception) {}
             }
             exitApplication()
         }
@@ -80,9 +93,15 @@ fun main() = application {
     Window(
         onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
         state = state, title = "MyBudget",
+        icon = painterResource("icon.png"),
     ) {
-        val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-        MaterialTheme(colorScheme = colors) {
+        window.minimumSize = java.awt.Dimension(960, 600)
+
+        val tema = remember(revisionePreferenze) { preferenze.tema }
+        val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
+        val colore = remember(revisionePreferenze) { preferenze.colore }
+
+        MyBudgetDesktopTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
             Surface(Modifier.fillMaxSize()) {
                 when {
                     chiudendo -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -94,9 +113,19 @@ fun main() = application {
                     }
                     confermaChiusura -> {
                         DialogoConfermaUscita(onScarta = ::chiudiDavvero, onAnnulla = { confermaChiusura = false })
-                        Root(container, onModificatoCambia = { contenutoNonSalvato = it })
+                        Root(
+                            container = container,
+                            preferenze = preferenze,
+                            onPreferenzeCambiate = { revisionePreferenze++ },
+                            onModificatoCambia = { contenutoNonSalvato = it },
+                        )
                     }
-                    else -> Root(container, onModificatoCambia = { contenutoNonSalvato = it })
+                    else -> Root(
+                        container = container,
+                        preferenze = preferenze,
+                        onPreferenzeCambiate = { revisionePreferenze++ },
+                        onModificatoCambia = { contenutoNonSalvato = it },
+                    )
                 }
             }
         }
@@ -104,7 +133,12 @@ fun main() = application {
 }
 
 @Composable
-private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit) {
+private fun Root(
+    container: AppContainer,
+    preferenze: PreferenzeDesktop,
+    onPreferenzeCambiate: () -> Unit,
+    onModificatoCambia: (Boolean) -> Unit,
+) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
     var accessoInCorso by remember { mutableStateOf(false) }
@@ -115,10 +149,15 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
     // si ricompone da zero e rilegge da sola saldi e riepiloghi, senza
     // bisogno di un contatore di revisione passato da qui.
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
+    var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
     var griglia by remember { mutableStateOf(false) }
     var gestione by remember { mutableStateOf(false) }
     var esportando by remember { mutableStateOf(false) }
     var budgetSchermata by remember { mutableStateOf(false) }
+    var statistiche by remember { mutableStateOf(false) }
+    var ricerca by remember { mutableStateOf(false) }
+    var ricorrenti by remember { mutableStateOf(false) }
+    var crediti by remember { mutableStateOf(false) }
 
     fun accedi() {
         accessoInCorso = true
@@ -142,16 +181,43 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
     // deve fare altro che ricevere.
     var syncInCorso by remember { mutableStateOf(false) }
     var esitoSync by remember { mutableStateOf<SyncReport?>(null) }
+    var revisioneDati by remember { mutableStateOf(0) }
+    val autoSyncReport by container.reportSyncFlow.collectAsState()
 
-    fun sincronizza() {
+    LaunchedEffect(autoSyncReport) {
+        if (autoSyncReport != null) {
+            esitoSync = autoSyncReport
+            revisioneDati++
+        }
+    }
+
+    LaunchedEffect(stato) {
+        if (stato is AuthState.SignedIn && !syncInCorso) {
+            syncInCorso = true
+            scope.launch {
+                val report = container.sync.sincronizza(
+                    deviceId = container.idDispositivo,
+                    etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                )
+                esitoSync = report
+                syncInCorso = false
+                revisioneDati++
+            }
+        }
+    }
+
+    fun sincronizza(forzaLocaleComeBase: Boolean = false) {
         if (syncInCorso) return
         syncInCorso = true
         scope.launch {
-            esitoSync = container.sync.sincronizza(
+            val report = container.sync.sincronizza(
                 deviceId = container.idDispositivo,
                 etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                forzaLocaleComeBase = forzaLocaleComeBase,
             )
+            esitoSync = report
             syncInCorso = false
+            revisioneDati++
         }
     }
 
@@ -168,26 +234,59 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
             transazioneDaModificare = editor!!.id,
             dataProposta = editor!!.data,
             tipoProposto = editor!!.tipo,
-            onChiudi = { editor = null },
+            onChiudi = { editor = null; revisioneDati++ },
             onModificatoCambia = onModificatoCambia,
         )
 
         griglia -> GrigliaTransazioni(
             container = container,
-            onChiudi = { griglia = false },
+            periodoIniziale = periodo,
+            onPeriodoCambia = { periodo = it },
+            onChiudi = { griglia = false; revisioneDati++ },
             onApriEditor = { id -> griglia = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
             onModificatoCambia = onModificatoCambia,
         )
 
-        gestione -> GestioneScreen(container = container, onChiudi = { gestione = false })
+        gestione -> GestioneScreen(
+            container = container,
+            preferenze = preferenze,
+            onPreferenzeCambiate = onPreferenzeCambiate,
+            onChiudi = { gestione = false; revisioneDati++; container.autoSync.segnala() },
+        )
 
         esportando -> ExportScreen(container = container, onChiudi = { esportando = false })
 
-        budgetSchermata -> BudgetScreen(container = container, onChiudi = { budgetSchermata = false })
+        budgetSchermata -> BudgetScreen(container = container, onChiudi = { budgetSchermata = false; revisioneDati++ })
+
+        statistiche -> StatisticheScreen(
+            container = container,
+            onChiudi = { statistiche = false },
+            onApriTransazione = { id -> statistiche = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+        )
+
+        ricerca -> RicercaScreen(
+            container = container,
+            onChiudi = { ricerca = false },
+            onApriTransazione = { id -> ricerca = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+        )
+
+        ricorrenti -> RicorrentiScreen(
+            container = container,
+            onChiudi = { ricorrenti = false; revisioneDati++ },
+        )
+
+        crediti -> CreditiScreen(
+            container = container,
+            onChiudi = { crediti = false; revisioneDati++ },
+            onApriTransazione = { id -> crediti = false; editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) },
+        )
 
         stato is AuthState.SignedIn || saltato -> HomeScreen(
             container = container,
+            periodo = periodo,
+            onPeriodoCambia = { periodo = it },
             emailAccount = (stato as? AuthState.SignedIn)?.session?.email,
+            revisioneDati = revisioneDati,
             onEsci = { container.auth.signOut(); saltato = false },
             onAccedi = { accedi() },
             onImporta = { schermataImport = true },
@@ -195,6 +294,7 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
             syncInCorso = syncInCorso,
             esitoSync = esitoSync,
             onSincronizza = { sincronizza() },
+            onForzaSincronizzaComeBase = { sincronizza(forzaLocaleComeBase = true) },
             onNuovaTransazione = { data, tipo -> editor = RichiestaEditor(null, data, tipo) },
             // Data e tipo qui non contano: aprendo un movimento esistente
             // l'editor li ricava da quello che carica, e li usa solo quando
@@ -204,6 +304,10 @@ private fun Root(container: AppContainer, onModificatoCambia: (Boolean) -> Unit)
             onGestione = { gestione = true },
             onEsporta = { esportando = true },
             onBudget = { budgetSchermata = true },
+            onStatistiche = { statistiche = true },
+            onCerca = { ricerca = true },
+            onRicorrenti = { ricorrenti = true },
+            onCrediti = { crediti = true },
         )
 
         else -> SchermataAccesso(
@@ -288,5 +392,22 @@ private fun SchermataAccesso(
             }
         }
     }
+}
+
+private fun salvaSnapshotDesktop(container: AppContainer) {
+    try {
+        val snapshotDir = java.io.File(AppContainer.dataDir(), "snapshots").apply { mkdirs() }
+        val json = container.backup.generaBackup()
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+        val snapshotFile = java.io.File(snapshotDir, "snapshot_$timestamp.json")
+        snapshotFile.writeText(json)
+
+        val vecchi = snapshotDir.listFiles { _, name -> name.startsWith("snapshot_") && name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+        if (vecchi.size > 5) {
+            vecchi.drop(5).forEach { it.delete() }
+        }
+    } catch (_: Exception) {}
 }
 

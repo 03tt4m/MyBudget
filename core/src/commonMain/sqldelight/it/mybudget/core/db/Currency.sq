@@ -24,6 +24,9 @@ CREATE TABLE exchange_rate (
 );
 
 -- ---------------------------------------------------------------- query
+selectAllCurrencies:
+SELECT * FROM currency ORDER BY code;
+
 selectActiveCurrencies:
 SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
 

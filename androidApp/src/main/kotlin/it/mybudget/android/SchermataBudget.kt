@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,12 +21,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -36,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +62,8 @@ import it.mybudget.core.budget.primoDelMese
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /** Quando l'avviso comincia a parlare, e da dove si colora la barra. */
@@ -89,8 +96,22 @@ fun SchermataBudget(
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val dataOggi = remember { oggi() }
-    val elenco = remember(revisione) { budget.budgets(dataOggi) }
-    val obiettivi = remember(revisione) { budget.goals() }
+    val elenco by produceState<List<BudgetView>>(
+        initialValue = emptyList(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = budget.budgets(dataOggi)
+        }
+    }
+    val obiettivi by produceState<List<GoalView>>(
+        initialValue = emptyList(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = budget.goals()
+        }
+    }
 
     fun aggiornato() {
         revisione++
@@ -122,9 +143,6 @@ fun SchermataBudget(
                 when (val esito = budget.save(nuovo)) {
                     is BudgetResult.Saved -> {
                         obiettivoInModifica = null
-                        // Salvando si guarda subito se e' gia' centrato: chi
-                        // registra un obiettivo per soldi che ha gia' messo via
-                        // deve vederlo raggiunto adesso, non al prossimo avvio.
                         budget.segnaRaggiunti(dataOggi)
                         aggiornato()
                         emptyList()
@@ -140,9 +158,11 @@ fun SchermataBudget(
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { inModifica = BudgetDraft(name = "", amount = 0, startDate = primoDelMese(dataOggi)) }
+                onClick = { inModifica = BudgetDraft(name = "", amount = 0, startDate = primoDelMese(dataOggi)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
+                Icon(Icons.Rounded.Add, contentDescription = "Nuovo budget", Modifier.size(28.dp))
             }
         },
     ) { padding ->
@@ -721,7 +741,7 @@ private fun SchedaObiettivo(
         DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
     }
 
-    val gruppi = remember { container.accounts.overview().active }
+    val gruppi = remember { container.accounts.activeAccountGroups() }
     val conti = remember(gruppi) { gruppi.flatMap { it.accounts } }
 
     if (selettoreConti) {

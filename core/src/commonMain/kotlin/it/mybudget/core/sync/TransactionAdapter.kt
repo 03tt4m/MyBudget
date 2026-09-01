@@ -102,13 +102,30 @@ class TransactionAdapter(
         // righe - sarebbe un saldo sbagliato che sembra a posto.
         db.transaction {
             scriviTesta(record, campi)
-            val vive = scriviRighe(record.id, campi.elenco("lines"), record.updatedAt)
-            spegniLeRigheSparite(record.id, vive, record.updatedAt)
-            scriviTag(record.id, campi.elenco("tags"), record.updatedAt)
+            if (record.deleted) {
+                db.syncQueries.syncSoftDeleteAllLines(record.updatedAt, record.id)
+                db.syncQueries.syncClearTagsOfTxn(record.updatedAt, record.id)
+            } else {
+                val vive = scriviRighe(record.id, campi.elenco("lines"), record.updatedAt)
+                spegniLeRigheSparite(record.id, vive, record.updatedAt)
+                scriviTag(record.id, campi.elenco("tags"), record.updatedAt)
+            }
         }
     }
 
     private fun scriviTesta(record: SyncRecord, campi: Map<String, SyncValue>) {
+        val personId = campi.testo("person_id")?.takeIf { id ->
+            db.personQueries.selectPersonById(id).executeAsOneOrNull() != null
+        }
+        val importBatchId = campi.testo("import_batch_id")?.takeIf { id ->
+            db.importBatchQueries.selectBatches(ledgerId).executeAsList().any { it.id == id }
+        }
+        val deletedAt = if (record.deleted) {
+            campi.numero("deleted_at") ?: record.updatedAt
+        } else {
+            campi.numero("deleted_at")
+        }
+
         db.syncQueries.syncUpsertTxn(
             id = record.id,
             ledger_id = ledgerId,
@@ -116,12 +133,12 @@ class TransactionAdapter(
             txn_date = campi.numero("txn_date") ?: 0L,
             txn_time = campi.numero("txn_time"),
             note = campi.testo("note"),
-            person_id = campi.testo("person_id"),
+            person_id = personId,
             recurrence_id = campi.testo("recurrence_id"),
-            import_batch_id = campi.testo("import_batch_id"),
+            import_batch_id = importBatchId,
             created_at = campi.numero("created_at") ?: record.updatedAt,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -133,20 +150,37 @@ class TransactionAdapter(
         quando: Long,
     ): List<String> = righe.mapIndexed { posto, linea ->
         val id = linea.testo("id") ?: "$txnId-$posto"
+        val categoryId = linea.testo("category_id")?.takeIf { catId ->
+            db.categoryQueries.selectCategoryById(catId).executeAsOneOrNull() != null
+        }
+        val rawCurrency = linea.testo("currency") ?: "EUR"
+        val currencyValida = if (db.currencyQueries.selectCurrencyByCode(rawCurrency).executeAsOneOrNull() != null) rawCurrency else "EUR"
+        val rawEntered = linea.testo("entered_currency")
+        val enteredCurrencyValida = rawEntered?.takeIf { code ->
+            db.currencyQueries.selectCurrencyByCode(code).executeAsOneOrNull() != null
+        }
+
+        val rawAccountId = linea.testo("account_id") ?: ""
+        val accountIdValido = if (db.accountQueries.selectAccountById(rawAccountId).executeAsOneOrNull() != null) {
+            rawAccountId
+        } else {
+            db.accountQueries.selectAllAccounts(ledgerId).executeAsList().firstOrNull()?.id ?: rawAccountId
+        }
+
         db.syncQueries.syncUpsertTxnLine(
             id = id,
             txn_id = txnId,
             ledger_id = ledgerId,
-            account_id = linea.testo("account_id") ?: "",
-            category_id = linea.testo("category_id"),
+            account_id = accountIdValido,
+            category_id = categoryId,
             amount = linea.numero("amount") ?: 0L,
-            currency = linea.testo("currency") ?: "EUR",
+            currency = currencyValida,
             amount_base = linea.numero("amount_base") ?: 0L,
             base_currency = linea.testo("base_currency") ?: "EUR",
             applied_rate = linea.decimale("applied_rate"),
             reference_rate = linea.decimale("reference_rate"),
             entered_amount = linea.numero("entered_amount"),
-            entered_currency = linea.testo("entered_currency"),
+            entered_currency = enteredCurrencyValida,
             direction = linea.testo("direction") ?: "out",
             line_note = linea.testo("line_note"),
             sort_order = linea.numero("sort_order") ?: posto.toLong(),
@@ -179,9 +213,12 @@ class TransactionAdapter(
      */
     private fun scriviTag(txnId: String, etichette: List<Map<String, SyncValue>>, quando: Long) {
         db.syncQueries.syncClearTagsOfTxn(quando, txnId)
-        etichette.mapNotNull { it.testo("tag_id") }.forEach { tagId ->
-            db.txnQueries.insertTxnTag(Txn_tag(txnId, tagId, quando, null, null))
-        }
+        val tagEsistenti = db.categoryQueries.selectAllTags(ledgerId).executeAsList().map { it.id }.toSet()
+        etichette.mapNotNull { it.testo("tag_id") }
+            .filter { it in tagEsistenti }
+            .forEach { tagId ->
+                db.txnQueries.insertTxnTag(Txn_tag(txnId, tagId, quando, null, null))
+            }
     }
 }
 

@@ -104,7 +104,7 @@ fun SchedaRicorrente(
         DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
     }
 
-    val gruppiConti = remember { container.accounts.overview().active }
+    val gruppiConti = remember { container.accounts.activeAccountGroups() }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
     val categorie = remember(tipo) {
         val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE

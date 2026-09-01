@@ -32,6 +32,25 @@ internal fun importo(minor: Long, valuta: String = "EUR", simbolo: String = "€
 internal fun importoConSegno(minor: Long, valuta: String = "EUR", simbolo: String = "€", decimali: Int = 2): String =
     (if (minor > 0) "+" else "") + importo(minor, valuta, simbolo, decimali)
 
+private val GIORNI_SETTIMANA = listOf(
+    "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"
+)
+
+/** "Oggi · Lunedì 31 ago", "Ieri · Domenica 30 ago", o "Lunedì 24 ago 2026" */
+internal fun etichettaGiornoIntelligente(epochDay: Long, oggi: LocalDate): String {
+    val diff = epochDay - oggi.toEpochDays()
+    val data = LocalDate.fromEpochDays(epochDay.toInt())
+    val giornoSettimana = GIORNI_SETTIMANA[data.dayOfWeek.ordinal]
+    return when (diff) {
+        0L -> "Oggi · $giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]}"
+        -1L -> "Ieri · $giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]}"
+        else -> "$giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
+    }
+}
+
+internal fun etichettaGiornoIntelligente(data: LocalDate, oggi: LocalDate): String =
+    etichettaGiornoIntelligente(data.toEpochDays().toLong(), oggi)
+
 /** 26 ago 2026 */
 internal fun dataItaliana(epochDay: Long): String = dataItaliana(LocalDate.fromEpochDays(epochDay.toInt()))
 
@@ -47,17 +66,39 @@ internal fun dataDigitata(data: LocalDate): String =
     "${data.day.toString().padStart(2, '0')}/${(data.month.ordinal + 1).toString().padStart(2, '0')}/${data.year}"
 
 /**
- * Legge una data scritta a mano. Nullo se non e' una data vera, cosi' chi
- * chiama decide cosa dire invece di ritrovarsi il 32 dicembre.
+ * Legge una data scritta a mano. Nullo se non e' una data vera.
+ * Supporta formati completi (es. 26/08/2026 o 26-08-26), formati brevi giorno/mese
+ * (es. 26/08 assumendo l'anno corrente) o anche solo il giorno (es. 26 assumendo mese e anno correnti).
  */
-internal fun leggiData(testo: String): LocalDate? {
-    val pezzi = testo.trim().split("/", "-", ".").filter { it.isNotBlank() }
-    if (pezzi.size != 3) return null
-    val giorno = pezzi[0].toIntOrNull() ?: return null
-    val mese = pezzi[1].toIntOrNull() ?: return null
-    val anno = pezzi[2].toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: return null
-    return runCatching { LocalDate(anno, mese, giorno) }.getOrNull()
+internal fun leggiData(testo: String, annoDefault: Int = it.mybudget.core.home.oggi().year, meseDefault: Int = it.mybudget.core.home.oggi().month.ordinal + 1): LocalDate? {
+    val t = testo.trim()
+    if (t.isBlank()) return null
+    val pezzi = t.split("/", "-", ".").filter { it.isNotBlank() }
+    return when (pezzi.size) {
+        1 -> {
+            val giorno = pezzi[0].toIntOrNull() ?: return null
+            runCatching { LocalDate(annoDefault, meseDefault, giorno) }.getOrNull()
+        }
+        2 -> {
+            val giorno = pezzi[0].toIntOrNull() ?: return null
+            val mese = pezzi[1].toIntOrNull() ?: return null
+            runCatching { LocalDate(annoDefault, mese, giorno) }.getOrNull()
+        }
+        3 -> {
+            val giorno = pezzi[0].toIntOrNull() ?: return null
+            val mese = pezzi[1].toIntOrNull() ?: return null
+            val anno = pezzi[2].toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: return null
+            runCatching { LocalDate(anno, mese, giorno) }.getOrNull()
+        }
+        else -> null
+    }
 }
+
+/**
+ * Converte una stringa di importo (es. "12,50" o "10+2.5") in centesimi.
+ */
+internal fun leggiImporto(testo: String, valuta: String = "EUR", decimali: Int = 2): Long? =
+    it.mybudget.core.txn.valutaEspressione(testo, valuta, decimali)
 
 /** ago 2026, per le etichette di un grafico dove non ci sta altro. */
 internal fun meseBreve(data: LocalDate): String =

@@ -41,6 +41,12 @@ CREATE TABLE claim_settlement (
 CREATE INDEX idx_settlement_claim ON claim_settlement(claim_id);
 
 -- ---------------------------------------------------------------- query
+selectAllClaims:
+SELECT * FROM claim WHERE ledger_id = :ledgerId;
+
+selectAllSettlements:
+SELECT * FROM claim_settlement WHERE ledger_id = :ledgerId;
+
 insertClaim:
 INSERT INTO claim VALUES ?;
 

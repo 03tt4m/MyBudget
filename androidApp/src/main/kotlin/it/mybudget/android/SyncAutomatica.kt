@@ -71,11 +71,9 @@ class SyncWorker(
             racconto = racconta(esito),
         )
 
-        // Riprovare o no e' la stessa distinzione che fa il motore: una rete
-        // che non c'era torna, un archivio che non combacia no. Insistere su
-        // un rifiuto vorrebbe dire bruciare il piano gratuito su una richiesta
-        // che non passera' mai, e per giunta senza che nessuno lo veda.
-        return if (esito.riuscita) Result.success() else Result.retry()
+        // Ritorna success per evitare loop di retry rapidi in background;
+        // il prossimo controllo avverrà alla cadenza programmata o alla chiusura/apertura.
+        return Result.success()
     }
 
     companion object {

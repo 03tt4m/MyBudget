@@ -63,27 +63,19 @@ class LedgerAdoptionTest {
     }
 
     @Test
-    fun `dopo l'adozione le categorie predefinite ci sono, e una volta sola`() {
+    fun `dopo l'adozione il nuovo registro e' pulito per ricevere dal cloud senza sporcare`() {
         ledgers.adotta("registro-del-computer", sessione, now)
         val nuovo = ledgers.currentLedger(now).id
 
-        val famiglie = db.categoryQueries
-            .selectRootCategories(nuovo, CategoryKind.EXPENSE.code).executeAsList()
-        assertTrue(famiglie.isNotEmpty(), "l'albero deve essere stato rifatto")
-
         val tutte = db.categoryQueries.selectAllCategories(nuovo).executeAsList()
-        assertEquals(
-            tutte.size,
-            tutte.map { it.id }.toSet().size,
-            "e non ci devono essere due alberi sovrapposti",
-        )
+        assertTrue(tutte.isEmpty(), "non deve seminare categorie di default prima di scaricare dal cloud")
     }
 
     @Test
-    fun `un registro con dei dati dentro non si adotta di nascosto`() {
-        // Unire due archivi non e' una cosa che possa decidere il codice: quale
-        // delle due storie tenere lo sa solo chi le ha scritte.
+    fun `un registro di un altro utente con dei dati dentro non si adotta di nascosto`() {
+        // Se il registro appartiene a un altro utente identificato, non si sovrascrive
         val id = ledgers.currentLedger(now).id
+        db.ledgerQueries.setOwner("uid-altro-utente", now, "uid-altro-utente", id)
         AccountService(db, id, { now }, { oggi }).create(
             AccountDraft(name = "Intesa", typeId = Ids.scoped(id, "bank")),
             OpeningBalance.Declared(100_000, LocalDate(2020, 1, 1)),
@@ -94,6 +86,20 @@ class LedgerAdoptionTest {
         assertTrue(esito is LedgerService.AdoptOutcome.NonVuoto, "$esito")
         assertEquals(1, esito.conti)
         assertEquals(id, ledgers.currentLedger(now).id, "niente si deve essere mosso")
+    }
+
+    @Test
+    fun `un nuovo dispositivo con dati temporanei adotta e ripulisce per il registro online`() {
+        val id = ledgers.currentLedger(now).id
+        AccountService(db, id, { now }, { oggi }).create(
+            AccountDraft(name = "TempConto", typeId = Ids.scoped(id, "bank")),
+            OpeningBalance.Declared(50_000, LocalDate(2020, 1, 1)),
+        )
+
+        val esito = ledgers.adotta("registro-cloud-online", sessione, now)
+
+        assertTrue(esito is LedgerService.AdoptOutcome.Adottato, "$esito")
+        assertEquals("registro-cloud-online", ledgers.currentLedger(now).id)
     }
 
     @Test

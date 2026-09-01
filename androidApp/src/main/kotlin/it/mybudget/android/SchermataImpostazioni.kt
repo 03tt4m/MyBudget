@@ -1,5 +1,8 @@
 package it.mybudget.android
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -40,19 +44,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.AccountView
+import it.mybudget.core.account.AccountsOverview
+import it.mybudget.core.account.SelectedBalance
+import it.mybudget.core.export.BackupService
 import it.mybudget.core.home.Period
 import it.mybudget.core.notify.GIORNI_DELLA_SETTIMANA
 import it.mybudget.core.notify.NotificationFrequency
@@ -63,6 +74,11 @@ import it.mybudget.core.sync.ConflictView
 import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.sync.SyncStato
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 
 /**
  * Le impostazioni.
@@ -95,8 +111,6 @@ fun SchermataImpostazioni(
     erroreAccesso: String?,
     onAccedi: () -> Unit,
     onEsci: () -> Unit,
-    /** Cancella l'account dal progetto, non solo la sessione di qui. */
-    onRevoca: () -> Unit,
     statoSync: SyncStato,
     syncInCorso: Boolean,
     /** Com'e' andato l'ultimo giro, o nullo se non se n'e' ancora fatto uno. */
@@ -105,13 +119,13 @@ fun SchermataImpostazioni(
     /** Le righe che il server rifiuta sempre e nessun giro in piu' sbloccherebbe. */
     righeBloccate: List<RigaBloccata>,
     onScartaBloccata: (Long) -> Unit,
+    onSbloccaTutte: () -> Unit,
     /** Le modifiche perse perche' un altro dispositivo aveva scritto una versione piu' recente. */
     conflitti: List<ConflictView>,
     onRisolviConflitto: (String) -> Unit,
     onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
-    /** L'export sta in una schermata sua: sono tre scelte e un pulsante. */
-    onApriExport: () -> Unit,
+    backup: BackupService,
     /**
      * Svuota il registro. Il parametro dice se cancellare anche la copia sul
      * server e far svuotare gli altri dispositivi.
@@ -121,9 +135,14 @@ fun SchermataImpostazioni(
     quantoCiSta: QuantoCancellato,
     svuotamentoInCorso: Boolean,
     erroreSvuotamento: String?,
+    onRipulisciCloud: () -> Unit = {},
+    ripulituraInCorso: Boolean = false,
+    esitoRipulitura: String? = null,
 ) {
-    var confermaRevoca by remember { mutableStateOf(false) }
+    val contesto = LocalContext.current
+    val scope = rememberCoroutineScope()
     var confermaSvuota by remember { mutableStateOf(false) }
+    var confermaRipulituraCloud by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
     var mostraBloccate by remember { mutableStateOf(false) }
     var mostraConflitti by remember { mutableStateOf(false) }
@@ -133,69 +152,129 @@ fun SchermataImpostazioni(
     // La spunta e' il freno: non serve a raccogliere una promessa, serve a
     // costringere a fermarsi un secondo su un pulsante che non si disfa.
     var hoUnaCopia by remember { mutableStateOf(false) }
-    // Con la revisione come chiave: dopo uno svuotamento questi numeri sono
-    // tutti zero, e una schermata che continuasse a mostrare i saldi di prima
-    // farebbe pensare che non sia successo niente.
-    var revisione by remember { mutableIntStateOf(0) }
-    val elenco = remember(revisione, quantoCiSta) { conti.overview() }
-    val saldo = remember(revisione, quantoCiSta) { conti.balanceFor() }
-    // Le preferenze si rileggono a ogni tocco: sono quattro valori in un file,
-    // e tenerne una copia in memoria vorrebbe solo dire poterla disallineare.
-    val contesto = androidx.compose.ui.platform.LocalContext.current
 
+    var backupInCorso by remember { mutableStateOf(false) }
+    var esitoBackup by remember { mutableStateOf<String?>(null) }
+    var ripristinoInCorso by remember { mutableStateOf(false) }
+    var jsonDaRipristinare by remember { mutableStateOf<String?>(null) }
+    var confermaRipristinoJson by remember { mutableStateOf(false) }
+
+    val selettoreFileBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val contenuto = contesto.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.bufferedReader().readText()
+                }
+                if (!contenuto.isNullOrBlank()) {
+                    jsonDaRipristinare = contenuto
+                    confermaRipristinoJson = true
+                }
+            } catch (e: Exception) {
+                esitoBackup = "Errore lettura file: ${e.message}"
+            }
+        }
+    }
+
+    fun condividiBackupJson(json: String) {
+        val cartella = File(contesto.cacheDir, "backup").apply { mkdirs() }
+        val dataStr = LocalDate.fromEpochDays((System.currentTimeMillis() / (86400 * 1000)).toInt()).toString()
+        val file = File(cartella, "mybudget_backup_$dataStr.json")
+        file.writeText(json)
+        val uri = FileProvider.getUriForFile(contesto, "it.mybudget.export", file)
+        val invio = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        contesto.startActivity(
+            Intent.createChooser(invio, "Condividi backup JSON")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    var revisione by remember { mutableIntStateOf(0) }
+    val elenco by produceState(
+        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
+        revisione, quantoCiSta,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.overview()
+        }
+    }
+    val saldo by produceState(
+        initialValue = SelectedBalance(0, "EUR", 0, 0, emptyList()),
+        revisione, quantoCiSta,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.balanceFor()
+        }
+    }
     fun cambiata() {
         revisione++
         onPreferenzeCambiate()
     }
-    val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
+    val simboli by produceState(
+        initialValue = emptyMap<String, String>(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
+        }
+    }
     val simbolo = simboli[elenco.baseCurrency] ?: elenco.baseCurrency
 
-    // Gli avvisi si rileggono **qui**, e non dentro `items` della lista.
-    // Dentro, la rilettura non e' un valore osservato: la lista pigra si tiene
-    // gli elementi che le sono stati dati e non ha modo di sapere che il
-    // database e' cambiato, cosi' l'interruttore restava disegnato dov'era e si
-    // spostava solo uscendo e rientrando nell'app - l'animazione non partiva
-    // perche' non c'era niente da animare.
-    val impostazioni = remember(revisione) { avvisi.settings() }
+    val impostazioni by produceState(
+        initialValue = emptyList<NotificationSetting>(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = avvisi.settings()
+        }
+    }
     var avvisiAperti by remember { mutableStateOf(false) }
 
     fun aggiorna(nuova: NotificationSetting) {
-        avvisi.update(nuova)
-        // Il controllo periodico esiste solo se serve: spegnere l'ultimo
-        // avviso deve spegnere anche lui, altrimenti resta un risveglio ogni
-        // ora per non dire niente.
-        if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
-        else AvvisiWorker.spegni(contesto)
-        revisione++
+        scope.launch(Dispatchers.IO) {
+            avvisi.update(nuova)
+            if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
+            else AvvisiWorker.spegni(contesto)
+            revisione++
+        }
     }
 
-    // Si dice prima cosa succede - e soprattutto cosa **non** succede: i
-    // movimenti non si toccano, e l'account resta. Si torna indietro
-    // rientrando, a differenza di prima: revocare cancellava l'account dal
-    // progetto Firebase, e un tocco per sbaglio bastava per restare fuori dal
-    // proprio registro per sempre.
-    if (confermaRevoca) {
+    if (confermaRipulituraCloud) {
         AlertDialog(
-            onDismissRequest = { confermaRevoca = false },
-            title = { Text("Revocare l'accesso?") },
+            onDismissRequest = { confermaRipulituraCloud = false },
+            title = { Text("Ripulire il Cloud e ripartire?") },
             text = {
-                Text(
-                    "Esci da questo dispositivo e MyBudget dimentica l'account scelto: " +
-                        "la prossima volta te lo chiede di nuovo, invece di riproporre in " +
-                        "automatico questo.\n\n" +
-                        "I tuoi movimenti restano dove sono, su questo dispositivo: " +
-                        "non sono nell'account, sono nel telefono.\n\n" +
-                        "Puoi rientrare quando vuoi con lo stesso account."
-                )
+                Column {
+                    Text(
+                        "Questa operazione azzera la coda locale delle modifiche, " +
+                            "ripulisce lo storico sul server Firestore e carica un nuovo snapshot " +
+                            "pulito dei soli conti, movimenti e categorie attualmente presenti.\n\n" +
+                            "I nuovi dispositivi che si collegheranno riceveranno solo dati corretti, " +
+                            "senza tentare di scaricare vecchie modifiche corrotte."
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = { confermaRevoca = false; onRevoca() }) {
-                    Text("Revoca")
+                Button(
+                    onClick = {
+                        confermaRipulituraCloud = false
+                        onRipulisciCloud()
+                    }
+                ) {
+                    Text("Ripulisci adesso")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confermaRevoca = false }) { Text("Annulla") }
-            },
+                TextButton(onClick = { confermaRipulituraCloud = false }) {
+                    Text("Annulla")
+                }
+            }
         )
     }
 
@@ -479,18 +558,7 @@ fun SchermataImpostazioni(
                                 Text("Accesso in corso…", style = MaterialTheme.typography.bodySmall)
                             }
                         } else if (emailAccount != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
-                                Spacer(Modifier.width(8.dp))
-                                // Uscire e revocare sono due cose diverse: la
-                                // seconda dimentica anche l'account scelto dal
-                                // selettore di sistema, e al rientro bisogna
-                                // sceglierlo di nuovo. Tutte e due si disfano
-                                // rientrando - nessuna cancella l'account.
-                                TextButton(onClick = { confermaRevoca = true }) {
-                                    Text("Revoca l'accesso")
-                                }
-                            }
+                            OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
                         } else {
                             OutlinedButton(onClick = onAccedi) { Text("Accedi con Google") }
                         }
@@ -619,8 +687,13 @@ fun SchermataImpostazioni(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                TextButton(onClick = { mostraBloccate = true }) {
-                                    Text("Guarda cosa è fermo")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { mostraBloccate = true }) {
+                                        Text("Guarda cosa è fermo")
+                                    }
+                                    TextButton(onClick = onSbloccaTutte) {
+                                        Text("Sblocca e riprova tutte")
+                                    }
                                 }
                             }
 
@@ -727,6 +800,46 @@ fun SchermataImpostazioni(
                                         "chiudere l'app dieci volte è una cosa sola.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider()
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Manutenzione Cloud",
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "Se hai modifiche bloccate o devi collegare un nuovo dispositivo, " +
+                                    "puoi ripulire la coda e caricare uno snapshot pulito con solo i dati attuali.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            if (ripulituraInCorso) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "Ripulitura cloud in corso…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(onClick = { confermaRipulituraCloud = true }) {
+                                    Text("Ripulisci Cloud e riparti da pulito")
+                                }
+                            }
+                            if (esitoRipulitura != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    esitoRipulitura,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (esitoRipulitura.startsWith("Errore")) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -870,30 +983,27 @@ fun SchermataImpostazioni(
 
             item {
                 Spacer(Modifier.height(10.dp))
-                Sezione("Conti")
+                Sezione("Saldo della home")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "Quali conti entrano nel saldo della home si decide dentro il " +
-                                "conto, con la spunta “Conta nella liquidità disponibile”: " +
-                                "stava anche qui, e due interruttori per la stessa cosa sono " +
-                                "il modo piu' rapido di non sapere piu' quale vale.",
+                            "Quali conti entrano nel totale che si legge in cima alla " +
+                                "home. La scelta si fa dentro ogni singolo conto: " +
+                                "aprendo il conto, toccando Modifica e accendendo o " +
+                                "spegnendo la spunta.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Saldo che vedrai", fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(10.dp))
+                        if (elenco.outsideBaseCurrency.isNotEmpty()) {
                             Text(
-                                importo(saldo.total, saldo.currency, simbolo),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (saldo.total < 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface,
+                                "${elenco.outsideBaseCurrency.size} " +
+                                    (if (elenco.outsideBaseCurrency.size == 1) "conto è"
+                                    else "conti sono") +
+                                    " in una valuta diversa dalla valuta base " +
+                                    "(${elenco.baseCurrency}) e restano fuori dal totale.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (saldo.excluded > 0) {
@@ -911,17 +1021,74 @@ fun SchermataImpostazioni(
 
             item {
                 Spacer(Modifier.height(10.dp))
-                Sezione("I tuoi dati")
+                Sezione("I tuoi dati (Backup & Ripristino)")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "Portali via quando vuoi: Excel nel formato da cui sono " +
-                                "arrivati, Excel completo, estratto conto o report in PDF.",
+                            "Backup e ripristino del database completo in formato JSON. " +
+                                "Puoi salvare una copia esatta di tutti i tuoi dati o ripristinarla in qualsiasi momento.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = onApriExport) { Text("Esporta i dati") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    backupInCorso = true
+                                    try {
+                                        val json = backup.generaBackup()
+                                        condividiBackupJson(json)
+                                        esitoBackup = "Backup JSON generato con successo."
+                                    } catch (e: Exception) {
+                                        esitoBackup = "Errore creazione backup: ${e.message}"
+                                    } finally {
+                                        backupInCorso = false
+                                    }
+                                },
+                                enabled = !backupInCorso && !ripristinoInCorso,
+                            ) {
+                                Text("Crea Backup JSON")
+                            }
+
+                            OutlinedButton(
+                                onClick = { selettoreFileBackup.launch("application/json") },
+                                enabled = !backupInCorso && !ripristinoInCorso,
+                            ) {
+                                Text("Ripristina da JSON")
+                            }
+                        }
+
+                        if (backupInCorso || ripristinoInCorso) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    if (backupInCorso) "Generazione backup…" else "Ripristino in corso…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+
+                        esitoBackup?.let { msg ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (msg.startsWith("Errore")) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        val ultimoSnapshot = remember(revisione) { AutoSnapshotManager.ultimoSnapshot(contesto) }
+                        if (ultimoSnapshot != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "🛡️ Snapshot automatico attivo: salvato il ${ultimoSnapshot.dataFormattata} (${ultimoSnapshot.dimensioneKb} KB)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
                         Spacer(Modifier.height(16.dp))
                         HorizontalDivider()
@@ -959,6 +1126,45 @@ fun SchermataImpostazioni(
                     }
                 }
             }
+        }
+
+        if (confermaRipristinoJson && jsonDaRipristinare != null) {
+            AlertDialog(
+                onDismissRequest = { confermaRipristinoJson = false; jsonDaRipristinare = null },
+                title = { Text("Ripristinare database da JSON?") },
+                text = {
+                    Text(
+                        "Attenzione: il ripristino sostituirà tutti i dati attuali del registro locale con quelli contenuti nel file di backup JSON.\n\n" +
+                            "Questa operazione sovrascriverà conti, movimenti, categorie, budget e impostazioni."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val json = jsonDaRipristinare
+                            confermaRipristinoJson = false
+                            jsonDaRipristinare = null
+                            if (json != null) {
+                                ripristinoInCorso = true
+                                try {
+                                    val outcome = backup.ripristinaDaJson(json)
+                                    esitoBackup = "Ripristino completato: ${outcome.movimenti} movimenti, ${outcome.conti} conti, ${outcome.categorie} categorie."
+                                    cambiata()
+                                } catch (e: Exception) {
+                                    esitoBackup = "Errore durante il ripristino: ${e.message}"
+                                } finally {
+                                    ripristinoInCorso = false
+                                }
+                            }
+                        }
+                    ) { Text("Ripristina adesso") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confermaRipristinoJson = false; jsonDaRipristinare = null }) {
+                        Text("Annulla")
+                    }
+                },
+            )
         }
     }
 }

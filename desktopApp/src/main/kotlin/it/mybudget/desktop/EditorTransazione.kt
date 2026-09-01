@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,14 +22,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,7 +103,7 @@ fun EditorTransazione(
 
     var tipo by remember { mutableStateOf(esistente?.kind ?: tipoProposto) }
 
-    val gruppiConti = remember { container.accounts.overview().active }
+    val gruppiConti = remember(transazioneDaModificare) { container.accounts.activeAccountGroups() }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
     val categorie = remember(tipo) {
         val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
@@ -533,7 +541,7 @@ fun EditorTransazione(
                     if (esistente == null) "Nuovo movimento" else "Modifica movimento",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
-                if (esistente != null) TextButton(onClick = { confermaCancellazione = true }) { Text("Elimina") }
+                if (esistente != null) TextButton(onClick = { confermaCancellazione = true }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
                 else Spacer(Modifier.width(72.dp))
             }
             HorizontalDivider()
@@ -756,6 +764,16 @@ fun EditorTransazione(
                     Button(onClick = { salva() }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         Text(if (esistente == null) "Salva (Invio)" else "Salva modifiche (Invio)")
                     }
+                    if (esistente != null) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { confermaCancellazione = true },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text("Elimina questo movimento", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -805,31 +823,69 @@ internal fun SelettoreContoDialog(
     onScegli: (AccountView) -> Unit,
     onChiudi: () -> Unit,
 ) {
-    val visibili = remember(gruppi, escluso) {
-        if (escluso == null) gruppi
-        else gruppi.map { it.copy(accounts = it.accounts.filterNot { c -> c.id == escluso }) }.filter { it.accounts.isNotEmpty() }
+    var cerca by remember { mutableStateOf("") }
+    val visibili = remember(gruppi, escluso, cerca) {
+        val base = if (escluso == null) gruppi
+        else gruppi.map { it.copy(accounts = it.accounts.filterNot { c -> c.id == escluso }) }
+        if (cerca.isBlank()) base.filter { it.accounts.isNotEmpty() }
+        else base.map { it.copy(accounts = it.accounts.filter { c -> c.name.contains(cerca, ignoreCase = true) }) }.filter { it.accounts.isNotEmpty() }
     }
     Dialog(onDismissRequest = onChiudi) {
-        Surface(Modifier.widthIn(min = 380.dp, max = 460.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.widthIn(min = 380.dp, max = 460.dp).heightIn(max = 580.dp), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(20.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = onChiudi) { Text("Chiudi") }
                 }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = cerca,
+                    onValueChange = { cerca = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Cerca conto...", style = MaterialTheme.typography.bodyMedium) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (cerca.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { cerca = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Cancella", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else null,
+                )
+                Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.fillMaxWidth()) {
                     visibili.forEach { gruppo ->
                         item { Text(gruppo.typeName.uppercase(), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         items(gruppo.accounts, key = { it.id }) { conto ->
                             Row(
-                                Modifier.fillMaxWidth().clickable { onScegli(conto) }.padding(vertical = 10.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onScegli(conto) }.padding(horizontal = 6.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(conto.name, fontWeight = FontWeight.Medium)
+                                Text(
+                                    conto.name,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                    softWrap = true,
+                                )
                                 Text(
                                     importo(conto.balance, conto.currency, conto.currency),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
+                        }
+                    }
+                    if (visibili.isEmpty()) {
+                        item {
+                            Text(
+                                "Nessun conto trovato",
+                                Modifier.padding(24.dp).fillMaxWidth(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

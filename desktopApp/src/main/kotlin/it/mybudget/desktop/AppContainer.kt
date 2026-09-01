@@ -50,20 +50,24 @@ class AppContainer {
         clientSecret = AppConfig.GOOGLE_DESKTOP_CLIENT_SECRET,
     )
 
-    val ledgerId: String get() = ledgers.currentLedger(System.currentTimeMillis()).id
+    val ledgerId: String by lazy { db.ledgerQueries.selectLedgers().executeAsList().firstOrNull()?.id ?: ledgers.currentLedger(System.currentTimeMillis()).id }
 
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "windows") }
 
     val exchangeRates: ExchangeRateService by lazy { ExchangeRateService(db, createHttpClient()) }
 
-    val accounts: AccountService by lazy { AccountService(db, ledgerId) }
+    val accounts: AccountService by lazy { AccountService(db, ledgerId, exchangeRates = exchangeRates) }
     val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
     val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
     val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val export: ExportService by lazy { ExportService(db, ledgerId) }
+    val backup: it.mybudget.core.export.BackupService by lazy { it.mybudget.core.export.BackupService(db, ledgerId) }
+    val stats: it.mybudget.core.stats.StatsService by lazy { it.mybudget.core.stats.StatsService(db, ledgerId, exchangeRates) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
+    val search: it.mybudget.core.search.SearchService by lazy { it.mybudget.core.search.SearchService(db, ledgerId) }
+    val recurrences: it.mybudget.core.recurrence.RecurrenceService by lazy { it.mybudget.core.recurrence.RecurrenceService(db, ledgerId) }
 
     /**
      * Come si chiama questo computer per la sincronizzazione.
@@ -82,13 +86,18 @@ class AppContainer {
 
     private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val reportSyncFlow = kotlinx.coroutines.flow.MutableStateFlow<SyncReport?>(null)
+
     /**
      * Chiamato dopo ogni salvataggio che conta, per far partire da sola la
      * sincronizzazione poco dopo invece di aspettare il pulsante - lo stesso
      * meccanismo di Android, vedi `AutoSyncTrigger` nel core.
      */
     val autoSync: AutoSyncTrigger by lazy {
-        AutoSyncTrigger(scopeSync) {
+        AutoSyncTrigger(
+            scope = scopeSync,
+            onCompletato = { report -> reportSyncFlow.value = report },
+        ) {
             if (sync.configurata) {
                 sync.sincronizza(deviceId = idDispositivo, etichetta = System.getenv("COMPUTERNAME") ?: "Windows")
             } else SyncReport()

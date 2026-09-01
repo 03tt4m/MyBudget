@@ -135,7 +135,7 @@ class Preferenze(context: Context) {
      * quindi ha un interruttore suo invece di essere sempre acceso.
      */
     var syncAllAvvio: Boolean
-        get() = prefs.getBoolean(SYNC_AVVIO, false)
+        get() = prefs.getBoolean(SYNC_AVVIO, true)
         set(valore) = prefs.edit().putBoolean(SYNC_AVVIO, valore).apply()
 
     /**

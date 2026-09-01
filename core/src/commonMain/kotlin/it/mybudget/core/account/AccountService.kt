@@ -98,6 +98,27 @@ data class AccountGroup(
  * vuol dire niente. Quelli lasciati fuori sono elencati a parte invece di
  * sparire in silenzio.
  */
+/**
+ * Saldo aggregato di una valuta estera, con tasso di cambio e controvalore nella valuta base.
+ */
+data class ForeignCurrencyHolding(
+    val currency: String,
+    /** Totale in centesimi della valuta nativa (es. USD cents). */
+    val nativeTotal: Long,
+    /** Tasso di cambio utilizzato verso la valuta base. */
+    val rateToBase: Double?,
+    /** Controvalore convertito in centesimi della valuta base (es. EUR cents). */
+    val convertedBaseTotal: Long?,
+    /** Elenco dei conti che compongono questa valuta. */
+    val accounts: List<AccountView> = emptyList(),
+)
+
+/**
+ * L'elenco completo dei conti divisi per sezione, con i totali di oggi.
+ *
+ * I due totali sommano tutti i conti convertiti nella valuta base tramite tassi di cambio.
+ * Le valute estere sono elencate in dettaglio in [foreignHoldings].
+ */
 data class AccountsOverview(
     val active: List<AccountGroup>,
     val closed: List<AccountView>,
@@ -105,10 +126,12 @@ data class AccountsOverview(
     val baseCurrency: String,
     val liquidity: Long,
     val netWorth: Long,
-    /** Conti in valuta diversa da quella base, esclusi dai due totali. */
-    val outsideBaseCurrency: List<AccountView>,
+    /** Conti in valuta diversa da quella base non convertibili per mancanza di tasso. */
+    val outsideBaseCurrency: List<AccountView> = emptyList(),
     /** Quelli che partono ancora da zero perche' il saldo iniziale non e' deciso. */
-    val needingOpeningBalance: List<AccountView>,
+    val needingOpeningBalance: List<AccountView> = emptyList(),
+    /** Saldi aggregati per ciascuna valuta estera posseduta con controvalore in valuta base. */
+    val foreignHoldings: List<ForeignCurrencyHolding> = emptyList(),
 ) {
     val all: List<AccountView> get() = active.flatMap { it.accounts } + closed + exhausted
     val isEmpty: Boolean get() = all.isEmpty()
@@ -243,14 +266,24 @@ class AccountService(
     private val ledgerId: String,
     private val now: () -> Long = ::oraDiSistema,
     private val today: () -> LocalDate = ::oggi,
+    private val exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
 ) {
 
     private val transactions by lazy { TransactionService(db, ledgerId, now) }
 
     // ------------------------------------------------------------------ letture
 
-    fun types(): List<Account_type> =
-        db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()
+    fun types(): List<Account_type> {
+        val list = db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()
+        if (list.isEmpty()) {
+            val owner = db.ledgerQueries.selectLedgers().executeAsList().firstOrNull { it.id == ledgerId }?.owner_uid
+            if (owner == it.mybudget.core.setup.LedgerService.UNCLAIMED) {
+                it.mybudget.core.setup.Bootstrap(db).ensureAccountTypes(ledgerId, now())
+                return db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()
+            }
+        }
+        return list
+    }
 
     fun currencies() = db.currencyQueries.selectActiveCurrencies().executeAsList()
 
@@ -272,12 +305,42 @@ class AccountService(
     }
 
     /**
+     * Conti attivi con saldi attualizzati in tempo reale per i form
+     * di inserimento/modifica e per la selezione del conto.
+     */
+    fun activeAccountViews(): List<AccountView> {
+        val tipi = types().associate { it.id to it.name }
+        val saldi = db.viewsQueries.accountBalance(ledgerId).executeAsList()
+            .associate { it.account_id to it.balance }
+        return db.accountQueries.selectActiveAccounts(ledgerId).executeAsList().map { conto ->
+            conto.toView(
+                typeName = tipi[conto.type_id].orEmpty(),
+                balance = saldi[conto.id] ?: conto.opening_balance,
+                movements = 0,
+                firstMovement = null,
+            )
+        }
+    }
+
+    fun activeAccountGroups(): List<AccountGroup> {
+        val tipi = types()
+        val nomiTipo = tipi.associate { it.id to it.name }
+        val ordineTipi = tipi.map { it.id }
+        val conti = activeAccountViews()
+        return conti
+            .groupBy { it.typeId }
+            .map { (typeId, dentro) -> AccountGroup(typeId, nomiTipo[typeId].orEmpty(), dentro) }
+            .sortedBy { ordineTipi.indexOf(it.typeId).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+    }
+
+    /**
      * Tutti i conti divisi nelle tre sezioni, con gli attivi raggruppati per
      * tipo. Bastano quattro query per l'intero elenco: chiederne una per conto
      * si sentirebbe gia' con i venti conti veri.
      */
     fun overview(): AccountsOverview {
         val base = baseCurrency()
+        val dataOggi = today()
         val tipi = types()
         val nomiTipo = tipi.associate { it.id to it.name }
         val saldi = db.viewsQueries.accountBalance(ledgerId).executeAsList()
@@ -297,10 +360,32 @@ class AccountService(
         val attivi = conti.filter { it.section == AccountSection.ACTIVE }
         val ordineTipi = tipi.map { it.id }
 
-        // Un conto chiuso non e' piu' denaro disponibile e non fa piu' parte del
-        // patrimonio. Uno archiviato invece si': una gift card fuori dalle liste
-        // di inserimento, se ha ancora un residuo, quel residuo vale.
-        val nelTotale = conti.filter { !it.closed && it.currency == base }
+        fun saldoInBase(conto: AccountView): Long? {
+            if (conto.currency == base) return conto.balance
+            val tasso = exchangeRates?.cached(dataOggi, conto.currency, base) ?: return null
+            return exchangeRates.convert(conto.balance, tasso, conto.currency, base)
+        }
+
+        val nonChiusi = conti.filter { !it.closed }
+        val convertiti = nonChiusi.mapNotNull { conto ->
+            val conv = saldoInBase(conto)
+            if (conv != null) conto to conv else null
+        }
+        val nonConvertiti = nonChiusi.filter { it.currency != base && saldoInBase(it) == null }
+
+        val esteri = nonChiusi.filter { it.currency != base }
+        val foreignHoldings = esteri.groupBy { it.currency }.map { (curr, contiValuta) ->
+            val totaleNativo = contiValuta.sumOf { it.balance }
+            val tasso = exchangeRates?.cached(dataOggi, curr, base)
+            val convertito = if (tasso != null) exchangeRates?.convert(totaleNativo, tasso, curr, base) else null
+            ForeignCurrencyHolding(
+                currency = curr,
+                nativeTotal = totaleNativo,
+                rateToBase = tasso,
+                convertedBaseTotal = convertito,
+                accounts = contiValuta,
+            )
+        }
 
         return AccountsOverview(
             active = attivi
@@ -312,9 +397,10 @@ class AccountService(
             closed = conti.filter { it.section == AccountSection.CLOSED },
             exhausted = conti.filter { it.section == AccountSection.EXHAUSTED },
             baseCurrency = base,
-            liquidity = nelTotale.filter { it.countsLiquidity }.sumOf { it.balance },
-            netWorth = nelTotale.filter { it.countsNetWorth }.sumOf { it.balance },
-            outsideBaseCurrency = conti.filter { !it.closed && it.currency != base },
+            liquidity = convertiti.filter { it.first.countsLiquidity }.sumOf { it.second },
+            netWorth = convertiti.filter { it.first.countsNetWorth }.sumOf { it.second },
+            outsideBaseCurrency = nonConvertiti,
+            foreignHoldings = foreignHoldings,
             needingOpeningBalance = conti.filter { it.needsOpeningBalance && !it.closed },
         )
     }
@@ -351,7 +437,6 @@ class AccountService(
         val base = baseCurrency()
 
         val conti = db.accountQueries.selectAllAccounts(ledgerId).executeAsList()
-            .filter { it.currency == base }
         if (conti.isEmpty()) return emptyList()
 
         val righe = db.txnQueries.allLines(ledgerId).executeAsList()
@@ -373,8 +458,15 @@ class AccountService(
                 if (conto.opening_date > giorno) return@forEach
                 val saldo = conto.opening_balance +
                     righe[conto.id].orEmpty().filter { it.first <= giorno }.sumOf { it.second }
-                if (conto.counts_liquidity == 1L) liquidi += saldo
-                if (conto.counts_net_worth == 1L) patrimonio += saldo
+                val saldoConvertito = if (conto.currency == base) saldo else {
+                    val tasso = exchangeRates?.cached(fine, conto.currency, base)
+                        ?: exchangeRates?.cached(today(), conto.currency, base)
+                    if (tasso != null) exchangeRates?.convert(saldo, tasso, conto.currency, base) else null
+                }
+                if (saldoConvertito != null) {
+                    if (conto.counts_liquidity == 1L) liquidi += saldoConvertito
+                    if (conto.counts_net_worth == 1L) patrimonio += saldoConvertito
+                }
             }
 
             PatrimonioPunto(fine, liquidi, patrimonio)
@@ -388,13 +480,26 @@ class AccountService(
 
         val dentro = if (selection.isEmpty()) scelti.filter { it.countsLiquidity } else scelti
         val base = elenco.baseCurrency
+        val dataOggi = today()
+
+        fun saldoInBase(conto: AccountView): Long? {
+            if (conto.currency == base) return conto.balance
+            val tasso = exchangeRates?.cached(dataOggi, conto.currency, base) ?: return null
+            return exchangeRates.convert(conto.balance, tasso, conto.currency, base)
+        }
+
+        val convertiti = dentro.mapNotNull { conto ->
+            val conv = saldoInBase(conto)
+            if (conv != null) conto to conv else null
+        }
+        val nonConvertiti = dentro.filter { it.currency != base && saldoInBase(it) == null }
 
         return SelectedBalance(
-            total = dentro.filter { it.currency == base }.sumOf { it.balance },
+            total = convertiti.sumOf { it.second },
             currency = base,
-            accounts = dentro.count { it.currency == base },
+            accounts = convertiti.size,
             excluded = scelti.size - dentro.size,
-            notConverted = dentro.filter { it.currency != base },
+            notConverted = nonConvertiti,
         )
     }
 

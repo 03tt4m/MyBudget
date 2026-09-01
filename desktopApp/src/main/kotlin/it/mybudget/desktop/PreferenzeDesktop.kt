@@ -1,0 +1,120 @@
+package it.mybudget.desktop
+
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import java.io.StringReader
+import java.util.Properties
+
+enum class TemaDesktop(val etichetta: String, val descrizione: String) {
+    AUTOMATICO("Automatico", "Segue le impostazioni di Windows"),
+    CHIARO("Chiaro", "Sempre chiaro"),
+    SCURO("Scuro", "Sempre scuro"),
+    AMOLED("AMOLED", "Scuro con sfondo a nero pieno");
+
+    companion object {
+        fun da(nome: String?) = entries.firstOrNull { it.name == nome } ?: AUTOMATICO
+    }
+}
+
+data class ColorePreferitoDesktop(val hex: String, val nome: String)
+
+class PreferenzeDesktop(private val dir: File = AppContainer.dataDir()) {
+
+    private val file = File(dir, "preferenze.properties")
+    private val props = Properties()
+
+    init {
+        carica()
+    }
+
+    private fun carica() {
+        if (file.isFile) {
+            try {
+                file.reader(Charsets.UTF_8).use { props.load(it) }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun salva() {
+        try {
+            file.writer(Charsets.UTF_8).use { props.store(it, "MyBudget Desktop Preferenze") }
+        } catch (_: Exception) {}
+    }
+
+    var tema: TemaDesktop
+        get() = TemaDesktop.da(props.getProperty("tema"))
+        set(v) {
+            props.setProperty("tema", v.name)
+            salva()
+        }
+
+    var coloreDiSistema: Boolean
+        get() = props.getProperty("colore_sistema", "true").toBoolean()
+        set(v) {
+            props.setProperty("colore_sistema", v.toString())
+            salva()
+        }
+
+    var colore: String
+        get() = props.getProperty("colore", COLORI.first().hex)
+        set(v) {
+            props.setProperty("colore", v)
+            salva()
+        }
+
+    companion object {
+        val COLORI = listOf(
+            ColorePreferitoDesktop("#0078D4", "Blu Windows"),
+            ColorePreferitoDesktop("#107C41", "Verde Foresta"),
+            ColorePreferitoDesktop("#2F7A4F", "Smeraldo"),
+            ColorePreferitoDesktop("#6B4E8F", "Viola Ametista"),
+            ColorePreferitoDesktop("#2C6E8F", "Oceano Petrolio"),
+            ColorePreferitoDesktop("#B03A47", "Rosso Cremisi"),
+            ColorePreferitoDesktop("#B4762B", "Ambra Dorata"),
+            ColorePreferitoDesktop("#4A5D75", "Ardesia"),
+            ColorePreferitoDesktop("#7A5A3A", "Marrone Caldo"),
+        )
+
+        /**
+         * Rileva l'accent color configurato nel sistema operativo Windows tramite il registro.
+         */
+        fun rilevaColoreAccentoWindows(): Color? {
+            if (!System.getProperty("os.name", "").contains("Windows", ignoreCase = true)) return null
+            try {
+                val process = ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\DWM", "/v", "AccentColor").start()
+                val output = process.inputStream.bufferedReader().readText()
+                val regex = Regex("AccentColor\\s+REG_DWORD\\s+0x([0-9a-fA-F]+)")
+                val match = regex.find(output)
+                if (match != null) {
+                    val hexValue = match.groupValues[1].toLong(16)
+                    // Il formato in Windows DWM AccentColor e' AABBGGRR (ABGR)
+                    val alpha = ((hexValue shr 24) and 0xFF).toInt()
+                    val blue = ((hexValue shr 16) and 0xFF).toInt()
+                    val green = ((hexValue shr 8) and 0xFF).toInt()
+                    val red = (hexValue and 0xFF).toInt()
+                    return Color(red = red, green = green, blue = blue, alpha = if (alpha == 0) 255 else alpha)
+                }
+            } catch (_: Exception) {}
+            return null
+        }
+
+        /**
+         * Rileva se Windows e' impostato in tema scuro tramite il registro.
+         */
+        fun rilevaTemaScuroWindows(): Boolean {
+            if (!System.getProperty("os.name", "").contains("Windows", ignoreCase = true)) return false
+            try {
+                val process = ProcessBuilder(
+                    "reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"
+                ).start()
+                val output = process.inputStream.bufferedReader().readText()
+                val match = Regex("AppsUseLightTheme\\s+REG_DWORD\\s+0x([0-9a-fA-F]+)").find(output)
+                if (match != null) {
+                    val value = match.groupValues[1].toInt(16)
+                    return value == 0 // 0 = Dark mode, 1 = Light mode
+                }
+            } catch (_: Exception) {}
+            return false
+        }
+    }
+}

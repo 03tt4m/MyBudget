@@ -42,10 +42,22 @@ class ExchangeRateService(
     fun decimalsOf(currency: String): Int =
         db.currencyQueries.selectCurrencyByCode(currency).executeAsOneOrNull()?.decimals?.toInt() ?: 2
 
-    /** Il tasso gia' in cache non oltre [date], senza toccare la rete. */
+    /** Il tasso gia' in cache non oltre [date], senza toccare la rete. Supporta tassi inversi e fallback al più recente. */
     fun cached(date: LocalDate, from: String, to: String): Double? {
         if (from == to) return 1.0
-        return db.currencyQueries.rateOn(date.toEpochDays().toLong(), from, to).executeAsOneOrNull()?.rate
+        val epochDays = date.toEpochDays().toLong()
+        val diretto = db.currencyQueries.rateOn(epochDays, from, to).executeAsOneOrNull()?.rate
+        if (diretto != null && diretto > 0.0) return diretto
+        val inverso = db.currencyQueries.rateOn(epochDays, to, from).executeAsOneOrNull()?.rate
+        if (inverso != null && inverso > 0.0) return 1.0 / inverso
+
+        // Fallback: tasso più recente disponibile nel database
+        val ultimoDiretto = db.currencyQueries.rateOn(Long.MAX_VALUE, from, to).executeAsOneOrNull()?.rate
+        if (ultimoDiretto != null && ultimoDiretto > 0.0) return ultimoDiretto
+        val ultimoInverso = db.currencyQueries.rateOn(Long.MAX_VALUE, to, from).executeAsOneOrNull()?.rate
+        if (ultimoInverso != null && ultimoInverso > 0.0) return 1.0 / ultimoInverso
+
+        return null
     }
 
     /**
@@ -56,18 +68,49 @@ class ExchangeRateService(
     suspend fun rate(date: LocalDate, from: String, to: String): Double? {
         cached(date, from, to)?.let { return it }
 
-        val scaricato = runCatching { scarica(date, from, to) }.getOrNull() ?: return null
-        db.currencyQueries.upsertRate(
-            Exchange_rate(
-                rate_date = date.toEpochDays().toLong(),
-                from_currency = from,
-                to_currency = to,
-                rate = scaricato,
-                source = "ECB",
-                fetched_at = now(),
+        var scaricato = runCatching { scarica(date, from, to) }.getOrNull()
+        if (scaricato != null) {
+            db.currencyQueries.upsertRate(
+                Exchange_rate(
+                    rate_date = date.toEpochDays().toLong(),
+                    from_currency = from,
+                    to_currency = to,
+                    rate = scaricato,
+                    source = "ECB",
+                    fetched_at = now(),
+                )
             )
-        )
-        return scaricato
+            return scaricato
+        }
+
+        // Prova l'inverso via API se Frankfurter supporta la valuta base inversa
+        val scaricatoInverso = runCatching { scarica(date, to, from) }.getOrNull()
+        if (scaricatoInverso != null && scaricatoInverso > 0.0) {
+            db.currencyQueries.upsertRate(
+                Exchange_rate(
+                    rate_date = date.toEpochDays().toLong(),
+                    from_currency = to,
+                    to_currency = from,
+                    rate = scaricatoInverso,
+                    source = "ECB",
+                    fetched_at = now(),
+                )
+            )
+            return 1.0 / scaricatoInverso
+        }
+
+        return null
+    }
+
+    /**
+     * Scarica e memorizza in cache i tassi attuali per un insieme di valute estere verso la valuta base.
+     */
+    suspend fun aggiornaTassiValute(valute: Set<String>, base: String = "EUR", data: LocalDate = it.mybudget.core.home.oggi()) {
+        for (v in valute) {
+            if (v != base) {
+                runCatching { rate(data, v, base) }
+            }
+        }
     }
 
     /**

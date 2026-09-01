@@ -21,6 +21,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,18 +47,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import it.mybudget.core.account.AccountDraft
 import it.mybudget.core.account.AccountResult
 import it.mybudget.core.account.AccountView
+import it.mybudget.core.account.AccountsOverview
 import it.mybudget.core.account.OpeningBalance
 import it.mybudget.core.category.CategoryDraft
 import it.mybudget.core.category.CategoryNode
@@ -69,7 +86,12 @@ import it.mybudget.core.txn.valutaEspressione
  * si sistema il registro.
  */
 @Composable
-fun GestioneScreen(container: AppContainer, onChiudi: () -> Unit) {
+fun GestioneScreen(
+    container: AppContainer,
+    preferenze: PreferenzeDesktop,
+    onPreferenzeCambiate: () -> Unit,
+    onChiudi: () -> Unit,
+) {
     var scheda by remember { mutableStateOf(SchedaGestione.CONTI) }
 
     Surface(Modifier.fillMaxSize()) {
@@ -79,20 +101,36 @@ fun GestioneScreen(container: AppContainer, onChiudi: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onChiudi) { Text("‹  Home") }
-                Text("Gestione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Gestione & Impostazioni", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(80.dp))
             }
             HorizontalDivider()
 
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(200.dp).fillMaxHeight().padding(20.dp)) {
+                Column(Modifier.width(220.dp).fillMaxHeight().padding(16.dp)) {
                     SchedaGestione.entries.forEach { s ->
                         val selezionata = s == scheda
+                        val icon = when (s) {
+                            SchedaGestione.CONTI -> Icons.Rounded.AccountBalance
+                            SchedaGestione.CATEGORIE -> Icons.Rounded.Category
+                            SchedaGestione.TAG -> Icons.Rounded.LocalOffer
+                            SchedaGestione.PERSONE -> Icons.Rounded.Handshake
+                            SchedaGestione.ASPETTO -> Icons.Rounded.Palette
+                            SchedaGestione.BACKUP -> Icons.Rounded.Storage
+                        }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                                 .background(if (selezionata) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                                 .clickable { scheda = s }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (selezionata) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 s.etichetta,
                                 fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
@@ -109,6 +147,8 @@ fun GestioneScreen(container: AppContainer, onChiudi: () -> Unit) {
                         SchedaGestione.CATEGORIE -> PannelloCategorie(container)
                         SchedaGestione.TAG -> PannelloTag(container)
                         SchedaGestione.PERSONE -> PannelloPersone(container)
+                        SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, onPreferenzeCambiate)
+                        SchedaGestione.BACKUP -> PannelloBackup(container)
                     }
                 }
             }
@@ -117,7 +157,12 @@ fun GestioneScreen(container: AppContainer, onChiudi: () -> Unit) {
 }
 
 private enum class SchedaGestione(val etichetta: String) {
-    CONTI("Conti"), CATEGORIE("Categorie"), TAG("Tag"), PERSONE("Persone"),
+    CONTI("Conti"),
+    CATEGORIE("Categorie"),
+    TAG("Tag"),
+    PERSONE("Persone"),
+    ASPETTO("Aspetto & Colori"),
+    BACKUP("Backup & Dati"),
 }
 
 // =============================================================================
@@ -127,7 +172,14 @@ private enum class SchedaGestione(val etichetta: String) {
 @Composable
 private fun PannelloConti(container: AppContainer) {
     var revisione by remember { mutableStateOf(0) }
-    val overview = remember(revisione) { container.accounts.overview() }
+    val overview by produceState(
+        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.accounts.overview()
+        }
+    }
     val tipi = remember { container.accounts.types() }
     val valute = remember { container.accounts.currencies() }
     var modifica by remember { mutableStateOf<AccountView?>(null) }
@@ -139,7 +191,12 @@ private fun PannelloConti(container: AppContainer) {
             onChiudi = { nuovo = false },
             onSalva = { draft, apertura ->
                 when (val esito = container.accounts.create(draft, apertura)) {
-                    is AccountResult.Saved -> { nuovo = false; revisione++; emptyList() }
+                    is AccountResult.Saved -> {
+                        nuovo = false
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is AccountResult.Invalid -> esito.problems
                 }
             },
@@ -151,12 +208,40 @@ private fun PannelloConti(container: AppContainer) {
             onChiudi = { modifica = null },
             onSalva = { draft, _ ->
                 when (val esito = container.accounts.update(draft)) {
-                    is AccountResult.Saved -> { modifica = null; revisione++; emptyList() }
+                    is AccountResult.Saved -> {
+                        modifica = null
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is AccountResult.Invalid -> esito.problems
                 }
             },
-            onArchivia = { container.accounts.setArchived(conto.id, !conto.archived); modifica = null; revisione++ },
-            onChiudiConto = { container.accounts.setClosed(conto.id, !conto.closed); modifica = null; revisione++ },
+            onArchivia = {
+                container.accounts.setArchived(conto.id, !conto.archived)
+                container.autoSync.segnala()
+                modifica = null
+                revisione++
+            },
+            onChiudiConto = {
+                container.accounts.setClosed(conto.id, !conto.closed)
+                container.autoSync.segnala()
+                modifica = null
+                revisione++
+            },
+            onRettifica = { contato ->
+                when (container.accounts.adjustCash(conto.id, contato)) {
+                    is it.mybudget.core.account.AdjustmentResult.Recorded -> {
+                        modifica = null
+                        revisione++
+                        container.autoSync.segnala()
+                    }
+                    else -> {
+                        modifica = null
+                        revisione++
+                    }
+                }
+            },
         )
     }
 
@@ -214,6 +299,7 @@ private fun DialogoConto(
     onSalva: (AccountDraft, OpeningBalance) -> List<String>,
     onArchivia: (() -> Unit)? = null,
     onChiudiConto: (() -> Unit)? = null,
+    onRettifica: ((Long) -> Unit)? = null,
 ) {
     var nome by remember { mutableStateOf(conto?.name.orEmpty()) }
     var tipoId by remember { mutableStateOf(conto?.typeId ?: tipi.firstOrNull()?.id.orEmpty()) }
@@ -227,6 +313,7 @@ private fun DialogoConto(
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
     var menuTipo by remember { mutableStateOf(false) }
     var menuValuta by remember { mutableStateOf(false) }
+    var dialogoRettifica by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
 
     val modificato = nome != conto?.name.orEmpty() || tipoId != (conto?.typeId ?: tipi.firstOrNull()?.id.orEmpty()) ||
@@ -260,20 +347,35 @@ private fun DialogoConto(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(
-                        tipi.firstOrNull { it.id == tipoId }?.name ?: "", {}, Modifier.fillMaxWidth().clickable { menuTipo = true },
-                        label = { Text("Tipo") }, readOnly = true, singleLine = true,
-                    )
-                    DropdownMenu(menuTipo, { menuTipo = false }) {
-                        tipi.forEach { t -> DropdownMenuItem(text = { Text(t.name) }, onClick = { tipoId = t.id; menuTipo = false }) }
+                SelettoreDropdown(
+                    valore = tipi.firstOrNull { it.id == tipoId }?.name ?: "",
+                    etichetta = "Tipo",
+                    aperto = menuTipo,
+                    onApri = { menuTipo = true },
+                    onChiudi = { menuTipo = false },
+                ) {
+                    tipi.forEach { t ->
+                        DropdownMenuItem(text = { Text(t.name) }, onClick = { tipoId = t.id; menuTipo = false })
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    valuta, {}, Modifier.fillMaxWidth().clickable { menuValuta = true },
-                    label = { Text("Valuta") }, readOnly = true, singleLine = true,
-                )
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = valuta,
+                        onValueChange = {},
+                        label = { Text("Valuta") },
+                        trailingIcon = { Text("▾", modifier = Modifier.padding(end = 4.dp)) },
+                        readOnly = true,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { menuValuta = true }
+                    )
+                }
                 if (menuValuta) {
                     SelettoreValutaDialog(
                         valute = valute,
@@ -311,12 +413,15 @@ private fun DialogoConto(
 
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (onArchivia != null && conto != null) {
                             TextButton(onClick = onArchivia) { Text(if (conto.archived) "Riattiva" else "Archivia") }
                         }
                         if (onChiudiConto != null && conto != null) {
                             TextButton(onClick = onChiudiConto) { Text(if (conto.closed) "Riapri" else "Chiudi conto") }
+                        }
+                        if (onRettifica != null && conto != null) {
+                            TextButton(onClick = { dialogoRettifica = true }) { Text("Rettifica saldo") }
                         }
                     }
                     Row {
@@ -327,6 +432,74 @@ private fun DialogoConto(
             }
         }
     }
+
+    if (dialogoRettifica && conto != null && onRettifica != null) {
+        DialogoRettificaConto(
+            conto = conto,
+            onAnnulla = { dialogoRettifica = false },
+            onConferma = { contato ->
+                dialogoRettifica = false
+                onRettifica(contato)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DialogoRettificaConto(
+    conto: AccountView,
+    onAnnulla: () -> Unit,
+    onConferma: (Long) -> Unit,
+) {
+    var testo by remember { mutableStateOf("") }
+    var errore by remember { mutableStateOf<String?>(null) }
+    val contato = leggiImporto(testo, conto.currency)
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Rettifica saldo / Riconciliazione") },
+        text = {
+            Column {
+                Text(
+                    "Saldo attuale a registro per ${conto.name}: ${importo(conto.balance, conto.currency, conto.currency)}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = testo,
+                    onValueChange = { testo = it; errore = null },
+                    label = { Text("Saldo effettivo riscontrato (${conto.currency})") },
+                    placeholder = { Text("es. 150,00") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (contato != null) {
+                    val differenza = contato - conto.balance
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (differenza == 0L) "Il saldo coincide già: nessuna rettifica necessaria."
+                        else "Verrà registrata una rettifica automatica di " +
+                            importoConSegno(differenza, conto.currency, conto.currency) + ".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (differenza < 0) MaterialTheme.colorScheme.error else verde(),
+                    )
+                }
+                errore?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (contato == null) errore = "Inserisci un importo valido (es. 150,00)"
+                else onConferma(contato)
+            }) { Text("Conferma rettifica") }
+        },
+        dismissButton = {
+            TextButton(onClick = onAnnulla) { Text("Annulla") }
+        },
+    )
 }
 
 // =============================================================================
@@ -352,15 +525,33 @@ private fun PannelloCategorie(container: AppContainer) {
             onSalva = { d ->
                 val esito = if (d.id == null) container.categories.createCategory(d) else container.categories.updateCategory(d)
                 when (esito) {
-                    is CategoryResult.Saved -> { modifica = null; nuova = false; nuovaFiglia = null; revisione++; emptyList() }
+                    is CategoryResult.Saved -> {
+                        modifica = null
+                        nuova = false
+                        nuovaFiglia = null
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is CategoryResult.Invalid -> esito.problems
                 }
             },
-            onArchivia = modifica?.let { m -> { container.categories.setCategoryArchived(m.id, !m.archived); modifica = null; revisione++ } },
+            onArchivia = modifica?.let { m ->
+                {
+                    container.categories.setCategoryArchived(m.id, !m.archived)
+                    container.autoSync.segnala()
+                    modifica = null
+                    revisione++
+                }
+            },
             onElimina = modifica?.let { m ->
                 {
                     when (val esito = container.categories.deleteCategory(m.id)) {
-                        is CategoryResult.Saved -> { modifica = null; revisione++ }
+                        is CategoryResult.Saved -> {
+                            modifica = null
+                            revisione++
+                            container.autoSync.segnala()
+                        }
                         is CategoryResult.Invalid -> errore = esito.problems.firstOrNull()
                     }
                 }
@@ -477,14 +668,17 @@ private fun DialogoCategoria(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(
-                        famiglie.firstOrNull { it.id == padre }?.name ?: "Categoria di primo livello", {}, Modifier.fillMaxWidth().clickable { menuPadre = true },
-                        label = { Text("Dove sta") }, readOnly = true, singleLine = true,
-                    )
-                    DropdownMenu(menuPadre, { menuPadre = false }, modifier = Modifier.heightIn(max = 400.dp)) {
-                        DropdownMenuItem(text = { Text("Categoria di primo livello") }, onClick = { padre = null; menuPadre = false })
-                        famiglie.filter { it.parentId == null }.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { padre = f.id; menuPadre = false }) }
+                SelettoreDropdown(
+                    valore = famiglie.firstOrNull { it.id == padre }?.name ?: "Categoria di primo livello",
+                    etichetta = "Dove sta",
+                    aperto = menuPadre,
+                    onApri = { menuPadre = true },
+                    onChiudi = { menuPadre = false },
+                ) {
+                    DropdownMenuItem(text = { Text("Categoria di primo livello", fontWeight = FontWeight.Medium) }, onClick = { padre = null; menuPadre = false })
+                    HorizontalDivider()
+                    famiglie.filter { it.parentId == null }.forEach { f ->
+                        DropdownMenuItem(text = { Text(f.name) }, onClick = { padre = f.id; menuPadre = false })
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -530,11 +724,24 @@ private fun PannelloTag(container: AppContainer) {
             onSalva = { d ->
                 val esito = if (d.id == null) container.categories.createTag(d) else container.categories.updateTag(d)
                 when (esito) {
-                    is CategoryResult.Saved -> { modifica = null; nuovo = false; revisione++; emptyList() }
+                    is CategoryResult.Saved -> {
+                        modifica = null
+                        nuovo = false
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is CategoryResult.Invalid -> esito.problems
                 }
             },
-            onArchivia = modifica?.let { m -> { container.categories.setTagArchived(m.id, !m.archived); modifica = null; revisione++ } },
+            onArchivia = modifica?.let { m ->
+                {
+                    container.categories.setTagArchived(m.id, !m.archived)
+                    container.autoSync.segnala()
+                    modifica = null
+                    revisione++
+                }
+            },
         )
     }
 
@@ -618,11 +825,24 @@ private fun PannelloPersone(container: AppContainer) {
             onSalva = { d ->
                 val esito = if (d.id == null) container.claims.createPerson(d) else container.claims.updatePerson(d)
                 when (esito) {
-                    is ClaimResult.Saved -> { modifica = null; nuovo = false; revisione++; emptyList() }
+                    is ClaimResult.Saved -> {
+                        modifica = null
+                        nuovo = false
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is ClaimResult.Invalid -> esito.problems
                 }
             },
-            onArchivia = modifica?.let { m -> { container.claims.setPersonArchived(m.id, !m.archived); modifica = null; revisione++ } },
+            onArchivia = modifica?.let { m ->
+                {
+                    container.claims.setPersonArchived(m.id, !m.archived)
+                    container.autoSync.segnala()
+                    modifica = null
+                    revisione++
+                }
+            },
         )
     }
 
@@ -719,3 +939,364 @@ private fun TavolozzaColoriDesktop(scelto: String?, onScegli: (String?) -> Unit)
 
 private fun List<it.mybudget.core.db.Currency>.decimaliDiPubblico(codice: String): Int =
     firstOrNull { it.code == codice }?.decimals?.toInt() ?: 2
+
+// =============================================================================
+//  Backup & Dati
+// =============================================================================
+
+@Composable
+private fun PannelloBackup(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    var backupInCorso by remember { mutableStateOf(false) }
+    var ripristinoInCorso by remember { mutableStateOf(false) }
+    var svuotamentoInCorso by remember { mutableStateOf(false) }
+    var mostraDialogoSvuota by remember { mutableStateOf(false) }
+    var esito by remember { mutableStateOf<String?>(null) }
+    var isErrore by remember { mutableStateOf(false) }
+
+    if (mostraDialogoSvuota) {
+        Dialog(onDismissRequest = { mostraDialogoSvuota = false }) {
+            Card(
+                Modifier.widthIn(min = 380.dp, max = 440.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    Text("Svuotare tutto il registro?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Tutti i movimenti, conti, categorie e tag verranno cancellati e " +
+                            "il registro tornerà com'era al primo avvio. Questa operazione non si può annullare.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { mostraDialogoSvuota = false }) { Text("Annulla") }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                mostraDialogoSvuota = false
+                                svuotamentoInCorso = true
+                                try {
+                                    container.db.transaction {
+                                        container.db.ledgerQueries.hardDeleteLedgerLines(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerTxns(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerAccounts(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerClaims(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerSettlements(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerBudgets(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerGoals(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerRecurrences(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerContents(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerTags(container.ledgerId)
+                                        container.db.ledgerQueries.hardDeleteLedgerTypes(container.ledgerId)
+                                    }
+                                    it.mybudget.core.setup.Bootstrap(container.db).ensureDefaults(container.ledgerId, System.currentTimeMillis())
+                                    esito = "Registro svuotato con successo."
+                                    isErrore = false
+                                } catch (e: Exception) {
+                                    esito = "Errore svuotamento: ${e.message}"
+                                    isErrore = true
+                                } finally {
+                                    svuotamentoInCorso = false
+                                }
+                            },
+                        ) {
+                            Text("Svuota tutto")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            Text("Backup e Ripristino Completo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Esporta o ripristina un file JSON compatibile al 100% con l'applicazione Android. " +
+                    "Include tutti i conti, movimenti, categorie, budget, persone e impostazioni.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = {
+                        backupInCorso = true
+                        try {
+                            val chooser = javax.swing.JFileChooser().apply {
+                                dialogTitle = "Salva Backup JSON MyBudget"
+                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("File JSON (*.json)", "json")
+                                val sdf = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault())
+                                selectedFile = java.io.File("mybudget_backup_${sdf.format(java.util.Date())}.json")
+                            }
+                            val res = chooser.showSaveDialog(null)
+                            if (res == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                var f = chooser.selectedFile
+                                if (!f.name.endsWith(".json", ignoreCase = true)) {
+                                    f = java.io.File(f.parentFile, "${f.name}.json")
+                                }
+                                val json = container.backup.generaBackup()
+                                f.writeText(json)
+                                esito = "Backup salvato con successo in: ${f.name} (${f.length() / 1024} KB)"
+                                isErrore = false
+                            }
+                        } catch (e: Exception) {
+                            esito = "Errore durante la creazione del backup: ${e.message}"
+                            isErrore = true
+                        } finally {
+                            backupInCorso = false
+                        }
+                    },
+                    enabled = !backupInCorso && !ripristinoInCorso,
+                ) {
+                    Text("📦 Esporta Backup JSON...")
+                }
+
+                Button(
+                    onClick = {
+                        ripristinoInCorso = true
+                        try {
+                            val chooser = javax.swing.JFileChooser().apply {
+                                dialogTitle = "Seleziona File di Backup JSON"
+                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("File JSON (*.json)", "json")
+                            }
+                            val res = chooser.showOpenDialog(null)
+                            if (res == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                val f = chooser.selectedFile
+                                val json = f.readText()
+                                val esitoRipristino = container.backup.ripristinaDaJson(json)
+                                esito = "Ripristino completato! ${esitoRipristino.movimenti} movimenti, ${esitoRipristino.conti} conti e ${esitoRipristino.categorie} categorie caricati."
+                                isErrore = false
+                                container.autoSync.segnala()
+                            }
+                        } catch (e: Exception) {
+                            esito = "Errore durante il ripristino: ${e.message}"
+                            isErrore = true
+                        } finally {
+                            ripristinoInCorso = false
+                        }
+                    },
+                    enabled = !backupInCorso && !ripristinoInCorso,
+                ) {
+                    Text("📥 Ripristina da File JSON...")
+                }
+
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val res = container.sync.sincronizza(
+                                deviceId = container.idDispositivo,
+                                etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                                forzaLocaleComeBase = true,
+                            )
+                            if (res.errore != null) {
+                                esito = "Errore sincronizzazione: ${res.errore}"
+                                isErrore = true
+                            } else {
+                                esito = "Archivio locale impostato come base principale sul Cloud! ${res.spedite} elementi inviati."
+                                isErrore = false
+                            }
+                        }
+                    },
+                    enabled = !backupInCorso && !ripristinoInCorso,
+                ) {
+                    Text("⭐ Pubblica come Base Cloud")
+                }
+            }
+
+            esito?.let { msg ->
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .background(if (isErrore) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
+                        .padding(14.dp),
+                ) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isErrore) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+
+            Text("Ricominciare da Capo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Svuota il registro locale e lo riporta allo stato iniziale. " +
+                    "Utile per ripartire da un nuovo import CSV o ripristino pulito.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = { mostraDialogoSvuota = true },
+                enabled = !svuotamentoInCorso,
+            ) {
+                Text("⚠️ Svuota Registro...")
+            }
+        }
+    }
+}
+
+// =============================================================================
+//  Aspetto & Colori (Tema & Palette Windows)
+// =============================================================================
+
+@Composable
+private fun PannelloAspetto(
+    preferenze: PreferenzeDesktop,
+    onModificato: () -> Unit,
+) {
+    var temaScelto by remember { mutableStateOf(preferenze.tema) }
+    var coloreDiSistema by remember { mutableStateOf(preferenze.coloreDiSistema) }
+    var coloreScelto by remember { mutableStateOf(preferenze.colore) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(28.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        item {
+            Text("Tema dell'applicazione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Scegli se usare il tema chiaro, scuro, o seguire automaticamente l'impostazione di Windows.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().widthIn(max = 840.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TemaDesktop.entries.forEach { t ->
+                    val attivo = t == temaScelto
+                    Card(
+                        modifier = Modifier.weight(1f).clickable {
+                            temaScelto = t
+                            preferenze.tema = t
+                            onModificato()
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (attivo) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                t.etichetta,
+                                fontWeight = if (attivo) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (attivo) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                t.descrizione,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (attivo) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("Palette Colori & Accento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Personalizza il colore principale di pulsanti, schede, grafici e accenti dell'interfaccia.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+
+            val accentoWindows = remember { PreferenzeDesktop.rilevaColoreAccentoWindows() }
+            Card(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp).clickable {
+                    coloreDiSistema = !coloreDiSistema
+                    preferenze.coloreDiSistema = coloreDiSistema
+                    onModificato()
+                },
+                colors = CardDefaults.cardColors(
+                    containerColor = if (coloreDiSistema) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                ),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape)
+                                .background(accentoWindows ?: MaterialTheme.colorScheme.primary)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("Colore di sistema Windows (Accent Color)", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (accentoWindows != null) "Rileva e applica in tempo reale il colore d'accento di Windows"
+                                else "Usa il colore predefinito di Windows",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Checkbox(
+                        checked = coloreDiSistema,
+                        onCheckedChange = {
+                            coloreDiSistema = it
+                            preferenze.coloreDiSistema = it
+                            onModificato()
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("Oppure scegli una palette manuale:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+
+            Row(Modifier.fillMaxWidth().widthIn(max = 840.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PreferenzeDesktop.COLORI.forEach { col ->
+                    val colorObj = coloreDaHex(col.hex) ?: Color.Gray
+                    val selezionato = !coloreDiSistema && coloreScelto.equals(col.hex, ignoreCase = true)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable {
+                            coloreDiSistema = false
+                            preferenze.coloreDiSistema = false
+                            coloreScelto = col.hex
+                            preferenze.colore = col.hex
+                            onModificato()
+                        },
+                    ) {
+                        Box(
+                            Modifier.size(46.dp).clip(CircleShape).background(colorObj)
+                                .border(
+                                    width = if (selezionato) 3.dp else 1.dp,
+                                    color = if (selezionato) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selezionato) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            col.nome,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selezionato) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

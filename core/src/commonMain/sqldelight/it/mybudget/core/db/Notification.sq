@@ -53,6 +53,9 @@ CREATE TABLE notification_setting (
 );
 
 -- ---------------------------------------------------------------- query
+selectAllSettings:
+SELECT * FROM notification_setting WHERE ledger_id = :ledgerId;
+
 selectSettings:
 SELECT * FROM notification_setting
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL;

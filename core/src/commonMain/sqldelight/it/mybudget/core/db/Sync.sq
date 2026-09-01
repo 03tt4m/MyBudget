@@ -113,13 +113,32 @@ UPDATE sync_outbox SET attempts = attempts + 1, last_error = :error WHERE id = :
 pendingIdsOf:
 SELECT entity_id FROM sync_outbox WHERE ledger_id = :ledgerId AND entity = :entity;
 
+-- Non conta le righe bloccate (vedi sotto): un documento che il server
+-- rifiuta in modo definitivo non e' "ancora da mandare", non partira' mai
+-- piu' da solo. Contarlo lo stesso e' il "111 che non scende mai" segnalato
+-- da chi usa l'app - il correttivo del 29/8 le ha rese visibili altrove ma
+-- non le aveva tolte da qui.
 countPending:
-SELECT COUNT(*) FROM sync_outbox WHERE ledger_id = :ledgerId;
+SELECT COUNT(*) FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts < :soglia;
 
 -- Quante volte una riga ha gia' fallito, per non insistere all'infinito su
 -- qualcosa che il server rifiuta sempre.
 selectStuck:
 SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts >= :soglia;
+
+-- L'ultimo errore visibile anche prima che una riga sia dichiarata bloccata:
+-- aspettare cinque giri falliti per dire perche' non parte niente e' un'attesa
+-- che non serve a nessuno, ne' a chi guarda le impostazioni ne' a chi deve
+-- capire un difetto segnalato.
+selectPeggiore:
+SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts > 0
+ORDER BY attempts DESC, queued_at ASC LIMIT 1;
+
+resetAllAttempts:
+UPDATE sync_outbox SET attempts = 0, last_error = NULL WHERE ledger_id = :ledgerId;
+
+deleteAllFromOutbox:
+DELETE FROM sync_outbox WHERE ledger_id = :ledgerId;
 
 -- ------------------------------------------------------------ i segnalibri
 syncState:

@@ -5,9 +5,12 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,14 +22,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,12 +55,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import it.mybudget.core.export.EsitoExport
 import it.mybudget.core.export.ExportService
+import it.mybudget.core.export.ModalitaGiroconti
+import it.mybudget.core.export.RaggruppamentoConti
 import it.mybudget.core.export.SceltaExport
 import it.mybudget.core.export.TipoExport
 import it.mybudget.core.home.Period
@@ -58,10 +78,6 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Quali conti entrano in un estratto conto.
- *
- * Le tre risposte che si danno davvero: tutti, quelli di un tipo - "i conti
- * bancari", "le prepagate" - oppure una manciata scelta a mano. Un conto solo
- * non e' un quarto caso: e' [SCELTI] con dentro uno.
  */
 private enum class AmbitoConti(val etichetta: String) {
     TUTTI("Tutti"),
@@ -70,16 +86,50 @@ private enum class AmbitoConti(val etichetta: String) {
 }
 
 /**
- * Portarsi via i propri dati.
- *
- * E' la porta d'uscita dall'applicazione, ed e' il motivo per cui viene prima
- * di "cancella tutto": finche' non c'e' un modo di uscire con i propri cinque
- * anni di movimenti in mano, l'unico modo di lasciare l'app e' perderli.
- *
- * Il file si scrive nella cache e si condivide subito, invece di finire in
- * Download: cosi' non serve nessun permesso sullo spazio del telefono, e chi
- * esporta decide dove mandarlo - Drive, una mail a se stessi, il computer.
- * Quello che resta in cache lo pulisce Android da solo.
+ * Passo 1: Che tipo di documento generare.
+ */
+enum class CategoriaDocumento(
+    val titolo: String,
+    val descrizione: String,
+    val icona: ImageVector,
+) {
+    ESTRATTO_CONTO(
+        "Estratto conto",
+        "Saldo iniziale, movimenti con saldo progressivo e saldo finale.",
+        Icons.Rounded.AccountBalance,
+    ),
+    REPORT_ANALITICO(
+        "Report analitico",
+        "Entrate e uscite del periodo, confronto col periodo prima e ripartizione per categorie.",
+        Icons.Rounded.Insights,
+    ),
+    ESTRATTO_DEBITORE(
+        "Estratto per debitore",
+        "Anticipi e rimborsi per persona: spese già rimborsate e ancora aperte.",
+        Icons.Rounded.Handshake,
+    ),
+    LISTA_MOVIMENTI(
+        "Lista movimenti completa",
+        "Tutti i movimenti, split di spesa, categorie, tag e cambi valuta.",
+        Icons.AutoMirrored.Rounded.FormatListBulleted,
+    ),
+}
+
+/**
+ * Passo 2: Formato del file.
+ */
+enum class FormatoExport(
+    val etichetta: String,
+    val descrizione: String,
+    val estensione: String,
+    val icona: ImageVector,
+) {
+    PDF("Documento PDF (.pdf)", "Impaginato, pronto da stampare o inviare.", "pdf", Icons.Rounded.PictureAsPdf),
+    EXCEL("Foglio di calcolo Excel (.xlsx)", "Tabellare con formule e dati modificabili.", "xlsx", Icons.Rounded.TableChart),
+}
+
+/**
+ * Schermata Documenti ed Export (a 2 passi: Tipo Documento + Formato).
  */
 @Composable
 fun SchermataExport(
@@ -90,25 +140,41 @@ fun SchermataExport(
     val scope = rememberCoroutineScope()
     val dataOggi = remember { oggi() }
 
-    var tipo by remember { mutableStateOf(TipoExport.EXCEL_COMPATIBILE) }
+    var docScelto by remember { mutableStateOf(CategoriaDocumento.ESTRATTO_CONTO) }
+    var formatoScelto by remember { mutableStateOf(FormatoExport.PDF) }
+
     var periodo by remember { mutableStateOf<PeriodSelection>(sceltaIniziale()) }
     var ambito by remember { mutableStateOf(AmbitoConti.TUTTI) }
     var tipologia by remember { mutableStateOf<String?>(null) }
     var scelti by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var modalitaGiroconti by remember { mutableStateOf(ModalitaGiroconti.INCLUDI) }
+    var raggruppamentoConti by remember { mutableStateOf(RaggruppamentoConti.CRONOLOGICO) }
     var debitore by remember { mutableStateOf<String?>(null) }
     var inCorso by remember { mutableStateOf(false) }
     var esito by remember { mutableStateOf<EsitoExport?>(null) }
 
-    val conti = remember { container.accounts.overview().all }
+    val conti = remember { container.accounts.activeAccountViews() }
     val tipiConto = remember { container.accounts.types() }
     val debitori = remember { ExportService(container.db, container.ledgerId).debitori() }
 
-    // Il selettore di date si apre sopra tutto: nullo chiuso, altrimenti dice
-    // quale dei due estremi si sta scegliendo.
     var sceltaData by remember { mutableStateOf<QualeData?>(null) }
+    var sceltaMeseAnno by remember { mutableStateOf(false) }
+    var sceltaAnno by remember { mutableStateOf(false) }
 
     fun dimentica() {
         esito = null
+    }
+
+    // Risolviamo il TipoExport corretto in base alla combinazione Passo 1 + Passo 2
+    val tipo: TipoExport = when (docScelto) {
+        CategoriaDocumento.ESTRATTO_CONTO ->
+            if (formatoScelto == FormatoExport.PDF) TipoExport.PDF_ESTRATTO else TipoExport.EXCEL_ESTRATTO
+        CategoriaDocumento.REPORT_ANALITICO ->
+            if (formatoScelto == FormatoExport.PDF) TipoExport.PDF_REPORT else TipoExport.EXCEL_COMPLETO
+        CategoriaDocumento.ESTRATTO_DEBITORE ->
+            if (formatoScelto == FormatoExport.PDF) TipoExport.PDF_PERSONE else TipoExport.EXCEL_PERSONE
+        CategoriaDocumento.LISTA_MOVIMENTI ->
+            if (formatoScelto == FormatoExport.PDF) TipoExport.PDF_REPORT else TipoExport.EXCEL_COMPATIBILE
     }
 
     sceltaData?.let { quale ->
@@ -123,6 +189,38 @@ fun SchermataExport(
                     if (quale == QualeData.DA) corrente.copy(from = data)
                     else corrente.copy(to = data)
                 sceltaData = null
+                dimentica()
+            },
+        )
+    }
+
+    if (sceltaMeseAnno) {
+        val cal = periodo as? PeriodSelection.Calendar ?: PeriodSelection.Calendar(Period.MONTH)
+        val r = cal.range(dataOggi)
+        DialogoScegliMeseAnno(
+            annoIniziale = r.from.year,
+            meseIniziale = r.from.month.ordinal + 1,
+            annoMassimo = dataOggi.year,
+            meseMassimo = dataOggi.month.ordinal + 1,
+            onAnnulla = { sceltaMeseAnno = false },
+            onScelta = { a, m ->
+                periodo = PeriodSelection.ofMonth(a, m, dataOggi)
+                sceltaMeseAnno = false
+                dimentica()
+            },
+        )
+    }
+
+    if (sceltaAnno) {
+        val cal = periodo as? PeriodSelection.Calendar ?: PeriodSelection.Calendar(Period.YEAR)
+        val r = cal.range(dataOggi)
+        DialogoScegliAnno(
+            annoIniziale = r.from.year,
+            annoMassimo = dataOggi.year,
+            onAnnulla = { sceltaAnno = false },
+            onScelta = { a ->
+                periodo = PeriodSelection.ofYear(a, dataOggi)
+                sceltaAnno = false
                 dimentica()
             },
         )
@@ -145,12 +243,9 @@ fun SchermataExport(
             }
     }
 
-    /** Se manca ancora una scelta senza la quale il documento non ha senso. */
-    val bloccato = when (tipo.scelta) {
-        SceltaExport.CONTI ->
-            (ambito == AmbitoConti.TIPOLOGIA && tipologia == null) ||
-                (ambito == AmbitoConti.SCELTI && scelti.isEmpty())
-
+    val bloccato = when {
+        docScelto == CategoriaDocumento.ESTRATTO_CONTO && ambito == AmbitoConti.TIPOLOGIA && tipologia == null -> true
+        docScelto == CategoriaDocumento.ESTRATTO_CONTO && ambito == AmbitoConti.SCELTI && scelti.isEmpty() -> true
         else -> false
     }
 
@@ -161,23 +256,28 @@ fun SchermataExport(
         val (ids, titolo) = ambitoScelto()
         scope.launch {
             val prodotto = withContext(Dispatchers.IO) {
-                scrivi(contesto, container, tipo, periodo, ids, titolo, debitore, debitori)
+                scrivi(
+                    contesto, container, tipo, periodo, ids, titolo, debitore, debitori,
+                    modalitaGiroconti, raggruppamentoConti
+                )
             }
             esito = prodotto
             inCorso = false
-            // Si condivide subito, senza un secondo pulsante: un file scritto
-            // in cache che nessuno manda da nessuna parte e' un file che fra
-            // due giorni Android cancella, e nel frattempo l'export sembra
-            // riuscito senza aver portato via niente.
             if (prodotto is EsitoExport.Fatto) condividi(contesto, prodotto.file, tipo)
         }
     }
 
-    BackHandler(enabled = sceltaData != null) { sceltaData = null }
+    BackHandler(enabled = sceltaData != null || sceltaMeseAnno || sceltaAnno) {
+        sceltaData = null
+        sceltaMeseAnno = false
+        sceltaAnno = false
+    }
 
     Column(Modifier.fillMaxSize()) {
         IntestazioneSelettore(
-            titolo = "Esporta i dati", onChiudi = onIndietro, etichettaChiudi = "Indietro",
+            titolo = "Documenti ed Export",
+            onChiudi = onIndietro,
+            etichettaChiudi = "Indietro",
         )
 
         LazyColumn(
@@ -185,23 +285,21 @@ fun SchermataExport(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // PASSO 1
             item {
-                Testata("Che cosa")
+                Testata("1. Tipo di documento")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 6.dp)) {
-                        TipoExport.entries.forEach { voce ->
+                        CategoriaDocumento.entries.forEach { voce ->
                             Scelta(
-                                titolo = voce.etichetta,
+                                titolo = voce.titolo,
                                 nota = voce.descrizione,
-                                scelto = voce == tipo,
+                                icona = voce.icona,
+                                scelto = voce == docScelto,
                                 onScegli = {
-                                    tipo = voce
+                                    docScelto = voce
                                     dimentica()
-                                    // Il debitore si propone solo quando serve,
-                                    // e solo se ce n'e' uno: proporlo sempre
-                                    // vorrebbe dire scegliere al posto di chi
-                                    // magari voleva tutti.
-                                    if (voce.scelta != SceltaExport.PERSONE) debitore = null
+                                    if (voce != CategoriaDocumento.ESTRATTO_DEBITORE) debitore = null
                                 },
                             )
                         }
@@ -209,42 +307,68 @@ fun SchermataExport(
                 }
             }
 
+            // PASSO 2
             item {
                 Spacer(Modifier.height(10.dp))
-                Testata("Di quando")
+                Testata("2. Formato di esportazione")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        FormatoExport.entries.forEach { formato ->
+                            Scelta(
+                                titolo = formato.etichetta,
+                                nota = formato.descrizione,
+                                icona = formato.icona,
+                                scelto = formato == formatoScelto,
+                                onScegli = {
+                                    formatoScelto = formato
+                                    dimentica()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // DETTAGLI E PERIODO
+            item {
+                Spacer(Modifier.height(10.dp))
+                Testata("3. Periodo da includere")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         SceltaDelPeriodo(
                             selezione = periodo,
                             oggi = dataOggi,
                             onSelezione = { periodo = it; dimentica() },
+                            onScegliMeseAnno = { sceltaMeseAnno = true },
+                            onScegliAnno = { sceltaAnno = true },
                             onScegliData = { sceltaData = it },
                         )
                     }
                 }
             }
 
-            if (tipo.scelta == SceltaExport.CONTI) {
+            if (docScelto == CategoriaDocumento.ESTRATTO_CONTO) {
                 item {
                     Spacer(Modifier.height(10.dp))
-                    Testata("Quali conti")
+                    Testata("Filtro conti")
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 AmbitoConti.entries.forEach { voce ->
                                     FilterChip(
                                         selected = ambito == voce,
                                         onClick = { ambito = voce; dimentica() },
-                                        label = { Text(voce.etichetta) },
+                                        label = { Text(voce.etichetta, maxLines = 1, softWrap = false) },
                                     )
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
                             when (ambito) {
                                 AmbitoConti.TUTTI -> Text(
-                                    "Un estratto solo, con dentro tutti i conti nella valuta " +
-                                        "base. Quelli in un'altra valuta restano fuori dal " +
-                                        "totale e vengono nominati nel documento.",
+                                    "Include tutti i conti del registro. I conti in valute diverse (es. EUR, USD) avranno ciascuno la propria sezione dedicata.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -281,12 +405,82 @@ fun SchermataExport(
                         }
                     }
                 }
-            }
 
-            if (tipo.scelta == SceltaExport.PERSONE) {
                 item {
                     Spacer(Modifier.height(10.dp))
-                    Testata("Per chi")
+                    Testata("Gestione giroconti")
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ModalitaGiroconti.entries.forEach { modo ->
+                                    FilterChip(
+                                        selected = modalitaGiroconti == modo,
+                                        onClick = { modalitaGiroconti = modo; dimentica() },
+                                        label = { Text(modo.etichetta, maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                modalitaGiroconti.descrizione,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Testata("Organizzazione movimenti")
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RaggruppamentoConti.entries.forEach { ragg ->
+                                    FilterChip(
+                                        selected = raggruppamentoConti == ragg,
+                                        onClick = { raggruppamentoConti = ragg; dimentica() },
+                                        label = { Text(ragg.etichetta, maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                raggruppamentoConti.descrizione,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            "Supporto multi-valuta: tutti i conti selezionati saranno inclusi. " +
+                                "I conti in valute diverse (es. EUR, USD, GBP) avranno ciascuno la propria sezione dedicata nel documento con saldo iniziale, movimenti e saldo finale.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (docScelto == CategoriaDocumento.ESTRATTO_DEBITORE) {
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Testata("Filtro persona / debitore")
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             if (debitori.isEmpty()) {
@@ -299,15 +493,15 @@ fun SchermataExport(
                                 )
                             } else {
                                 Scelta(
-                                    titolo = "Tutti",
-                                    nota = "Una pagina per ognuno, nello stesso documento.",
+                                    titolo = "Tutti i debitori",
+                                    nota = "Una sezione per ognuno nello stesso documento.",
                                     scelto = debitore == null,
                                     onScegli = { debitore = null; dimentica() },
                                 )
                                 debitori.forEach { (id, nome) ->
                                     Scelta(
                                         titolo = nome,
-                                        nota = "Solo il suo estratto.",
+                                        nota = "Solo l'estratto per $nome.",
                                         scelto = debitore == id,
                                         onScegli = { debitore = id; dimentica() },
                                     )
@@ -324,14 +518,14 @@ fun SchermataExport(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("Sto scrivendo il file…", style = MaterialTheme.typography.bodySmall)
+                        Text("Sto generando il documento…", style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
                     Button(
                         onClick = { esporta() },
                         enabled = !bloccato,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Esporta e condividi") }
+                    ) { Text("Genera e condividi (${formatoScelto.estensione.uppercase()})") }
                     if (bloccato) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -345,137 +539,66 @@ fun SchermataExport(
 
                 when (val fine = esito) {
                     is EsitoExport.Fatto -> Nota(
-                        "${fine.file.name}: ${movimenti(fine.righe)}. Se la finestra di " +
-                            "condivisione si è chiusa senza mandarlo, ripremi il pulsante.",
+                        "${fine.file.name}: ${movimenti(fine.righe)}. Il documento è stato generato con successo.",
                         errore = false,
                     )
 
                     is EsitoExport.Vuoto -> Nota(fine.messaggio, errore = false)
                     is EsitoExport.Fallito -> Nota(fine.messaggio, errore = true)
-                    null -> Unit
+                    null -> {}
                 }
-
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Il file esce da qui e non resta sul telefono: viene scritto in una " +
-                        "cartella temporanea e passato a chi scegli tu. I dati sono quelli " +
-                        "di questo dispositivo, non quelli del server.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
 }
 
-// ---------------------------------------------------------------- il periodo
+// ------------------------------------------------------------------ componenti
+
+private fun formattaData(data: LocalDate): String =
+    "${data.day.toString().padStart(2, '0')}/${(data.month.ordinal + 1).toString().padStart(2, '0')}/${data.year}"
+
+private fun sceltaIniziale(): PeriodSelection = PeriodSelection.Calendar(Period.MONTH)
 
 private enum class QualeData { DA, A }
-
-/**
- * Da dove parte un export nuovo: il mese scorso.
- *
- * Non "questo mese", che a meta' mese e' un periodo a meta': quasi tutto quello
- * che si esporta e' un periodo chiuso - un estratto conto, un riepilogo da
- * mandare a qualcuno - e un mese ancora in corso non lo e'.
- */
-private fun sceltaIniziale(): PeriodSelection =
-    PeriodSelection.Calendar(Period.MONTH, offset = -1)
-
-/**
- * Il periodo, con gli stessi otto della home piu' l'intervallo fra due date.
- *
- * Il selettore e' quello che si usa guardando i movimenti, e non un elenco di
- * scorciatoie: chi esporta l'estratto conto di marzo 2024 deve poterci
- * arrivare, e nessun elenco di "questo mese, il mese scorso" ci arriva. Le
- * frecce fanno esattamente quello che fanno in home, e in avanti si fermano
- * dove si ferma il calendario.
- */
-@Composable
-private fun SceltaDelPeriodo(
-    selezione: PeriodSelection,
-    oggi: LocalDate,
-    onSelezione: (PeriodSelection) -> Unit,
-    onScegliData: (QualeData) -> Unit,
-) {
-    val calendario = selezione as? PeriodSelection.Calendar
-
-    RigaTendinaExport(
-        etichetta = "Periodo",
-        valore = calendario?.period?.label ?: "Fra due date",
-        voci = Period.entries.map { it.label } + "Fra due date",
-        onScegli = { scelta ->
-            val trovato = Period.entries.firstOrNull { it.label == scelta }
-            onSelezione(
-                if (trovato != null) PeriodSelection.Calendar(trovato)
-                else PeriodSelection.Custom(oggi.menoGiorni(30), oggi)
-            )
-        },
-    )
-
-    if (calendario != null) {
-        if (calendario.period.supportsNavigation) {
-            Spacer(Modifier.height(4.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = { onSelezione(calendario.shifted(-1, oggi)) }) { Text("◀") }
-                Text(
-                    calendario.describe(oggi),
-                    fontWeight = FontWeight.Medium,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                TextButton(
-                    onClick = { onSelezione(calendario.shifted(1, oggi)) },
-                    enabled = calendario.canGoForward(oggi),
-                ) { Text("▶") }
-            }
-        }
-    } else {
-        val fra = selezione as PeriodSelection.Custom
-        Spacer(Modifier.height(4.dp))
-        HorizontalDivider()
-        RigaTestoEValore("Dal", dataItaliana(fra.from)) { onScegliData(QualeData.DA) }
-        RigaTestoEValore("Al", dataItaliana(fra.to)) { onScegliData(QualeData.A) }
-    }
-
-    Spacer(Modifier.height(4.dp))
-    val intervallo = selezione.range(oggi)
-    Text(
-        if (calendario?.period == Period.ALL) "Dal primo movimento all'ultimo"
-        else "${dataItaliana(intervallo.from)} - ${dataItaliana(intervallo.to)}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-private fun LocalDate.menoGiorni(quanti: Int) =
-    LocalDate.fromEpochDays((toEpochDays() - quanti).toInt())
-
-// -------------------------------------------------------------------- i pezzi
 
 @Composable
 private fun Testata(titolo: String) {
     Text(
         titolo,
-        Modifier.padding(bottom = 6.dp),
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
     )
 }
 
 @Composable
-private fun Scelta(titolo: String, nota: String, scelto: Boolean, onScegli: () -> Unit) {
+private fun Scelta(
+    titolo: String,
+    nota: String,
+    scelto: Boolean,
+    icona: ImageVector? = null,
+    onScegli: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clickable { onScegli() }.padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
+        Modifier.fillMaxWidth().clickable(onClick = onScegli).padding(
+            horizontal = 14.dp, vertical = 10.dp,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = scelto, onClick = onScegli)
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f).padding(top = 12.dp)) {
+        if (icona != null) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                icona,
+                contentDescription = null,
+                tint = if (scelto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
             Text(titolo, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
             Text(
                 nota,
                 style = MaterialTheme.typography.bodySmall,
@@ -486,13 +609,20 @@ private fun Scelta(titolo: String, nota: String, scelto: Boolean, onScegli: () -
 }
 
 @Composable
-private fun RigaSpunta(titolo: String, nota: String, spuntato: Boolean, onCambia: (Boolean) -> Unit) {
+private fun RigaSpunta(
+    titolo: String,
+    nota: String,
+    spuntato: Boolean,
+    onCambia: (Boolean) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clickable { onCambia(!spuntato) }.padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clickable { onCambia(!spuntato) }.padding(
+            horizontal = 14.dp, vertical = 8.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = spuntato, onCheckedChange = onCambia)
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(titolo, fontWeight = FontWeight.Medium)
             Text(
@@ -505,9 +635,448 @@ private fun RigaSpunta(titolo: String, nota: String, spuntato: Boolean, onCambia
 }
 
 @Composable
+private fun SelettoreDropdown(
+    valore: String,
+    etichetta: String,
+    aperto: Boolean,
+    onApri: () -> Unit,
+    onChiudi: () -> Unit,
+    modifier: Modifier = Modifier,
+    contenutoMenu: @Composable ColumnScope.() -> Unit,
+) {
+    Box(modifier) {
+        OutlinedTextField(
+            value = valore,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(etichetta) },
+            trailingIcon = { Text("▾", modifier = Modifier.padding(end = 4.dp)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(onClick = onApri)
+        )
+        DropdownMenu(
+            expanded = aperto,
+            onDismissRequest = onChiudi,
+            modifier = Modifier.heightIn(max = 280.dp),
+            content = contenutoMenu,
+        )
+    }
+}
+
+@Composable
+private fun SceltaDelPeriodo(
+    selezione: PeriodSelection,
+    oggi: LocalDate,
+    onSelezione: (PeriodSelection) -> Unit,
+    onScegliMeseAnno: () -> Unit,
+    onScegliAnno: () -> Unit,
+    onScegliData: (QualeData) -> Unit,
+) {
+    val modoMese = selezione is PeriodSelection.Calendar && selezione.period == Period.MONTH
+    val modoAnno = selezione is PeriodSelection.Calendar && selezione.period == Period.YEAR
+    val modoPersonalizzato = selezione is PeriodSelection.Custom
+    val modoTutti = selezione is PeriodSelection.Calendar && selezione.period == Period.ALL
+
+    Column {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = modoMese,
+                onClick = {
+                    if (!modoMese) onSelezione(PeriodSelection.Calendar(Period.MONTH))
+                },
+                label = { Text("Mese", maxLines = 1, softWrap = false) },
+            )
+            FilterChip(
+                selected = modoAnno,
+                onClick = {
+                    if (!modoAnno) onSelezione(PeriodSelection.Calendar(Period.YEAR))
+                },
+                label = { Text("Anno", maxLines = 1, softWrap = false) },
+            )
+            FilterChip(
+                selected = modoPersonalizzato,
+                onClick = {
+                    if (!modoPersonalizzato) {
+                        val r = selezione.range(oggi)
+                        onSelezione(PeriodSelection.Custom(r.from, r.to))
+                    }
+                },
+                label = { Text("Date a mano", maxLines = 1, softWrap = false) },
+            )
+            FilterChip(
+                selected = modoTutti,
+                onClick = {
+                    if (!modoTutti) onSelezione(PeriodSelection.Calendar(Period.ALL))
+                },
+                label = { Text("Tutto", maxLines = 1, softWrap = false) },
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        when (selezione) {
+            is PeriodSelection.Calendar -> when (selezione.period) {
+                Period.MONTH -> {
+                    val r = selezione.range(oggi)
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { onSelezione(selezione.shifted(-1, oggi)) }) {
+                            Text("‹", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onScegliMeseAnno)
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    selezione.describe(oggi),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("▾", style = MaterialTheme.typography.labelMedium)
+                            }
+                            Text(
+                                "${formattaData(r.from)} – ${formattaData(r.to)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = { onSelezione(selezione.shifted(1, oggi)) },
+                            enabled = selezione.canGoForward(oggi),
+                        ) {
+                            Text("›", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+
+                    if (!selezione.isCurrent(oggi)) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Torna a questo mese",
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clickable { onSelezione(PeriodSelection.Calendar(Period.MONTH)) }
+                                .padding(vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    val annoSel = r.from.year
+                    val meseSel = r.from.month.ordinal + 1
+                    var menuMese by remember { mutableStateOf(false) }
+                    var menuAnno by remember { mutableStateOf(false) }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelettoreDropdown(
+                            valore = Period.mese(meseSel).replaceFirstChar { it.uppercase() },
+                            etichetta = "Mese",
+                            aperto = menuMese,
+                            onApri = { menuMese = true },
+                            onChiudi = { menuMese = false },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            (1..12).forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(Period.mese(m).replaceFirstChar { it.uppercase() }) },
+                                    onClick = {
+                                        onSelezione(PeriodSelection.ofMonth(annoSel, m, oggi))
+                                        menuMese = false
+                                    },
+                                )
+                            }
+                        }
+
+                        SelettoreDropdown(
+                            valore = annoSel.toString(),
+                            etichetta = "Anno",
+                            aperto = menuAnno,
+                            onApri = { menuAnno = true },
+                            onChiudi = { menuAnno = false },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            (oggi.year downTo 2015).forEach { y ->
+                                DropdownMenuItem(
+                                    text = { Text(y.toString()) },
+                                    onClick = {
+                                        onSelezione(PeriodSelection.ofMonth(y, meseSel, oggi))
+                                        menuAnno = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Period.YEAR -> {
+                    val r = selezione.range(oggi)
+                    val anno = r.from.year
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { onSelezione(selezione.shifted(-1, oggi)) }) {
+                            Text("‹", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onScegliAnno)
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "$anno",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("▾", style = MaterialTheme.typography.labelMedium)
+                            }
+                            Text(
+                                "${formattaData(r.from)} – ${formattaData(r.to)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = { onSelezione(selezione.shifted(1, oggi)) },
+                            enabled = selezione.canGoForward(oggi),
+                        ) {
+                            Text("›", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+
+                    if (anno != oggi.year) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Torna a quest'anno",
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clickable { onSelezione(PeriodSelection.Calendar(Period.YEAR)) }
+                                .padding(vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    var menuSoloAnno by remember { mutableStateOf(false) }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    SelettoreDropdown(
+                        valore = anno.toString(),
+                        etichetta = "Anno da esportare",
+                        aperto = menuSoloAnno,
+                        onApri = { menuSoloAnno = true },
+                        onChiudi = { menuSoloAnno = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        (oggi.year downTo 2015).forEach { y ->
+                            DropdownMenuItem(
+                                text = { Text(y.toString()) },
+                                onClick = {
+                                    onSelezione(PeriodSelection.ofYear(y, oggi))
+                                    menuSoloAnno = false
+                                },
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    Text(
+                        "Include tutti i movimenti dell'archivio storico (dal 1970 ad oggi).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            }
+
+            is PeriodSelection.Custom -> {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        RigaTestoEValore(etichetta = "Da", valore = formattaData(selezione.from)) {
+                            onScegliData(QualeData.DA)
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        RigaTestoEValore(etichetta = "A", valore = formattaData(selezione.to)) {
+                            onScegliData(QualeData.A)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogoScegliMeseAnno(
+    annoIniziale: Int,
+    meseIniziale: Int,
+    annoMassimo: Int,
+    meseMassimo: Int,
+    onAnnulla: () -> Unit,
+    onScelta: (anno: Int, mese: Int) -> Unit,
+) {
+    var anno by remember(annoIniziale) { mutableStateOf(annoIniziale) }
+    var mese by remember(meseIniziale) { mutableStateOf(meseIniziale) }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Scegli mese e anno") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { if (anno > 2015) anno-- }) {
+                        Text("‹", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text(
+                        "$anno",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(
+                        onClick = { if (anno < annoMassimo) anno++ },
+                        enabled = anno < annoMassimo,
+                    ) {
+                        Text("›", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                val mesiNomi = listOf(
+                    "Gen", "Feb", "Mar", "Apr", "Mag", "Giu",
+                    "Lug", "Ago", "Set", "Ott", "Nov", "Dic",
+                )
+
+                (1..12).chunked(3).forEach { terna ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        terna.forEach { m ->
+                            val eFuturo = (anno == annoMassimo && m > meseMassimo)
+                            val selezionato = (m == mese)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        when {
+                                            selezionato -> MaterialTheme.colorScheme.primary
+                                            eFuturo -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    )
+                                    .clickable { mese = m }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    mesiNomi[m - 1],
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        selezionato -> MaterialTheme.colorScheme.onPrimary
+                                        eFuturo -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onScelta(anno, mese) }) {
+                Text("Conferma")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onAnnulla) {
+                Text("Annulla")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DialogoScegliAnno(
+    annoIniziale: Int,
+    annoMassimo: Int,
+    onAnnulla: () -> Unit,
+    onScelta: (anno: Int) -> Unit,
+) {
+    val anni = (annoMassimo downTo 2015).toList()
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Scegli l'anno") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                items(anni) { a ->
+                    val selezionato = a == annoIniziale
+                    Text(
+                        a.toString(),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onScelta(a) }
+                            .padding(vertical = 12.dp),
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selezionato) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onAnnulla) {
+                Text("Annulla")
+            }
+        },
+    )
+}
+
+@Composable
 private fun RigaTestoEValore(etichetta: String, valore: String, onTocca: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onTocca).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onTocca).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -517,61 +1086,6 @@ private fun RigaTestoEValore(etichetta: String, valore: String, onTocca: () -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(valore, fontWeight = FontWeight.Medium)
-    }
-}
-
-/**
- * Una tendina di stringhe.
- *
- * Non e' quella delle impostazioni perche' quella e' privata di quel file, e
- * qui serve una cosa sola - nove etichette e una scelta - senza colori, note
- * ne' forma compatta.
- */
-@Composable
-private fun RigaTendinaExport(
-    etichetta: String,
-    valore: String,
-    voci: List<String>,
-    onScegli: (String) -> Unit,
-) {
-    var aperto by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clickable { aperto = true }.padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            etichetta,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(valore, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.width(6.dp))
-                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.DropdownMenu(
-                expanded = aperto,
-                onDismissRequest = { aperto = false },
-                modifier = Modifier.heightIn(max = 320.dp),
-            ) {
-                voci.forEach { voce ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = {
-                            Text(
-                                voce,
-                                fontWeight = if (voce == valore) FontWeight.Bold
-                                else FontWeight.Normal,
-                                color = if (voce == valore) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        onClick = { aperto = false; onScegli(voce) },
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -593,13 +1107,6 @@ private fun Nota(testo: String, errore: Boolean) {
     }
 }
 
-/**
- * Scrive il file, fuori dal thread che disegna.
- *
- * Cinquemila movimenti da impaginare in un PDF non sono istantanei, e farlo
- * dove si disegna vorrebbe dire l'app ferma senza spiegazioni proprio mentre
- * fa la cosa piu' lenta che sa fare.
- */
 private fun scrivi(
     contesto: Context,
     container: AppContainer,
@@ -609,14 +1116,10 @@ private fun scrivi(
     titoloConti: String,
     personId: String?,
     debitori: List<Pair<String, String>>,
+    modalitaGiroconti: ModalitaGiroconti = ModalitaGiroconti.INCLUDI,
+    raggruppamentoConti: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
 ): EsitoExport {
     val cartella = File(contesto.cacheDir, "export").apply { mkdirs() }
-    // Quelli vecchi si tolgono: la cartella e' raggiungibile dal provider, e
-    // lasciarci dentro dieci export di ieri vuol dire tenere i propri movimenti
-    // in chiaro molto piu' a lungo del necessario. Non quelli di adesso pero':
-    // chi esporta due volte di fila mentre Drive sta ancora leggendo il primo
-    // se lo vedrebbe sparire da sotto, e il caricamento fallirebbe senza dire
-    // perche'.
     val limite = System.currentTimeMillis() - 10 * 60 * 1000
     cartella.listFiles()?.filter { it.lastModified() < limite }?.forEach { it.delete() }
 
@@ -641,10 +1144,11 @@ private fun scrivi(
         personId = personId,
         periodoPrima = precedente?.range(oggi),
         nomePeriodoPrima = precedente?.describe(oggi),
+        modalitaGiroconti = modalitaGiroconti,
+        raggruppamento = raggruppamentoConti,
     )
 }
 
-/** Passa il file a chi lo vuole: Drive, una mail, il computer. */
 private fun condividi(contesto: Context, file: File, tipo: TipoExport) {
     val uri = FileProvider.getUriForFile(contesto, "it.mybudget.export", file)
     val invio = Intent(Intent.ACTION_SEND).apply {
@@ -654,12 +1158,10 @@ private fun condividi(contesto: Context, file: File, tipo: TipoExport) {
         }
         putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, file.name)
-        // Il permesso di lettura vale per questo invio e per questo file:
-        // scade da solo quando l'altra applicazione ha finito.
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     contesto.startActivity(
-        Intent.createChooser(invio, "Manda ${file.name}")
+        Intent.createChooser(invio, "Condividi ${file.name}")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 }

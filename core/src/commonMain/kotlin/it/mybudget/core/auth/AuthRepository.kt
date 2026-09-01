@@ -87,10 +87,7 @@ class AuthRepository(
 
     /**
      * Chiude la sessione su questo dispositivo. L'account nel progetto
-     * Firebase resta, e rientrando si ritrova lo stesso uid - chi vuole
-     * anche dimenticare l'account scelto dal selettore di sistema chiama in
-     * piu' `dimenticaAccount()` sulla parte di piattaforma (vedi `revoca()` in
-     * `MainActivity`).
+     * Firebase resta, e rientrando si ritrova lo stesso uid.
      *
      * **Prima esisteva anche `revoke()`**, che cancellava l'account dal
      * progetto Firebase: un uid nuovo a ogni rientro, irreversibile. E'

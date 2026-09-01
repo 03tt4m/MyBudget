@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,16 +18,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,10 +52,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -62,10 +74,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import it.mybudget.core.account.AccountView
 import it.mybudget.core.category.CategoryNode
+import it.mybudget.core.claim.ClaimView
+import it.mybudget.core.claim.PersonNode
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
+import it.mybudget.core.model.ClaimStatus
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
@@ -89,27 +104,51 @@ import java.awt.datatransfer.DataFlavor
 @Composable
 fun GrigliaTransazioni(
     container: AppContainer,
+    periodoIniziale: PeriodSelection = PeriodSelection.Calendar(Period.MONTH),
+    onPeriodoCambia: (PeriodSelection) -> Unit = {},
     onChiudi: () -> Unit,
     onApriEditor: (String) -> Unit,
     onModificatoCambia: (Boolean) -> Unit = {},
 ) {
     val oggi = remember { oggi() }
     val valutaLedger = remember { container.accounts.baseCurrency() }
-    val gruppiConti = remember { container.accounts.overview().active }
+    var revisioneConti by remember { mutableStateOf(0) }
+    val gruppiConti = remember(revisioneConti) { container.accounts.activeAccountGroups() }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
+    val gruppiContiPerDialog = remember(conti) {
+        conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) }
+    }
     val categorieSpesa = remember { container.categories.tree(it.mybudget.core.model.CategoryKind.EXPENSE, includeArchived = false) }
     val categorieEntrata = remember { container.categories.tree(it.mybudget.core.model.CategoryKind.INCOME, includeArchived = false) }
     val tutteLeEtichette = remember { container.categories.tags(includeArchived = true) }
     val elencoValute = remember { container.accounts.currencies() }
+    val persone = remember(revisioneConti) { container.claims.people(includeArchived = false) }
 
     fun categorieDi(tipo: TxnKind) = if (tipo == TxnKind.INCOME) categorieEntrata else categorieSpesa
 
-    var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
+    var periodo by remember { mutableStateOf(periodoIniziale) }
     val intervallo = remember(periodo) { periodo.range(oggi) }
 
-    fun caricaRighe(): List<RigaGriglia> =
-        container.home.transactions(intervallo, includeTransfers = true).map { it.aRiga(elencoValute.decimaliDi(it.currency)) } +
-            rigaVuota(oggi, valutaLedger)
+    fun caricaRighe(): List<RigaGriglia> {
+        val crediti = container.claims.claims()
+        val creditiPerTxn = crediti.associateBy { it.txnId }
+        val creditiPerSaldatura = mutableMapOf<String, MutableList<ClaimView>>()
+        for (c in crediti) {
+            for (s in c.settlements) {
+                val tid = s.txnId
+                if (tid != null) {
+                    creditiPerSaldatura.getOrPut(tid) { mutableListOf() }.add(c)
+                }
+            }
+        }
+        return container.home.transactions(intervallo, includeTransfers = true).map {
+            it.aRiga(
+                decimali = elencoValute.decimaliDi(it.currency),
+                credito = creditiPerTxn[it.txnId],
+                saldati = creditiPerSaldatura[it.txnId].orEmpty(),
+            )
+        } + rigaVuota(oggi, valutaLedger)
+    }
 
     var righe by remember(intervallo) { mutableStateOf(caricaRighe()) }
     var selezione by remember(intervallo) { mutableStateOf(emptySet<String>()) }
@@ -121,8 +160,9 @@ fun GrigliaTransazioni(
     // premere Salva le si perde, ed e' proprio per questo che serve saperlo.
     var indiciModificati by remember(intervallo) { mutableStateOf(emptySet<Int>()) }
     var confermaUscita by remember { mutableStateOf(false) }
+    var confermaEliminaSelezionati by remember { mutableStateOf(false) }
 
-    var colonneVisibili by remember { mutableStateOf(setOf(Colonna.DATA, Colonna.TIPO, Colonna.CONTO, Colonna.CATEGORIA, Colonna.IMPORTO, Colonna.NOTA)) }
+    var colonneVisibili by remember { mutableStateOf(setOf(Colonna.DATA, Colonna.TIPO, Colonna.CONTO, Colonna.CATEGORIA, Colonna.IMPORTO, Colonna.RIMBORSO, Colonna.NOTA)) }
     var menuColonne by remember { mutableStateOf(false) }
     val larghezze = remember { mutableStateMapOf<Colonna, Dp>().apply { Colonna.entries.forEach { put(it, it.larghezzaIniziale) } } }
     var colonnaOrdinamento by remember { mutableStateOf<Colonna?>(null) }
@@ -172,12 +212,34 @@ fun GrigliaTransazioni(
         when (val esito = container.transactions.save(riga.aDraft(valutaLedger, container, conti))) {
             is SaveResult.Saved -> {
                 val eraNuova = riga.id == null
-                ultimoComando = if (eraNuova) ComandoGriglia.Creato(esito.id) else ComandoGriglia.Modificato(vecchio!!)
+                val txnId = esito.id
+
+                if (riga.tipo == TxnKind.EXPENSE) {
+                    val lineId = riga.lineIds.firstOrNull()
+                        ?: container.db.txnQueries.selectLinesOfTxn(txnId).executeAsList().firstOrNull()?.id
+                    if (lineId != null) {
+                        if (riga.rimborsoPersonaId != null) {
+                            val atteso = valutaEspressione(riga.importoTesto, riga.valuta, elencoValute.decimaliDi(riga.valuta)) ?: 0L
+                            container.claims.setClaimOnLine(
+                                lineId = lineId,
+                                personId = riga.rimborsoPersonaId,
+                                expected = atteso,
+                                date = riga.dataEffettiva,
+                                currency = riga.valuta,
+                            )
+                        } else {
+                            container.claims.removeClaimFromLine(lineId)
+                        }
+                    }
+                }
+
+                ultimoComando = if (eraNuova) ComandoGriglia.Creato(txnId) else ComandoGriglia.Modificato(vecchio!!)
                 righe = righe.toMutableList().also {
-                    it[indice] = riga.copy(id = esito.id, voci = 1)
+                    it[indice] = riga.copy(id = txnId, voci = 1)
                     if (eraNuova) it.add(rigaVuota(oggi, valutaLedger))
                 }
                 indiciModificati = indiciModificati - indice
+                revisioneConti++
                 container.autoSync.segnala()
             }
             is SaveResult.Invalid -> Unit // resta com'e': manca ancora qualcosa, o non torna
@@ -193,6 +255,7 @@ fun GrigliaTransazioni(
             null -> return
         }
         ultimoComando = null
+        revisioneConti++
         container.autoSync.segnala()
         ricarica()
     }
@@ -202,6 +265,7 @@ fun GrigliaTransazioni(
         if (precedenti.isEmpty()) return
         selezione.forEach { container.transactions.delete(it) }
         ultimoComando = ComandoGriglia.Eliminati(precedenti)
+        revisioneConti++
         container.autoSync.segnala()
         ricarica()
     }
@@ -225,7 +289,7 @@ fun GrigliaTransazioni(
         if (colonna != null) {
             val comparatore = Comparator<RigaGriglia> { a, b ->
                 when (colonna) {
-                    Colonna.DATA -> a.data.compareTo(b.data)
+                    Colonna.DATA -> a.dataEffettiva.compareTo(b.dataEffettiva)
                     Colonna.IMPORTO -> (valutaEspressione(a.importoTesto, a.valuta, elencoValute.decimaliDi(a.valuta)) ?: 0L)
                         .compareTo(valutaEspressione(b.importoTesto, b.valuta, elencoValute.decimaliDi(b.valuta)) ?: 0L)
                     else -> testoColonna(a, colonna, conti, categorieDi(a.tipo), emptyList())
@@ -246,6 +310,38 @@ fun GrigliaTransazioni(
         )
     }
 
+    if (confermaEliminaSelezionati && selezione.isNotEmpty()) {
+        val quanti = selezione.size
+        AlertDialog(
+            onDismissRequest = { confermaEliminaSelezionati = false },
+            title = {
+                Text(if (quanti == 1) "Eliminare il movimento?" else "Eliminare i $quanti movimenti selezionati?")
+            },
+            text = {
+                Text(
+                    if (quanti == 1) "Il movimento selezionato verrà eliminato definitivamente. L'operazione non si annulla."
+                    else "Verranno eliminati $quanti movimenti selezionati. L'operazione non si annulla."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confermaEliminaSelezionati = false
+                        eliminaSelezionati()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(if (quanti == 1) "Elimina" else "Elimina tutti")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaEliminaSelezionati = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
+    }
+
     if (scegliCategoriaBulk) {
         val tipoComune = righe.filter { it.id in selezione }.map { it.tipo }.toSet().singleOrNull() ?: TxnKind.EXPENSE
         SelettoreCategoriaDialog(
@@ -261,6 +357,7 @@ fun GrigliaTransazioni(
             onSalvato = { nuova ->
                 inserisciRiga(nuova)
                 ultimoComando = ComandoGriglia.Creato(nuova.id!!)
+                revisioneConti++
                 container.autoSync.segnala()
                 mostraGiroconto = false
             },
@@ -282,6 +379,7 @@ fun GrigliaTransazioni(
                 }
                 if (creati.isNotEmpty()) {
                     ultimoComando = ComandoGriglia.Incollati(creati)
+                    revisioneConti++
                     container.autoSync.segnala()
                 }
                 anteprimaIncolla = null
@@ -310,7 +408,10 @@ fun GrigliaTransazioni(
                     Text("Griglia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelettorePeriodoCompatto(periodo, oggi) { periodo = it }
+                    SelettorePeriodoCompatto(periodo, oggi) {
+                        periodo = it
+                        onPeriodoCambia(it)
+                    }
                     TextButton(onClick = { incollaDaExcel(conti, categorieDi(TxnKind.EXPENSE) + categorieDi(TxnKind.INCOME), valutaLedger, oggi) { anteprimaIncolla = it } }) {
                         Text("Incolla da Excel")
                     }
@@ -339,58 +440,90 @@ fun GrigliaTransazioni(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { selezione = emptySet() }) { Text("Annulla selezione") }
                         Button(onClick = { scegliCategoriaBulk = true }) { Text("Sposta categoria…") }
-                        Button(onClick = ::eliminaSelezionati) { Text("Elimina") }
+                        Button(
+                            onClick = { confermaEliminaSelezionati = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(if (selezione.size == 1) "Elimina" else "Elimina (${selezione.size})")
+                        }
                     }
                 }
             }
             HorizontalDivider()
 
             val colonne = Colonna.entries.filter { !it.opzionale || it in colonneVisibili }
+            val larghezzaSalva = 96.dp
+            val paddingLaterale = 28.dp
+            val larghezzaTabella = remember(colonne, larghezze) {
+                (paddingLaterale * 2) + 36.dp + colonne.fold(0.dp) { acc, c -> acc + larghezze.getValue(c) } + larghezzaSalva + 32.dp
+            }
+            val scrollOrizzontale = rememberScrollState()
 
             Column(
                 Modifier.fillMaxSize()
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.Z && e.isCtrlPressed) { annulla(); true }
-                        else false
-                    },
-            ) {
-                // Intestazione + filtri
-                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp)) {
-                    Box(Modifier.width(28.dp))
-                    colonne.forEach { c -> Intestazione(c, larghezze.getValue(c), colonnaOrdinamento == c, ordineDiscendente, larghezze) {
-                        if (colonnaOrdinamento == c) ordineDiscendente = !ordineDiscendente
-                        else { colonnaOrdinamento = c; ordineDiscendente = false }
-                    } }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 2.dp)) {
-                    Box(Modifier.width(28.dp))
-                    colonne.forEach { c ->
-                        OutlinedTextField(
-                            value = filtri[c].orEmpty(), onValueChange = { filtri[c] = it },
-                            modifier = Modifier.width(larghezze.getValue(c)).padding(end = 4.dp),
-                            placeholder = { Text("Filtro", style = MaterialTheme.typography.labelSmall) },
-                            singleLine = true, textStyle = MaterialTheme.typography.labelSmall,
-                        )
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Delete && selezione.isNotEmpty()) {
+                            confermaEliminaSelezionati = true
+                            true
+                        } else if (e.type == KeyEventType.KeyDown && e.key == Key.Z && e.isCtrlPressed) {
+                            annulla()
+                            true
+                        } else false
                     }
-                }
-                HorizontalDivider()
+                    .horizontalScroll(scrollOrizzontale),
+            ) {
+                Column(Modifier.width(larghezzaTabella).fillMaxHeight()) {
+                    // Intestazione + filtri
+                    Row(Modifier.fillMaxWidth().padding(horizontal = paddingLaterale, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(36.dp), Alignment.Center) {
+                            Text("#", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        colonne.forEach { c -> Intestazione(c, larghezze.getValue(c), colonnaOrdinamento == c, ordineDiscendente, larghezze) {
+                            if (colonnaOrdinamento == c) ordineDiscendente = !ordineDiscendente
+                            else { colonnaOrdinamento = c; ordineDiscendente = false }
+                        } }
+                        Box(Modifier.width(larghezzaSalva), Alignment.Center) {
+                            Text("Azione", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = paddingLaterale, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(36.dp))
+                        colonne.forEach { c ->
+                            OutlinedTextField(
+                                value = filtri[c].orEmpty(), onValueChange = { filtri[c] = it },
+                                modifier = Modifier.width(larghezze.getValue(c)).padding(end = 4.dp),
+                                placeholder = { Text("Filtro", style = MaterialTheme.typography.labelSmall) },
+                                singleLine = true, textStyle = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Box(Modifier.width(larghezzaSalva))
+                    }
+                    HorizontalDivider()
 
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 28.dp, vertical = 4.dp)) {
-                    itemsIndexed(righeFiltrate, key = { _, r -> r.id ?: "nuova-${r.hashCode()}" }) { posizione, riga ->
-                        val indice = righe.indexOf(riga)
-                        RigaGrigliaVista(
-                            riga = riga, colonne = colonne, larghezze = larghezze,
-                            conti = conti, categorie = categorieDi(riga.tipo), tag = tutteLeEtichette, valute = elencoValute,
-                            selezionata = riga.id != null && riga.id in selezione,
-                            pari = posizione % 2 == 0,
-                            onSelezionaCambia = { sel ->
-                                riga.id?.let { id -> selezione = if (sel) selezione + id else selezione - id }
-                            },
-                            pronta = riga.pronta(elencoValute),
-                            onCambia = { nuova -> if (indice >= 0) aggiorna(indice, nuova) },
-                            onSalva = { if (indice >= 0) salvaRiga(indice) },
-                            onApri = { riga.id?.let(onApriEditor) },
-                        )
+                    val indiciPerChiave = remember(righe) {
+                        righe.withIndex().associate { (i, r) -> r.chiaveUnivoca to i }
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = paddingLaterale, vertical = 4.dp)) {
+                        itemsIndexed(righeFiltrate, key = { _, r -> r.chiaveUnivoca }) { posizione, riga ->
+                            val indice = indiciPerChiave[riga.chiaveUnivoca] ?: -1
+                            RigaGrigliaVista(
+                                riga = riga,
+                                numeroRiga = posizione + 1,
+                                colonne = colonne, larghezze = larghezze,
+                                conti = conti, gruppiContiPerDialog = gruppiContiPerDialog,
+                                categorie = categorieDi(riga.tipo), tag = tutteLeEtichette, valute = elencoValute,
+                                persone = persone,
+                                selezionata = riga.id != null && riga.id in selezione,
+                                pari = posizione % 2 == 0,
+                                onSelezionaCambia = { sel ->
+                                    riga.id?.let { id -> selezione = if (sel) selezione + id else selezione - id }
+                                },
+                                pronta = riga.pronta(elencoValute),
+                                onCambia = { nuova -> if (indice >= 0) aggiorna(indice, nuova) },
+                                onSalva = { if (indice >= 0) salvaRiga(indice) },
+                                onApri = { riga.id?.let(onApriEditor) },
+                            )
+                        }
                     }
                 }
             }
@@ -410,13 +543,16 @@ private enum class Colonna(val etichetta: String, val larghezzaIniziale: Dp, val
     CATEGORIA("Categoria / Arrivo", 190.dp),
     VALUTA("Valuta", 90.dp, opzionale = true),
     IMPORTO("Importo", 130.dp),
+    RIMBORSO("Rimborso", 150.dp, opzionale = true),
     NOTA("Nota", 260.dp),
     TAG("Tag", 160.dp, opzionale = true),
 }
 
 private data class RigaGriglia(
+    val chiaveLocale: String = java.util.UUID.randomUUID().toString(),
     val id: String?,
     val data: LocalDate,
+    val dataTesto: String = dataDigitata(data),
     val tipo: TxnKind,
     val contoId: String?,
     val contoArrivoId: String?,
@@ -429,13 +565,21 @@ private data class RigaGriglia(
     val voci: Int,
     /** Gli id delle righe a database, per la ricategorizzazione in blocco. */
     val lineIds: List<String> = emptyList(),
+    val rimborsoPersonaId: String? = null,
+    val rimborsoTesto: String = "",
 ) {
+    val chiaveUnivoca: String get() = id ?: chiaveLocale
+
     /** Sola lettura: un giroconto gia' scritto, o un movimento diviso in piu' voci. */
     val soloLettura: Boolean get() = id != null && (voci > 1 || tipo == TxnKind.TRANSFER)
+
+    val dataEffettiva: LocalDate get() =
+        if (dataTesto.isNotBlank()) leggiData(dataTesto) ?: data else data
 
     fun pronta(valute: List<it.mybudget.core.db.Currency>): Boolean {
         val imp = valutaEspressione(importoTesto, valuta, valute.decimaliDi(valuta)) ?: return false
         if (imp <= 0 || contoId.isNullOrBlank()) return false
+        if (dataTesto.isNotBlank() && leggiData(dataTesto) == null) return false
         return when (tipo) {
             TxnKind.TRANSFER -> !contoArrivoId.isNullOrBlank() && contoArrivoId != contoId
             else -> !categoriaId.isNullOrBlank()
@@ -445,19 +589,16 @@ private data class RigaGriglia(
     fun prontaPerIncolla(valute: List<it.mybudget.core.db.Currency>): Boolean = tipo != TxnKind.TRANSFER && pronta(valute)
 
     fun aDraft(valutaLedger: String, container: AppContainer, conti: List<AccountView>): TransactionDraft {
+        val d = dataEffettiva
         val imp = valutaEspressione(importoTesto, valuta, container.exchangeRates.decimalsOf(valuta)) ?: 0L
         val base = if (valuta == valutaLedger) imp
-        else container.exchangeRates.cached(data, valuta, valutaLedger)
+        else container.exchangeRates.cached(d, valuta, valutaLedger)
             ?.let { container.exchangeRates.convert(imp, it, valuta, valutaLedger) }
 
-        // Il saldo somma "amount" senza guardare la moneta della riga: deve
-        // arrivare gia' scritta nella valuta DEL CONTO scelto, non in quella
-        // di [valuta] - che puo' essere diversa quando si sceglie a mano la
-        // moneta di uno scontrino pagato con una carta di un altro conto.
         fun rigaPerConto(accountId: String, categoryId: String?, segno: Int): LineDraft {
             val valutaConto = conti.firstOrNull { it.id == accountId }?.currency ?: valuta
             val importoConto = if (valuta == valutaConto) imp
-            else container.exchangeRates.cached(data, valuta, valutaConto)
+            else container.exchangeRates.cached(d, valuta, valutaConto)
                 ?.let { container.exchangeRates.convert(imp, it, valuta, valutaConto) } ?: imp
             return LineDraft(
                 accountId, categoryId,
@@ -475,21 +616,47 @@ private data class RigaGriglia(
             TxnKind.INCOME -> listOf(rigaPerConto(contoId.orEmpty(), categoriaId, 1))
             else -> listOf(rigaPerConto(contoId.orEmpty(), categoriaId, -1))
         }
-        return TransactionDraft(id = id, kind = tipo, date = data, note = nota, lines = righe, tagIds = tagIds)
+        return TransactionDraft(id = id, kind = tipo, date = d, note = nota, lines = righe, tagIds = tagIds)
     }
 }
 
 private fun rigaVuota(oggi: LocalDate, valutaLedger: String) = RigaGriglia(
-    id = null, data = oggi, tipo = TxnKind.EXPENSE, contoId = null, contoArrivoId = null,
+    id = null, data = oggi, dataTesto = "", tipo = TxnKind.EXPENSE, contoId = null, contoArrivoId = null,
     categoriaId = null, valuta = valutaLedger, importoTesto = "", nota = "", tagIds = emptySet(), voci = 0,
+    rimborsoPersonaId = null, rimborsoTesto = "",
 )
 
-private fun TxnRow.aRiga(decimali: Int): RigaGriglia = RigaGriglia(
-    id = txnId, data = LocalDate.fromEpochDays(date.toInt()), tipo = kind,
-    contoId = accountId.ifBlank { null }, contoArrivoId = null, categoriaId = categoryId,
-    valuta = currency, importoTesto = importo(kotlin.math.abs(amount), currency, currency, decimali),
-    nota = note.orEmpty(), tagIds = tags.map { it.id }.toSet(), voci = voci, lineIds = lineIds,
-)
+private fun TxnRow.aRiga(
+    decimali: Int,
+    credito: ClaimView? = null,
+    saldati: List<ClaimView> = emptyList(),
+): RigaGriglia {
+    val d = LocalDate.fromEpochDays(date.toInt())
+    val (personaId, infoTesto) = when {
+        credito != null -> {
+            val stato = when (credito.status) {
+                ClaimStatus.SETTLED -> "✓ ${credito.personName} (saldato)"
+                ClaimStatus.PARTIAL -> "⏳ ${credito.personName} (parziale)"
+                ClaimStatus.WAIVED -> "✕ ${credito.personName} (rinunciato)"
+                else -> "${credito.personName} (atteso)"
+            }
+            credito.personId to stato
+        }
+        saldati.isNotEmpty() -> {
+            null to "Rimborso da ${saldati.joinToString(", ") { it.personName }}"
+        }
+        else -> null to ""
+    }
+
+    return RigaGriglia(
+        id = txnId, data = d, dataTesto = dataDigitata(d), tipo = kind,
+        contoId = accountId.ifBlank { null }, contoArrivoId = null, categoriaId = categoryId,
+        valuta = currency, importoTesto = importo(kotlin.math.abs(amount), currency, currency, decimali),
+        nota = note.orEmpty(), tagIds = tags.map { it.id }.toSet(), voci = voci, lineIds = lineIds,
+        rimborsoPersonaId = personaId,
+        rimborsoTesto = infoTesto,
+    )
+}
 
 /** Il numero di decimali con cui una valuta si scrive: 0 per lo yen, 2 per quasi tutte le altre. */
 private fun List<it.mybudget.core.db.Currency>.decimaliDi(codice: String): Int =
@@ -540,13 +707,14 @@ private fun Intestazione(
 
 private fun testoColonna(riga: RigaGriglia, colonna: Colonna, conti: List<AccountView>, categorie: List<CategoryNode>, tag: List<it.mybudget.core.category.TagNode>): String =
     when (colonna) {
-        Colonna.DATA -> dataDigitata(riga.data)
+        Colonna.DATA -> if (riga.dataTesto.isNotBlank()) riga.dataTesto else dataDigitata(riga.data)
         Colonna.TIPO -> etichettaTipo(riga.tipo)
         Colonna.CONTO -> conti.firstOrNull { it.id == riga.contoId }?.name.orEmpty()
         Colonna.CATEGORIA -> if (riga.tipo == TxnKind.TRANSFER) conti.firstOrNull { it.id == riga.contoArrivoId }?.name.orEmpty()
         else trovaCategoria(categorie, riga.categoriaId)?.name.orEmpty()
         Colonna.VALUTA -> riga.valuta
         Colonna.IMPORTO -> riga.importoTesto
+        Colonna.RIMBORSO -> riga.rimborsoTesto
         Colonna.NOTA -> riga.nota
         Colonna.TAG -> tag.filter { it.id in riga.tagIds }.joinToString(", ") { it.name }
     }
@@ -568,12 +736,15 @@ private fun trovaCategoria(albero: List<CategoryNode>, id: String?): CategoryNod
 @Composable
 private fun RigaGrigliaVista(
     riga: RigaGriglia,
+    numeroRiga: Int? = null,
     colonne: List<Colonna>,
     larghezze: Map<Colonna, Dp>,
     conti: List<AccountView>,
+    gruppiContiPerDialog: List<it.mybudget.core.account.AccountGroup>,
     categorie: List<CategoryNode>,
     tag: List<it.mybudget.core.category.TagNode>,
     valute: List<it.mybudget.core.db.Currency>,
+    persone: List<PersonNode>,
     selezionata: Boolean,
     pari: Boolean,
     pronta: Boolean,
@@ -594,14 +765,21 @@ private fun RigaGrigliaVista(
         else -> Color.White
     }
     Card(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp)
+        Modifier.fillMaxWidth().padding(vertical = 1.dp)
             .let { if (riga.soloLettura) it.clickable(onClick = onApri) else it },
         colors = CardDefaults.cardColors(containerColor = sfondo, contentColor = Color(0xFF1A1A1A)),
     ) {
-        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(28.dp), Alignment.Center) {
+        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(36.dp), Alignment.Center) {
                 if (riga.id != null && !riga.soloLettura) {
                     Checkbox(checked = selezionata, onCheckedChange = onSelezionaCambia)
+                } else {
+                    Text(
+                        if (riga.id == null) "*" else (numeroRiga?.toString() ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                    )
                 }
             }
             if (riga.soloLettura) {
@@ -610,6 +788,7 @@ private fun RigaGrigliaVista(
                         dataDigitata(riga.data), etichettaTipo(riga.tipo),
                         conti.firstOrNull { it.id == riga.contoId }?.name,
                         if (riga.voci > 1) "${riga.voci} voci" else null,
+                        riga.rimborsoTesto.takeIf { it.isNotBlank() },
                         riga.nota.takeIf { it.isNotBlank() },
                     ).joinToString(" · "),
                     Modifier.weight(1f).padding(horizontal = 6.dp),
@@ -625,10 +804,19 @@ private fun RigaGrigliaVista(
             } else {
                 colonne.forEach { c ->
                     Box(Modifier.width(larghezze.getValue(c)).padding(end = 4.dp)) {
-                        CellaGriglia(riga, c, conti, categorie, tag, valute, onCambia, onSalva)
+                        CellaGriglia(riga, c, conti, gruppiContiPerDialog, categorie, tag, valute, persone, onCambia, onSalva)
                     }
                 }
-                TextButton(onClick = onSalva, enabled = pronta) { Text("Salva") }
+                Box(Modifier.width(96.dp).padding(horizontal = 4.dp), Alignment.Center) {
+                    FilledTonalButton(
+                        onClick = onSalva,
+                        enabled = pronta,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().height(36.dp),
+                    ) {
+                        Text("Salva", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -639,85 +827,250 @@ private fun CellaGriglia(
     riga: RigaGriglia,
     colonna: Colonna,
     conti: List<AccountView>,
+    gruppiContiPerDialog: List<it.mybudget.core.account.AccountGroup>,
     categorie: List<CategoryNode>,
     tag: List<it.mybudget.core.category.TagNode>,
     valute: List<it.mybudget.core.db.Currency>,
+    persone: List<PersonNode>,
     onCambia: (RigaGriglia) -> Unit,
     onSalva: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
 
-    // Invio e' il tasto di salvataggio: scrive la riga se e' pronta, e in ogni
-    // caso passa al campo dopo. Tab da solo muove senza scrivere niente - solo
-    // Invio, o il pulsante Salva, mandano qualcosa a database.
     fun salvaEAvanti() {
         onSalva()
-        focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+        focusManager.moveFocus(FocusDirection.Next)
     }
 
     when (colonna) {
         Colonna.TIPO -> {
-            Text(
-                etichettaTipo(riga.tipo),
-                Modifier.clickable {
-                    val successivo = when (riga.tipo) {
-                        TxnKind.EXPENSE -> TxnKind.INCOME
-                        TxnKind.INCOME -> TxnKind.TRANSFER
-                        else -> TxnKind.EXPENSE
+            var haFocus by remember { mutableStateOf(false) }
+            fun ciclaTipo() {
+                val successivo = when (riga.tipo) {
+                    TxnKind.EXPENSE -> TxnKind.INCOME
+                    TxnKind.INCOME -> TxnKind.TRANSFER
+                    else -> TxnKind.EXPENSE
+                }
+                onCambia(riga.copy(tipo = successivo, categoriaId = null))
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable()
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable { ciclaTipo() }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    ciclaTipo()
+                                    true
+                                }
+                                Key.U -> {
+                                    onCambia(riga.copy(tipo = TxnKind.EXPENSE, categoriaId = null))
+                                    true
+                                }
+                                Key.E -> {
+                                    onCambia(riga.copy(tipo = TxnKind.INCOME, categoriaId = null))
+                                    true
+                                }
+                                Key.G -> {
+                                    onCambia(riga.copy(tipo = TxnKind.TRANSFER, categoriaId = null))
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
                     }
-                    onCambia(riga.copy(tipo = successivo, categoriaId = null))
-                }.padding(vertical = 10.dp),
-                style = MaterialTheme.typography.bodySmall,
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    etichettaTipo(riga.tipo),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when (riga.tipo) {
+                        TxnKind.EXPENSE -> Color(0xFFD32F2F)
+                        TxnKind.INCOME -> Color(0xFF2E7D32)
+                        TxnKind.TRANSFER -> Color(0xFF1976D2)
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
         }
 
         Colonna.CONTO -> {
             var apri by remember { mutableStateOf(false) }
-            Text(
-                conti.firstOrNull { it.id == riga.contoId }?.name ?: "Scegli",
-                Modifier.clickable { apri = true }.padding(vertical = 10.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (riga.contoId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
+            var haFocus by remember { mutableStateOf(false) }
+            val nomeConto = conti.firstOrNull { it.id == riga.contoId }?.name
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable()
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable { apri = true }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    apri = true
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        nomeConto ?: "Scegli conto...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (riga.contoId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("▾", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (apri) {
                 SelettoreContoDialog(
-                    gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+                    gruppi = gruppiContiPerDialog,
                     escluso = if (riga.tipo == TxnKind.TRANSFER) riga.contoArrivoId else null,
                     titolo = if (riga.tipo == TxnKind.TRANSFER) "Conto di partenza" else "Conto",
                     onChiudi = { apri = false },
-                    onScegli = { onCambia(riga.copy(contoId = it.id, valuta = if (riga.id == null) it.currency else riga.valuta)); apri = false },
+                    onScegli = {
+                        onCambia(riga.copy(contoId = it.id, valuta = if (riga.id == null) it.currency else riga.valuta))
+                        apri = false
+                        focusManager.moveFocus(FocusDirection.Next)
+                    },
                 )
             }
         }
 
         Colonna.CATEGORIA -> {
             var apri by remember { mutableStateOf(false) }
-            if (riga.tipo == TxnKind.TRANSFER) {
-                Text(
-                    conti.firstOrNull { it.id == riga.contoArrivoId }?.name ?: "Scegli arrivo",
-                    Modifier.clickable { apri = true }.padding(vertical = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (riga.contoArrivoId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
-                if (apri) {
+            var haFocus by remember { mutableStateOf(false) }
+            val isTransfer = riga.tipo == TxnKind.TRANSFER
+            val nomeCategoria = if (isTransfer) conti.firstOrNull { it.id == riga.contoArrivoId }?.name
+                else trovaCategoria(categorie, riga.categoriaId)?.name
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable()
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable { apri = true }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    apri = true
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        nomeCategoria ?: if (isTransfer) "Scegli arrivo..." else "Scegli categoria...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (riga.categoriaId == null && !isTransfer || riga.contoArrivoId == null && isTransfer)
+                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("▾", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (apri) {
+                if (isTransfer) {
                     SelettoreContoDialog(
-                        gruppi = conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) },
+                        gruppi = gruppiContiPerDialog,
                         escluso = riga.contoId, titolo = "Conto di arrivo",
                         onChiudi = { apri = false },
-                        onScegli = { onCambia(riga.copy(contoArrivoId = it.id)); apri = false },
+                        onScegli = {
+                            onCambia(riga.copy(contoArrivoId = it.id))
+                            apri = false
+                            focusManager.moveFocus(FocusDirection.Next)
+                        },
                     )
-                }
-            } else {
-                Text(
-                    trovaCategoria(categorie, riga.categoriaId)?.name ?: "Scegli",
-                    Modifier.clickable { apri = true }.padding(vertical = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (riga.categoriaId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
-                if (apri) {
+                } else {
                     SelettoreCategoriaDialog(
                         albero = categorie, quanti = 0, onChiudi = { apri = false },
-                        onScegli = { onCambia(riga.copy(categoriaId = it.id)); apri = false },
+                        onScegli = {
+                            onCambia(riga.copy(categoriaId = it.id))
+                            apri = false
+                            focusManager.moveFocus(FocusDirection.Next)
+                        },
                     )
                 }
             }
@@ -725,59 +1078,363 @@ private fun CellaGriglia(
 
         Colonna.VALUTA -> {
             var apri by remember { mutableStateOf(false) }
-            Text(riga.valuta, Modifier.clickable { apri = true }.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+            var haFocus by remember { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable()
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable { apri = true }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    apri = true
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(riga.valuta, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text("▾", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (apri) {
                 SelettoreValutaDialog(
                     valute = valute, onChiudi = { apri = false },
-                    onScegli = { onCambia(riga.copy(valuta = it)); apri = false },
+                    onScegli = {
+                        onCambia(riga.copy(valuta = it))
+                        apri = false
+                        focusManager.moveFocus(FocusDirection.Next)
+                    },
                 )
             }
         }
 
         Colonna.DATA -> {
-            var testo by remember(riga.id, riga.data) { mutableStateOf(dataDigitata(riga.data)) }
+            var testo by remember(riga.chiaveUnivoca) { mutableStateOf(riga.dataTesto) }
             OutlinedTextField(
                 value = testo,
-                onValueChange = { testo = it; leggiData(it)?.let { d -> onCambia(riga.copy(data = d)) } },
+                onValueChange = {
+                    testo = it
+                    onCambia(riga.copy(dataTesto = it))
+                },
+                placeholder = { Text("gg/mm/aaaa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth()
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Enter, Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                Key.Escape -> {
+                                    testo = riga.dataTesto
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    },
             )
         }
 
         Colonna.IMPORTO -> {
-            var testo by remember(riga.id) { mutableStateOf(riga.importoTesto) }
+            var testo by remember(riga.chiaveUnivoca) { mutableStateOf(riga.importoTesto) }
             OutlinedTextField(
-                value = testo, onValueChange = { testo = it; onCambia(riga.copy(importoTesto = it)) }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth()
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
+                value = testo,
+                onValueChange = {
+                    testo = it
+                    onCambia(riga.copy(importoTesto = it))
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.End,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .onFocusChanged { if (!it.isFocused && testo != riga.importoTesto) onCambia(riga.copy(importoTesto = testo)) }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Enter -> {
+                                    onCambia(riga.copy(importoTesto = testo))
+                                    salvaEAvanti()
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    onCambia(riga.copy(importoTesto = testo))
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    onCambia(riga.copy(importoTesto = testo))
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                Key.Escape -> {
+                                    testo = riga.importoTesto
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    },
             )
         }
 
+        Colonna.RIMBORSO -> {
+            var apri by remember { mutableStateOf(false) }
+            var haFocus by remember { mutableStateOf(false) }
+            val testoVisualizzato = when {
+                riga.tipo == TxnKind.TRANSFER -> "—"
+                riga.rimborsoTesto.isNotBlank() -> riga.rimborsoTesto
+                riga.tipo == TxnKind.EXPENSE -> "Nessuno"
+                else -> "—"
+            }
+            val modificabile = riga.tipo == TxnKind.EXPENSE
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable(modificabile)
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable(enabled = modificabile) { apri = true }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && modificabile) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    apri = true
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = testoVisualizzato,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            riga.rimborsoTesto.isNotBlank() -> MaterialTheme.colorScheme.primary
+                            modificabile -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.outline
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (modificabile) {
+                        Text("▾", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            if (apri && modificabile) {
+                DropdownMenu(
+                    expanded = apri,
+                    onDismissRequest = { apri = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Nessun rimborso", style = MaterialTheme.typography.bodySmall) },
+                        onClick = {
+                            onCambia(riga.copy(rimborsoPersonaId = null, rimborsoTesto = ""))
+                            apri = false
+                            focusManager.moveFocus(FocusDirection.Next)
+                        },
+                    )
+                    if (persone.isNotEmpty()) HorizontalDivider()
+                    persone.forEach { p ->
+                        DropdownMenuItem(
+                            text = { Text(p.name, style = MaterialTheme.typography.bodySmall) },
+                            onClick = {
+                                onCambia(riga.copy(rimborsoPersonaId = p.id, rimborsoTesto = "${p.name} (atteso)"))
+                                apri = false
+                                focusManager.moveFocus(FocusDirection.Next)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
         Colonna.NOTA -> {
-            var testo by remember(riga.id) { mutableStateOf(riga.nota) }
+            var testo by remember(riga.chiaveUnivoca) { mutableStateOf(riga.nota) }
             OutlinedTextField(
-                value = testo, onValueChange = { testo = it; onCambia(riga.copy(nota = it)) }, singleLine = true,
+                value = testo,
+                onValueChange = {
+                    testo = it
+                    onCambia(riga.copy(nota = it))
+                },
+                singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth()
-                    .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { salvaEAvanti(); true } else false },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .onFocusChanged { if (!it.isFocused && testo != riga.nota) onCambia(riga.copy(nota = testo)) }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Enter -> {
+                                    onCambia(riga.copy(nota = testo))
+                                    salvaEAvanti()
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    onCambia(riga.copy(nota = testo))
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    onCambia(riga.copy(nota = testo))
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                Key.Escape -> {
+                                    testo = riga.nota
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    },
             )
         }
 
         Colonna.TAG -> {
             var apri by remember { mutableStateOf(false) }
-            Text(
-                tag.filter { it.id in riga.tagIds }.joinToString(", ") { it.name }.ifBlank { "Nessuno" },
-                Modifier.clickable { apri = true }.padding(vertical = 10.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            )
+            var haFocus by remember { mutableStateOf(false) }
+            val etichetta = tag.filter { it.id in riga.tagIds }.joinToString(", ") { it.name }.ifBlank { "Nessuno" }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(
+                        width = if (haFocus) 2.dp else 1.dp,
+                        color = if (haFocus) MaterialTheme.colorScheme.primary else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    .background(if (haFocus) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+                    .focusable()
+                    .onFocusChanged { haFocus = it.isFocused }
+                    .clickable { apri = true }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.Spacebar, Key.Enter -> {
+                                    apri = true
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    focusManager.moveFocus(FocusDirection.Down)
+                                    true
+                                }
+                                Key.DirectionUp -> {
+                                    focusManager.moveFocus(FocusDirection.Up)
+                                    true
+                                }
+                                Key.Tab -> {
+                                    if (e.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous)
+                                    else focusManager.moveFocus(FocusDirection.Next)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    etichetta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
             if (apri) {
                 SelettoreTagDialog(
                     tutti = tag.filter { !it.archived }, scelti = riga.tagIds,
                     onChiudi = { apri = false },
-                    onConferma = { onCambia(riga.copy(tagIds = it)); apri = false },
+                    onConferma = {
+                        onCambia(riga.copy(tagIds = it))
+                        apri = false
+                        focusManager.moveFocus(FocusDirection.Next)
+                    },
                 )
             }
         }

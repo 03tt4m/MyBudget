@@ -32,6 +32,23 @@ class SuggestionService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
 ) {
+    private val cache = mutableMapOf<TxnKind, List<NoteSuggestion>>()
+
+    private fun rawSuggestions(kind: TxnKind): List<NoteSuggestion> {
+        return cache.getOrPut(kind) {
+            db.txnQueries.recentNotes(ledgerId, kind.code, 400).executeAsList()
+                .mapNotNull { r ->
+                    val nota = r.note ?: return@mapNotNull null
+                    NoteSuggestion(
+                        note = nota,
+                        categoryId = r.categoryId,
+                        accountId = r.accountId,
+                        lastAmount = kotlin.math.abs(r.amount),
+                        uses = r.uses.toInt(),
+                    )
+                }
+        }
+    }
 
     /**
      * Le note gia' usate che cominciano con [prefisso], le piu' frequenti
@@ -42,21 +59,7 @@ class SuggestionService(
      */
     fun notes(prefisso: String, kind: TxnKind, limite: Int = 8): List<NoteSuggestion> {
         val cercato = prefisso.trim().lowercase()
-        // Si prende un blocco largo e si filtra qui: SQLite non ha una ricerca
-        // per prefisso insensibile agli accenti, e su qualche migliaio di note
-        // filtrare in memoria costa meno di quanto costi accorgersene.
-        return db.txnQueries.recentNotes(ledgerId, kind.code, 400).executeAsList()
-            .asSequence()
-            .mapNotNull { r ->
-                val nota = r.note ?: return@mapNotNull null
-                NoteSuggestion(
-                    note = nota,
-                    categoryId = r.categoryId,
-                    accountId = r.accountId,
-                    lastAmount = kotlin.math.abs(r.amount),
-                    uses = r.uses.toInt(),
-                )
-            }
+        return rawSuggestions(kind)
             .filter { cercato.isEmpty() || it.note.lowercase().contains(cercato) }
             .sortedWith(
                 compareByDescending<NoteSuggestion> {
@@ -66,7 +69,6 @@ class SuggestionService(
                 }.thenByDescending { it.uses }
             )
             .take(limite)
-            .toList()
     }
 
     /** Conto e categoria dell'ultimo movimento dello stesso tipo. */

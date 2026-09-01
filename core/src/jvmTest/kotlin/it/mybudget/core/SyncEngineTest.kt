@@ -221,9 +221,10 @@ class SyncEngineTest {
     @Test
     fun `una riga rifiutata sempre finisce fra le bloccate, e si puo' scartare`() = runTest {
         // E' il "111 che non scende mai" segnalato da chi usa l'app: un
-        // documento che il server rifiuta in modo definitivo resta in coda per
-        // sempre, e senza un modo per vederlo e toglierlo il numero mostrato
-        // non scende mai nonostante ogni giro dica "riuscito".
+        // documento che il server rifiuta in modo definitivo resta in coda,
+        // ma [inCoda] la esclude dal conteggio delle "ancora da mandare" -
+        // non partira' mai piu' da sola, e contarla lo stesso e' quello che
+        // teneva il numero fermo nonostante ogni giro dicesse "riuscito".
         val tavolo = Tavolo().apply { metti("a", 100) }
         val server = Server(
             errorePerId = "a" to SyncCall.Errore("rifiutato", recuperabile = false)
@@ -234,14 +235,14 @@ class SyncEngineTest {
 
         repeat(5) { motore.sincronizza() }
 
-        assertEquals(1, motore.inCoda())
+        assertEquals(0, motore.inCoda(), "bloccata, non conta piu' come ancora da mandare")
         val bloccate = motore.bloccate()
         assertEquals(1, bloccate.size)
         assertEquals("a", bloccate.single().entity_id)
 
         motore.scartaBloccata(bloccate.single().id)
 
-        assertEquals(0, motore.inCoda(), "scartata, non conta piu' in coda")
+        assertEquals(0, motore.inCoda())
         assertTrue(motore.bloccate().isEmpty())
     }
 

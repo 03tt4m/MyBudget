@@ -5,6 +5,9 @@ import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Device
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Sync_conflict
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Com'e' andata una sincronizzazione.
@@ -99,19 +102,44 @@ class SyncEngine(
         val ricezione = ricevi(lotto)
         if (ricezione.errore != null) return ricezione.copy(inCoda = inCoda())
 
-        riempiLaCoda(lotto)
-        val spedizione = spedisci(lotto)
+        var totaleSpedite = 0
+        var ultimoErrore: String? = null
+        var giriSpedizione = 0
+        val maxGiriSpedizione = PAGINE_MASSIME * 3
+
+        while (giriSpedizione < maxGiriSpedizione) {
+            giriSpedizione++
+            riempiLaCoda(lotto)
+            val spedizione = spedisci(lotto)
+            totaleSpedite += spedizione.spedite
+            if (spedizione.errore != null) {
+                ultimoErrore = spedizione.errore
+                break
+            }
+            if (spedizione.spedite == 0) {
+                break
+            }
+        }
 
         return SyncReport(
-            spedite = spedizione.spedite,
+            spedite = totaleSpedite,
             ricevute = ricezione.ricevute,
             conflitti = ricezione.conflitti,
             inCoda = inCoda(),
-            errore = spedizione.errore,
+            errore = ultimoErrore,
         )
     }
 
-    fun inCoda(): Int = db.syncQueries.countPending(ledgerId).executeAsOne().toInt()
+    /**
+     * Quante righe partiranno ancora da sole, senza contare quelle
+     * [bloccate] - un documento che il server rifiuta in modo definitivo non
+     * e' "ancora da mandare", perche' non partira' mai piu' senza che
+     * qualcuno lo scarti a mano. Era il "111 che non scende mai" segnalato da
+     * chi usa l'app: le righe bloccate si vedevano gia' altrove, ma
+     * continuavano a contare anche qui.
+     */
+    fun inCoda(): Int =
+        db.syncQueries.countPending(ledgerId, SOGLIA_BLOCCATA).executeAsOne().toInt()
 
     fun conflittiAperti(): Int =
         db.syncQueries.countConflicts(ledgerId).executeAsOne().toInt()
@@ -127,8 +155,8 @@ class SyncEngine(
      * Le righe che il server rifiuta in modo definitivo e nessun giro
      * successivo puo' portare via da solo: [spedisci] le lascia apposta in
      * coda quando l'errore non e' recuperabile, cosi' si vedano invece di
-     * sparire, ma restando li' continuano a contare in [inCoda] per sempre -
-     * il "111 che non scende mai" segnalato da chi usa l'app.
+     * sparire. Restano fuori da [inCoda] apposta: contarle come "ancora da
+     * mandare" era il "111 che non scende mai" segnalato da chi usa l'app.
      */
     fun bloccate(): List<it.mybudget.core.db.Sync_outbox> =
         db.syncQueries.selectStuck(ledgerId, SOGLIA_BLOCCATA).executeAsList()
@@ -167,45 +195,76 @@ class SyncEngine(
      * Mette in coda quello che e' cambiato da quando si e' spedito l'ultima
      * volta, saltando cio' che ci sta gia'.
      *
-     * Due voci per la stessa riga sarebbero due scritture identiche pagate due
-     * volte: il documento e' lo stesso e la seconda non aggiungerebbe niente.
+     * Scorre in lotti tutti i candidati e sposta il segnalibro anche oltre
+     * le righe gia' sincronizzate (ricevute), per evitare che blocchino
+     * la scansione delle modifiche successive.
      */
     private fun riempiLaCoda(lotto: Int) {
         val adesso = now()
         adattatori.forEach { adattatore ->
-            val segnalibro = statoDi(adattatore.entity).spedito
-            val gia = db.syncQueries
-                .pendingIdsOf(ledgerId, adattatore.entity.code)
-                .executeAsList()
-                .toSet()
+            var cursore = statoDi(adattatore.entity).spedito
+            var pagine = 0
+            while (pagine < PAGINE_MASSIME) {
+                pagine++
+                val candidati = adattatore.cambiate(dopo = cursore, limite = lotto)
+                if (candidati.isEmpty()) break
 
-            val candidati = adattatore.cambiate(dopo = segnalibro, limite = lotto)
-                .filterNot { it.id in gia }
+                val gia = db.syncQueries
+                    .pendingIdsOf(ledgerId, adattatore.entity.code)
+                    .executeAsList()
+                    .toSet()
 
-            // Quello che il server ha gia' in questa identica versione non
-            // riparte. E' soprattutto **l'eco**: una riga appena ricevuta viene
-            // scritta in locale, quindi risulta cambiata, e senza le ricevute
-            // tornerebbe indietro identica. Una scrittura sprecata per ogni riga
-            // ricevuta - duemilaquattrocento sul primo travaso - e, peggio, il
-            // segnalibro delle spedizioni finirebbe sull'orologio dell'altro
-            // dispositivo, che e' come un orologio indietro smetteva di spedire.
-            val ricevute = ricevuteDi(adattatore.entity, candidati.map { it.id })
+                val ricevute = ricevuteDi(adattatore.entity, candidati.map { it.id })
 
-            candidati
-                .filterNot { ricevute[it.id] == it.updatedAt }
-                .forEach { record ->
-                    db.syncQueries.enqueue(
-                        ledgerId = ledgerId,
-                        entity = record.entity.code,
-                        entityId = record.id,
-                        // Cancellare e' un aggiornamento come un altro: il
-                        // documento resta e dice di essere cancellato.
-                        operation = "upsert",
-                        payload = null,
-                        queuedAt = adesso,
-                    )
+                for (record in candidati) {
+                    if (record.id !in gia && ricevute[record.id] != record.updatedAt) {
+                        db.syncQueries.enqueue(
+                            ledgerId = ledgerId,
+                            entity = record.entity.code,
+                            entityId = record.id,
+                            operation = "upsert",
+                            payload = null,
+                            queuedAt = adesso,
+                        )
+                    }
                 }
+
+                val ultimo = candidati.last()
+                cursore = Posizione(ultimo.updatedAt, ultimo.id)
+
+                if (candidati.size < lotto) break
+            }
         }
+    }
+
+    /** Riprova tutte le righe bloccate azzerando i tentativi. */
+    fun sbloccaTutte() = db.syncQueries.resetAllAttempts(ledgerId)
+
+    /** Svuota completamente la outbox locale. */
+    fun svuotaOutbox() = db.syncQueries.deleteAllFromOutbox(ledgerId)
+
+    /**
+     * Carica in coda e invia al cloud solo ed esclusivamente i record attualmente
+     * esistenti e non cancellati, per uno snapshot pulito.
+     */
+    suspend fun sincronizzaPulita(): SyncReport {
+        val adesso = now()
+        db.syncQueries.deleteAllFromOutbox(ledgerId)
+        for (adattatore in adattatori) {
+            val candidati = adattatore.cambiate(dopo = Posizione.dallInizio, limite = 2000)
+                .filter { !it.deleted }
+            candidati.forEach { record ->
+                db.syncQueries.enqueue(
+                    ledgerId = ledgerId,
+                    entity = record.entity.code,
+                    entityId = record.id,
+                    operation = "upsert",
+                    payload = null,
+                    queuedAt = adesso,
+                )
+            }
+        }
+        return spedisci(LOTTO * 5)
     }
 
     /**
@@ -220,90 +279,117 @@ class SyncEngine(
     private suspend fun spedisci(lotto: Int): SyncReport {
         val perTipo = adattatori.associateBy { it.entity }
         var spedite = 0
+        var pagine = 0
 
-        db.syncQueries.selectPending(ledgerId, lotto.toLong()).executeAsList().forEach { riga ->
-            val entity = SyncEntity.from(riga.entity)
-            val adattatore = entity?.let { perTipo[it] }
-            if (adattatore == null) {
-                // Un tipo che questa versione non sa spedire: si toglie invece
-                // di riprovarlo per sempre.
-                db.syncQueries.deleteFromOutbox(riga.id)
-                return@forEach
-            }
+        while (pagine < PAGINE_MASSIME) {
+            pagine++
+            val inAttesa = db.syncQueries.selectPending(ledgerId, lotto.toLong()).executeAsList()
+            if (inAttesa.isEmpty()) break
 
-            val record = adattatore.leggi(riga.entity_id)
-            if (record == null) {
-                // Sparita davvero dal database: non c'e' niente da mandare.
-                db.syncQueries.deleteFromOutbox(riga.id)
-                return@forEach
-            }
-
-            when (val esito = client.scrivi(ledgerId, record)) {
-                is SyncCall.Ok -> {
+            val coppie = mutableListOf<Pair<it.mybudget.core.db.Sync_outbox, SyncRecord>>()
+            for (riga in inAttesa) {
+                val entity = SyncEntity.from(riga.entity)
+                val adattatore = entity?.let { perTipo[it] }
+                if (adattatore == null) {
                     db.syncQueries.deleteFromOutbox(riga.id)
-                    segnaRicevuta(record)
-                    avanzaSpedito(record.entity, Posizione(record.updatedAt, record.id))
-                    spedite++
+                    continue
                 }
 
-                is SyncCall.Errore -> {
-                    db.syncQueries.markAttempt(esito.messaggio, riga.id)
-                    // Se non c'e' rete, non ce l'ha nemmeno la riga dopo: ci si
-                    // ferma invece di collezionare venti volte lo stesso errore.
-                    if (esito.recuperabile) {
-                        return SyncReport(spedite = spedite, errore = esito.messaggio)
+                val record = adattatore.leggi(riga.entity_id)
+                if (record == null) {
+                    db.syncQueries.deleteFromOutbox(riga.id)
+                    continue
+                }
+                coppie.add(riga to record)
+            }
+
+            if (coppie.isEmpty()) break
+
+            val daSpedire = coppie.map { it.second }
+            when (val esitoLotto = client.scriviLotto(ledgerId, daSpedire)) {
+                is SyncCall.Ok -> {
+                    coppie.forEach { (riga, record) ->
+                        db.syncQueries.deleteFromOutbox(riga.id)
+                        segnaRicevuta(record)
+                        avanzaSpedito(record.entity, Posizione(record.updatedAt, record.id))
+                        spedite++
                     }
-                    // Un rifiuto definitivo riguarda quella riga: si va avanti,
-                    // ma la si lascia in coda perche' si veda che e' ferma.
+                }
+                is SyncCall.Errore -> {
+                    if (esitoLotto.recuperabile) {
+                        return SyncReport(spedite = spedite, errore = esitoLotto.messaggio)
+                    }
+                    for ((riga, record) in coppie) {
+                        when (val esito = client.scrivi(ledgerId, record)) {
+                            is SyncCall.Ok -> {
+                                db.syncQueries.deleteFromOutbox(riga.id)
+                                segnaRicevuta(record)
+                                avanzaSpedito(record.entity, Posizione(record.updatedAt, record.id))
+                                spedite++
+                            }
+                            is SyncCall.Errore -> {
+                                db.syncQueries.markAttempt(esito.messaggio, riga.id)
+                                if (esito.recuperabile) {
+                                    return SyncReport(spedite = spedite, errore = esito.messaggio)
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            if (coppie.size < lotto) break
         }
         return SyncReport(spedite = spedite)
     }
 
     // ------------------------------------------------------------ in entrata
 
-    private suspend fun ricevi(lotto: Int): SyncReport {
+    private suspend fun ricevi(lotto: Int): SyncReport = coroutineScope {
+        val deferreds = adattatori.map { adattatore ->
+            async {
+                var pagine = 0
+                val raccolti = mutableListOf<List<SyncRecord>>()
+                var errore: String? = null
+                var cursoreCorrente = statoDi(adattatore.entity).cursore
+                while (pagine < PAGINE_MASSIME) {
+                    pagine++
+                    when (val esito = client.cambiate(ledgerId, adattatore.entity, cursoreCorrente, lotto)) {
+                        is SyncCall.Ok -> {
+                            val arrivati = esito.value
+                            if (arrivati.isEmpty()) break
+                            raccolti.add(arrivati)
+                            val ultimo = arrivati.last()
+                            cursoreCorrente = ultimo.serverAt?.let { CursoreServer(it, ultimo.id) }
+                            if (arrivati.size < lotto) break
+                        }
+                        is SyncCall.Errore -> {
+                            errore = esito.messaggio
+                            break
+                        }
+                    }
+                }
+                Triple(adattatore, raccolti, errore)
+            }
+        }
+
+        val risultati = deferreds.awaitAll()
         var ricevute = 0
         var conflitti = 0
 
-        adattatori.forEach { adattatore ->
-            var pagine = 0
-            while (pagine < PAGINE_MASSIME) {
-                pagine++
-                val stato = statoDi(adattatore.entity)
-                // Fin dove i due si sono gia' capiti: e' il piu' avanti fra
-                // l'ultima cosa letta e l'ultima spedita. Guardare solo il
-                // letto direbbe "conflitto" anche su una riga che abbiamo
-                // scritto noi e che il server conosce gia' perche' gliel'abbiamo
-                // appena mandata - e un conflitto inventato e' fastidioso
-                // quanto uno vero non visto.
-                //
-                // Sono `updated_at` del client tutti e due, e devono restarlo:
-                // e' l'ora in cui **l'utente** ha cambiato la cosa, cioe' quella
-                // su cui ha senso dire chi vince. Il cursore delle letture e'
-                // un'altra cosa e sta in un altro campo.
-                val concordato = maxOf(stato.letto, stato.spedito.quando)
+        for ((adattatore, raccolti, errore) in risultati) {
+            if (errore != null) {
+                return@coroutineScope SyncReport(
+                    ricevute = ricevute,
+                    conflitti = conflitti,
+                    errore = errore,
+                )
+            }
+            val stato = statoDi(adattatore.entity)
+            val concordato = maxOf(stato.letto, stato.spedito.quando)
 
-                val esito = client.cambiate(ledgerId, adattatore.entity, stato.cursore, lotto)
-                val arrivati = when (esito) {
-                    is SyncCall.Ok -> esito.value
-                    is SyncCall.Errore ->
-                        return SyncReport(
-                            ricevute = ricevute,
-                            conflitti = conflitti,
-                            errore = esito.messaggio,
-                        )
-                }
-                if (arrivati.isEmpty()) break
-
+            for (arrivati in raccolti) {
                 arrivati.forEach { remoto ->
                     val esitoRiga = applica(adattatore, remoto, concordato)
-                    // La ricevuta si segna comunque: quello che e' arrivato, il
-                    // server ce l'ha per definizione. Anche quando ha perso un
-                    // conflitto - li' la versione locale e' piu' recente e
-                    // ripartira' lo stesso, perche' il suo `updated_at` non
-                    // combacia con quello segnato qui.
                     segnaRicevuta(remoto)
                     when (esitoRiga) {
                         Esito.SCRITTO -> ricevute++
@@ -312,10 +398,6 @@ class SyncEngine(
                     }
                 }
 
-                // Il cursore e' l'**ultimo della fila**, non il piu' recente:
-                // la fila la ordina il server, e prendere il massimo di un
-                // campo diverso da quello su cui si ordina vorrebbe dire
-                // ripartire da un punto che nella fila sta altrove.
                 avanzaLetto(
                     entity = adattatore.entity,
                     finoAlClient = arrivati.maxOf { it.updatedAt },
@@ -323,25 +405,19 @@ class SyncEngine(
                         ultimo.serverAt?.let { CursoreServer(it, ultimo.id) }
                     },
                 )
-                // Un lotto pieno vuol dire che ce n'e' ancora: si continua
-                // subito invece di aspettare la prossima sincronizzazione.
-                if (arrivati.size < lotto) break
             }
         }
-        return SyncReport(ricevute = ricevute, conflitti = conflitti)
+        SyncReport(ricevute = ricevute, conflitti = conflitti)
     }
 
     private enum class Esito { SCRITTO, CONFLITTO, NIENTE }
 
     private fun applica(adattatore: SyncAdapter, remoto: SyncRecord, concordato: Long): Esito {
-        // Precedente all'ultimo svuotamento onorato: e' uno dei documenti
-        // vecchi rimasti sul server, quello che deve restare invisibile. Si
-        // segna comunque come vista (chi chiama fa `segnaRicevuta` sempre) e
-        // basta - riprenderlo vorrebbe dire far tornare esattamente quello
-        // che lo svuotamento doveva far sparire.
-        if (remoto.updatedAt <= wipedAt) return Esito.NIENTE
-
         val locale = adattatore.quandoLocale(remoto.id)
+
+        // Precedente all'ultimo svuotamento onorato e non presente in locale:
+        // e' uno dei documenti vecchi rimasti sul server prima del reset.
+        if (wipedAt > 0 && remoto.updatedAt <= wipedAt && locale == null) return Esito.NIENTE
 
         // Non c'era: si prende e basta.
         if (locale == null) {
@@ -372,7 +448,12 @@ class SyncEngine(
                 adattatore.leggi(remoto.id)?.let { annota(perdente = remoto, vincente = it) }
                 Esito.CONFLITTO
             } else {
-                Esito.NIENTE
+                if (!toccataAncheQui && remoto.deleted) {
+                    adattatore.scrivi(remoto)
+                    Esito.SCRITTO
+                } else {
+                    Esito.NIENTE
+                }
             }
         }
     }

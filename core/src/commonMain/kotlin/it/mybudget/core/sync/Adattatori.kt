@@ -53,6 +53,7 @@ class AdattatoreTipiConto(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertAccountType(
             id = record.id,
             ledger_id = ledgerId,
@@ -65,7 +66,7 @@ class AdattatoreTipiConto(
             is_system = campi.numero("is_system") ?: 0L,
             sort_order = campi.numero("sort_order") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -110,10 +111,15 @@ class AdattatoreCategorie(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val rawParent = campi.testo("parent_id")
+        val parentValido = rawParent?.takeIf { p ->
+            db.categoryQueries.selectCategoryById(p).executeAsOneOrNull() != null
+        }
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertCategory(
             id = record.id,
             ledger_id = ledgerId,
-            parent_id = campi.testo("parent_id"),
+            parent_id = parentValido,
             name = campi.testo("name") ?: "",
             kind = campi.testo("kind") ?: "",
             icon = campi.testo("icon"),
@@ -121,7 +127,7 @@ class AdattatoreCategorie(
             archived = campi.numero("archived") ?: 0L,
             sort_order = campi.numero("sort_order") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -165,6 +171,7 @@ class AdattatoreTag(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertTag(
             id = record.id,
             ledger_id = ledgerId,
@@ -172,7 +179,7 @@ class AdattatoreTag(
             color = campi.testo("color"),
             archived = campi.numero("archived") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -212,6 +219,7 @@ class AdattatorePersone(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertPerson(
             id = record.id,
             ledger_id = ledgerId,
@@ -220,7 +228,7 @@ class AdattatorePersone(
             color = campi.testo("color"),
             archived = campi.numero("archived") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -261,12 +269,19 @@ class AdattatoreConti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val rawType = campi.testo("type_id") ?: ""
+        val types = db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()
+        val typeValido = if (types.any { it.id == rawType }) rawType else (types.firstOrNull()?.id ?: rawType)
+        val rawCurr = campi.testo("currency") ?: "EUR"
+        val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
         db.syncQueries.syncUpsertAccount(
             id = record.id,
             ledger_id = ledgerId,
             name = campi.testo("name") ?: "",
-            type_id = campi.testo("type_id") ?: "",
-            currency = campi.testo("currency") ?: "",
+            type_id = typeValido,
+            currency = currValida,
             opening_balance = campi.numero("opening_balance") ?: 0L,
             opening_date = campi.numero("opening_date") ?: 0L,
             needs_opening_balance = campi.numero("needs_opening_balance") ?: 0L,
@@ -284,7 +299,7 @@ class AdattatoreConti(
             cached_balance = campi.numero("cached_balance") ?: 0L,
             cached_at = campi.numero("cached_at"),
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -340,21 +355,31 @@ class AdattatoreCrediti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        db.syncQueries.syncUpsertClaim(
-            id = record.id,
-            ledger_id = ledgerId,
-            txn_line_id = campi.testo("txn_line_id") ?: "",
-            person_id = campi.testo("person_id") ?: "",
-            expected_amount = campi.numero("expected_amount") ?: 0L,
-            currency = campi.testo("currency") ?: "",
-            status = campi.testo("status") ?: "",
-            opened_date = campi.numero("opened_date") ?: 0L,
-            closed_date = campi.numero("closed_date"),
-            notes = campi.testo("notes"),
-            updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
-            modified_by = campi.testo("modified_by"),
-        )
+        val lineId = campi.testo("txn_line_id") ?: ""
+        val personId = campi.testo("person_id") ?: ""
+        val lineOk = db.syncQueries.syncTxnLineById(lineId).executeAsOneOrNull() != null
+        val personOk = db.personQueries.selectPersonById(personId).executeAsOneOrNull() != null
+        val rawCurr = campi.testo("currency") ?: "EUR"
+        val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
+        if (lineOk && personOk) {
+            db.syncQueries.syncUpsertClaim(
+                id = record.id,
+                ledger_id = ledgerId,
+                txn_line_id = lineId,
+                person_id = personId,
+                expected_amount = campi.numero("expected_amount") ?: 0L,
+                currency = currValida,
+                status = campi.testo("status") ?: "",
+                opened_date = campi.numero("opened_date") ?: 0L,
+                closed_date = campi.numero("closed_date"),
+                notes = campi.testo("notes"),
+                updated_at = record.updatedAt,
+                deleted_at = deletedAt,
+                modified_by = campi.testo("modified_by"),
+            )
+        }
     }
 
     private fun comeRecord(riga: Claim) = SyncRecord(
@@ -397,18 +422,26 @@ class AdattatoreSaldature(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
-        db.syncQueries.syncUpsertClaimSettlement(
-            id = record.id,
-            ledger_id = ledgerId,
-            claim_id = campi.testo("claim_id") ?: "",
-            txn_id = campi.testo("txn_id"),
-            amount = campi.numero("amount") ?: 0L,
-            settled_date = campi.numero("settled_date") ?: 0L,
-            notes = campi.testo("notes"),
-            updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
-            modified_by = campi.testo("modified_by"),
-        )
+        val claimId = campi.testo("claim_id") ?: ""
+        val claimOk = db.claimQueries.selectClaimById(claimId).executeAsOneOrNull() != null
+        val rawTxn = campi.testo("txn_id")
+        val txnValido = rawTxn?.takeIf { t -> db.txnQueries.selectTxnById(t).executeAsOneOrNull() != null }
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
+        if (claimOk) {
+            db.syncQueries.syncUpsertClaimSettlement(
+                id = record.id,
+                ledger_id = ledgerId,
+                claim_id = claimId,
+                txn_id = txnValido,
+                amount = campi.numero("amount") ?: 0L,
+                settled_date = campi.numero("settled_date") ?: 0L,
+                notes = campi.testo("notes"),
+                updated_at = record.updatedAt,
+                deleted_at = deletedAt,
+                modified_by = campi.testo("modified_by"),
+            )
+        }
     }
 
     private fun comeRecord(riga: Claim_settlement) = SyncRecord(
@@ -448,6 +481,7 @@ class AdattatoreRicorrenti(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertRecurrence(
             id = record.id,
             ledger_id = ledgerId,
@@ -463,7 +497,7 @@ class AdattatoreRicorrenti(
             max_occurrences = campi.numero("max_occurrences"),
             occurrences_done = campi.numero("occurrences_done") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -511,20 +545,26 @@ class AdattatoreBudget(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val rawCat = campi.testo("category_id")
+        val catId = rawCat?.takeIf { c -> db.categoryQueries.selectCategoryById(c).executeAsOneOrNull() != null }
+        val rawCurr = campi.testo("currency") ?: "EUR"
+        val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
         db.syncQueries.syncUpsertBudget(
             id = record.id,
             ledger_id = ledgerId,
             name = campi.testo("name") ?: "",
-            category_id = campi.testo("category_id"),
+            category_id = catId,
             amount = campi.numero("amount") ?: 0L,
-            currency = campi.testo("currency") ?: "",
+            currency = currValida,
             period = campi.testo("period") ?: "",
             start_date = campi.numero("start_date") ?: 0L,
             end_date = campi.numero("end_date"),
             rollover = campi.numero("rollover") ?: 0L,
             active = campi.numero("active") ?: 0L,
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -570,17 +610,23 @@ class AdattatoreObiettivi(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val rawAcc = campi.testo("account_id")
+        val accId = rawAcc?.takeIf { a -> db.accountQueries.selectAccountById(a).executeAsOneOrNull() != null }
+        val rawCurr = campi.testo("currency") ?: "EUR"
+        val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
         db.syncQueries.syncUpsertSavingsGoal(
             id = record.id,
             ledger_id = ledgerId,
             name = campi.testo("name") ?: "",
             target_amount = campi.numero("target_amount") ?: 0L,
-            currency = campi.testo("currency") ?: "",
-            account_id = campi.testo("account_id"),
+            currency = currValida,
+            account_id = accId,
             target_date = campi.numero("target_date"),
             achieved_at = campi.numero("achieved_at"),
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
         )
     }
@@ -623,6 +669,7 @@ class AdattatoreAvvisi(
 
     override fun scrivi(record: SyncRecord) {
         val campi = record.fields
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertNotificationSetting(
             id = record.id,
             ledger_id = ledgerId,
@@ -636,7 +683,7 @@ class AdattatoreAvvisi(
             scope_id = campi.testo("scope_id"),
             last_fired_at = campi.numero("last_fired_at"),
             updated_at = record.updatedAt,
-            deleted_at = campi.numero("deleted_at"),
+            deleted_at = deletedAt,
             modified_by = campi.testo("modified_by"),
             interval_days = campi.numero("interval_days"),
         )

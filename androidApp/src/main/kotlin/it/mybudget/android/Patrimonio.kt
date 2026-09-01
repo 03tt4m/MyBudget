@@ -81,12 +81,63 @@ fun PannelloPatrimonio(
                 )
             }
 
+            if (elenco.foreignHoldings.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "VALUTE ESTERE (CONVERTITE CON TASSI BCE)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                elenco.foreignHoldings.forEach { holding ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                holding.currency,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val rate = holding.rateToBase
+                            if (rate != null) {
+                                val roundedRate = kotlin.math.round(rate * 10000.0) / 10000.0
+                                Text(
+                                    "1 ${holding.currency} ≈ $roundedRate ${elenco.baseCurrency}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                importo(holding.nativeTotal, holding.currency, holding.currency),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            val converted = holding.convertedBaseTotal
+                            if (converted != null) {
+                                Text(
+                                    "≈ " + importo(converted, elenco.baseCurrency, simbolo),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tintaLiquidita,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (elenco.outsideBaseCurrency.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "${elenco.outsideBaseCurrency.size} conti in un'altra valuta restano " +
-                        "fuori da questi due totali: senza i tassi di cambio, sommarli " +
-                        "darebbe un numero che non vuol dire niente.",
+                    "${elenco.outsideBaseCurrency.size} conti in valuta estera non hanno un tasso di cambio " +
+                        "disponibile e restano esclusi dai totali in ${elenco.baseCurrency}.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

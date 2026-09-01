@@ -18,6 +18,9 @@ CREATE TABLE person (
 );
 
 -- ---------------------------------------------------------------- query
+selectAllPeople:
+SELECT * FROM person WHERE ledger_id = :ledgerId;
+
 selectPeople:
 SELECT * FROM person
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0

@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +31,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -39,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +62,8 @@ import it.mybudget.core.claim.PersonClaims
 import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * I crediti verso persone: chi ti deve dei soldi e per cosa.
@@ -85,12 +91,33 @@ fun SchermataCrediti(
     var selezione by remember { mutableStateOf(emptySet<String>()) }
     var saldaSelezione by remember { mutableStateOf(false) }
 
-    val elenco = remember(revisione) { crediti.overview() }
-    val totale = remember(revisione) { crediti.totalOutstanding() }
+    val elenco by produceState<List<PersonClaims>>(
+        initialValue = emptyList(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = crediti.overview()
+        }
+    }
+    val totale by produceState(
+        initialValue = 0L,
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = crediti.totalOutstanding()
+        }
+    }
     // Su quale conto sono arrivati i soldi. Si rilegge a ogni revisione perche'
     // il rimborso appena registrato ne cambia il saldo, e proporre il numero
     // vecchio farebbe dubitare di aver salvato.
-    val contiUtili = remember(revisione) { conti.overview().active.flatMap { it.accounts } }
+    val contiUtili by produceState<List<AccountView>>(
+        initialValue = emptyList(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.activeAccountViews()
+        }
+    }
 
     fun aggiornato() {
         revisione++
@@ -108,7 +135,7 @@ fun SchermataCrediti(
         }
     }
 
-    val scelti = remember(selezione, revisione) {
+    val scelti = remember(selezione, revisione, elenco) {
         elenco.flatMap { it.open }.filter { it.id in selezione }
     }
 
@@ -143,7 +170,7 @@ fun SchermataCrediti(
                         aggiornato()
                         emptyList()
                     }
-                    is ClaimResult.Invalid -> esito.problems
+                    is ClaimResult.Invalid -> { problemi = esito.problems; esito.problems }
                 }
             },
         )
@@ -152,8 +179,12 @@ fun SchermataCrediti(
     Scaffold(
         floatingActionButton = {
             if (selezione.isEmpty()) {
-                FloatingActionButton(onClick = { personaInModifica = PersonDraft(name = "") }) {
-                    Text("+", style = MaterialTheme.typography.headlineSmall)
+                FloatingActionButton(
+                    onClick = { personaInModifica = PersonDraft(name = "") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Nuova persona", Modifier.size(28.dp))
                 }
             }
         },

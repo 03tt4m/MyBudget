@@ -51,7 +51,9 @@ import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.txn.valutaEspressione
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /**
  * Budget e obiettivi di risparmio (modulo 2.5 / 3.6): il motore e' lo stesso
@@ -72,7 +74,7 @@ fun BudgetScreen(container: AppContainer, onChiudi: () -> Unit) {
     var nuovoObiettivo by remember { mutableStateOf(false) }
 
     val categorie = remember { container.categories.tree(CategoryKind.EXPENSE, includeArchived = false) }
-    val conti = remember { container.accounts.overview().active.flatMap { it.accounts } }
+    val conti = remember { container.accounts.activeAccountViews() }
 
     if (nuovoBudget || modificaBudget != null) {
         val b = modificaBudget
@@ -83,12 +85,32 @@ fun BudgetScreen(container: AppContainer, onChiudi: () -> Unit) {
             onChiudi = { modificaBudget = null; nuovoBudget = false },
             onSalva = { d ->
                 when (val esito = budgetService.save(d)) {
-                    is BudgetResult.Saved -> { modificaBudget = null; nuovoBudget = false; revisione++; emptyList() }
+                    is BudgetResult.Saved -> {
+                        modificaBudget = null
+                        nuovoBudget = false
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is BudgetResult.Invalid -> esito.problems
                 }
             },
-            onElimina = b?.let { { budgetService.delete(it.id); modificaBudget = null; revisione++ } },
-            onAttivo = b?.let { { budgetService.setActive(it.id, !it.active); modificaBudget = null; revisione++ } },
+            onElimina = b?.let {
+                {
+                    budgetService.delete(it.id)
+                    container.autoSync.segnala()
+                    modificaBudget = null
+                    revisione++
+                }
+            },
+            onAttivo = b?.let {
+                {
+                    budgetService.setActive(it.id, !it.active)
+                    container.autoSync.segnala()
+                    modificaBudget = null
+                    revisione++
+                }
+            },
         )
     }
 
@@ -101,11 +123,24 @@ fun BudgetScreen(container: AppContainer, onChiudi: () -> Unit) {
             onChiudi = { modificaObiettivo = null; nuovoObiettivo = false },
             onSalva = { d ->
                 when (val esito = budgetService.save(d)) {
-                    is BudgetResult.Saved -> { modificaObiettivo = null; nuovoObiettivo = false; revisione++; emptyList() }
+                    is BudgetResult.Saved -> {
+                        modificaObiettivo = null
+                        nuovoObiettivo = false
+                        revisione++
+                        container.autoSync.segnala()
+                        emptyList()
+                    }
                     is BudgetResult.Invalid -> esito.problems
                 }
             },
-            onElimina = o?.let { { budgetService.deleteGoal(it.id); modificaObiettivo = null; revisione++ } },
+            onElimina = o?.let {
+                {
+                    budgetService.deleteGoal(it.id)
+                    container.autoSync.segnala()
+                    modificaObiettivo = null
+                    revisione++
+                }
+            },
         )
     }
 
@@ -213,43 +248,137 @@ private fun DialogoBudget(
     var categoriaId by remember { mutableStateOf(draft.categoryId) }
     var importoTesto by remember { mutableStateOf(if (draft.amount > 0) importo(draft.amount) else "") }
     var periodo by remember { mutableStateOf(draft.period) }
+    var dataInizio by remember { mutableStateOf(draft.startDate) }
+    var dataFine by remember { mutableStateOf(draft.endDate ?: draft.startDate.plus(kotlinx.datetime.DatePeriod(months = 1))) }
     var rollover by remember { mutableStateOf(draft.rollover) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
     var menuCategoria by remember { mutableStateOf(false) }
     var menuPeriodo by remember { mutableStateOf(false) }
+    var apriCalendarioInizio by remember { mutableStateOf(false) }
+    var apriCalendarioFine by remember { mutableStateOf(false) }
 
     fun tuttePiuFiglie(): List<CategoryNode> = categorie.flatMap { listOf(it) + it.children }
 
     Dialog(onDismissRequest = onChiudi) {
         Surface(Modifier.widthIn(min = 400.dp, max = 460.dp), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(20.dp)) {
-                Text(if (draft.id == null) "Nuovo budget" else "Modifica budget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (draft.id == null) "Nuovo budget" else "Modifica budget",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nome") },
+                    singleLine = true,
+                )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(importoTesto, { importoTesto = it }, Modifier.fillMaxWidth(), label = { Text("Tetto") }, singleLine = true)
+                OutlinedTextField(
+                    value = importoTesto,
+                    onValueChange = { importoTesto = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Tetto massimo") },
+                    singleLine = true,
+                )
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(
-                        tuttePiuFiglie().firstOrNull { it.id == categoriaId }?.name ?: "Tutte le uscite",
-                        {}, Modifier.fillMaxWidth().clickable { menuCategoria = true }, readOnly = true, singleLine = true, label = { Text("Categoria") },
+
+                // Selettore Categoria con overlay cliccabile funzionante
+                SelettoreDropdown(
+                    valore = tuttePiuFiglie().firstOrNull { it.id == categoriaId }?.name ?: "Tutte le uscite",
+                    etichetta = "Categoria",
+                    aperto = menuCategoria,
+                    onApri = { menuCategoria = true },
+                    onChiudi = { menuCategoria = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Tutte le uscite (complessivo)", fontWeight = FontWeight.Medium) },
+                        onClick = { categoriaId = null; menuCategoria = false },
                     )
-                    DropdownMenu(menuCategoria, { menuCategoria = false }) {
-                        DropdownMenuItem(text = { Text("Tutte le uscite") }, onClick = { categoriaId = null; menuCategoria = false })
-                        tuttePiuFiglie().forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { categoriaId = c.id; menuCategoria = false }) }
+                    HorizontalDivider()
+                    tuttePiuFiglie().forEach { c ->
+                        DropdownMenuItem(
+                            text = { Text(c.name) },
+                            onClick = { categoriaId = c.id; menuCategoria = false },
+                        )
                     }
                 }
+
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(periodo.etichetta, {}, Modifier.fillMaxWidth().clickable { menuPeriodo = true }, readOnly = true, singleLine = true, label = { Text("Ogni quanto") })
-                    DropdownMenu(menuPeriodo, { menuPeriodo = false }) {
-                        BudgetPeriod.entries.forEach { p -> DropdownMenuItem(text = { Text(p.etichetta) }, onClick = { periodo = p; menuPeriodo = false }) }
+
+                // Selettore Periodo ("Ogni quanto") con overlay cliccabile funzionante
+                SelettoreDropdown(
+                    valore = periodo.etichetta,
+                    etichetta = "Ogni quanto",
+                    aperto = menuPeriodo,
+                    onApri = { menuPeriodo = true },
+                    onChiudi = { menuPeriodo = false },
+                ) {
+                    BudgetPeriod.entries.forEach { p ->
+                        DropdownMenuItem(
+                            text = { Text(p.etichetta) },
+                            onClick = { periodo = p; menuPeriodo = false },
+                        )
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Date inizio e fine
+                if (periodo == BudgetPeriod.CUSTOM) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            OutlinedTextField(
+                                value = dataEstesa(dataInizio),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Data inizio") },
+                                trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Box(
+                                Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).clickable { apriCalendarioInizio = true }
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            OutlinedTextField(
+                                value = dataEstesa(dataFine),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Data fine") },
+                                trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Box(
+                                Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).clickable { apriCalendarioFine = true }
+                            )
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = dataEstesa(dataInizio),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("A partire dal") },
+                            trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Box(
+                            Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).clickable { apriCalendarioInizio = true }
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth().clickable { rollover = !rollover }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(rollover, { rollover = it }); Text("Quello che avanza si porta al periodo dopo")
+                    Checkbox(rollover, { rollover = it })
+                    Spacer(Modifier.width(6.dp))
+                    Text("Quello che avanza si porta al periodo dopo", style = MaterialTheme.typography.bodyMedium)
                 }
+
                 if (problemi.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(problemi.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -264,12 +393,39 @@ private fun DialogoBudget(
                         TextButton(onClick = onChiudi) { Text("Annulla") }
                         Button(onClick = {
                             val imp = valutaEspressione(importoTesto, "EUR") ?: 0L
-                            problemi = onSalva(draft.copy(name = nome, categoryId = categoriaId, amount = imp, period = periodo, rollover = rollover))
+                            problemi = onSalva(
+                                draft.copy(
+                                    name = nome,
+                                    categoryId = categoriaId,
+                                    amount = imp,
+                                    period = periodo,
+                                    startDate = dataInizio,
+                                    endDate = if (periodo == BudgetPeriod.CUSTOM) dataFine else null,
+                                    rollover = rollover,
+                                )
+                            )
                         }) { Text("Salva") }
                     }
                 }
             }
         }
+    }
+
+    if (apriCalendarioInizio) {
+        DialogoCalendario(
+            iniziale = dataInizio,
+            titolo = "Data inizio budget",
+            onAnnulla = { apriCalendarioInizio = false },
+            onScelta = { dataInizio = it; apriCalendarioInizio = false },
+        )
+    }
+    if (apriCalendarioFine) {
+        DialogoCalendario(
+            iniziale = dataFine,
+            titolo = "Data fine budget",
+            onAnnulla = { apriCalendarioFine = false },
+            onScelta = { dataFine = it; apriCalendarioFine = false },
+        )
     }
 }
 
@@ -284,28 +440,83 @@ private fun DialogoObiettivo(
     var nome by remember { mutableStateOf(draft.name) }
     var importoTesto by remember { mutableStateOf(if (draft.targetAmount > 0) importo(draft.targetAmount) else "") }
     var contoId by remember { mutableStateOf(draft.accountId) }
+    var scadenza by remember { mutableStateOf(draft.targetDate) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
     var menuConto by remember { mutableStateOf(false) }
+    var apriCalendarioScadenza by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onChiudi) {
         Surface(Modifier.widthIn(min = 380.dp, max = 440.dp), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(20.dp)) {
-                Text(if (draft.id == null) "Nuovo obiettivo" else "Modifica obiettivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (draft.id == null) "Nuovo obiettivo" else "Modifica obiettivo",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(nome, { nome = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nome") },
+                    singleLine = true,
+                )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(importoTesto, { importoTesto = it }, Modifier.fillMaxWidth(), label = { Text("Cifra da raggiungere") }, singleLine = true)
+                OutlinedTextField(
+                    value = importoTesto,
+                    onValueChange = { importoTesto = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Cifra da raggiungere") },
+                    singleLine = true,
+                )
                 Spacer(Modifier.height(8.dp))
-                Box {
-                    OutlinedTextField(
-                        conti.firstOrNull { it.id == contoId }?.name ?: "Tutta la liquidità",
-                        {}, Modifier.fillMaxWidth().clickable { menuConto = true }, readOnly = true, singleLine = true, label = { Text("Conto") },
+
+                // Selettore Conto con overlay cliccabile funzionante
+                SelettoreDropdown(
+                    valore = conti.firstOrNull { it.id == contoId }?.name ?: "Tutta la liquidità",
+                    etichetta = "Conto",
+                    aperto = menuConto,
+                    onApri = { menuConto = true },
+                    onChiudi = { menuConto = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Tutta la liquidità (tutti i conti)", fontWeight = FontWeight.Medium) },
+                        onClick = { contoId = null; menuConto = false },
                     )
-                    DropdownMenu(menuConto, { menuConto = false }) {
-                        DropdownMenuItem(text = { Text("Tutta la liquidità") }, onClick = { contoId = null; menuConto = false })
-                        conti.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { contoId = c.id; menuConto = false }) }
+                    HorizontalDivider()
+                    conti.forEach { c ->
+                        DropdownMenuItem(
+                            text = { Text(c.name) },
+                            onClick = { contoId = c.id; menuConto = false },
+                        )
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Scadenza opzionale dell'obiettivo
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = scadenza?.let { dataEstesa(it) } ?: "Nessuna data di scadenza",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Entro il (opzionale)") },
+                            trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Box(
+                            Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).clickable { apriCalendarioScadenza = true }
+                        )
+                    }
+                    if (scadenza != null) {
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(onClick = { scadenza = null }) {
+                            Text("Rimuovi")
+                        }
+                    }
+                }
+
                 if (problemi.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(problemi.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -317,11 +528,27 @@ private fun DialogoObiettivo(
                         TextButton(onClick = onChiudi) { Text("Annulla") }
                         Button(onClick = {
                             val imp = valutaEspressione(importoTesto, "EUR") ?: 0L
-                            problemi = onSalva(draft.copy(name = nome, targetAmount = imp, accountId = contoId))
+                            problemi = onSalva(
+                                draft.copy(
+                                    name = nome,
+                                    targetAmount = imp,
+                                    accountId = contoId,
+                                    targetDate = scadenza,
+                                )
+                            )
                         }) { Text("Salva") }
                     }
                 }
             }
         }
+    }
+
+    if (apriCalendarioScadenza) {
+        DialogoCalendario(
+            iniziale = scadenza ?: oggi(),
+            titolo = "Data scadenza obiettivo",
+            onAnnulla = { apriCalendarioScadenza = false },
+            onScelta = { scadenza = it; apriCalendarioScadenza = false },
+        )
     }
 }

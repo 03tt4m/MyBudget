@@ -4,8 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,37 +25,72 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import java.awt.Cursor
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.AccountsOverview
 import it.mybudget.core.account.PatrimonioPunto
@@ -73,6 +110,7 @@ import it.mybudget.core.home.variazione
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.sync.ConflictView
+import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
 import kotlinx.datetime.LocalDate
 
@@ -120,7 +158,10 @@ private sealed interface FiltroConti {
 @Composable
 fun HomeScreen(
     container: AppContainer,
+    periodo: PeriodSelection,
+    onPeriodoCambia: (PeriodSelection) -> Unit,
     emailAccount: String?,
+    revisioneDati: Int = 0,
     onEsci: () -> Unit,
     onAccedi: () -> Unit,
     onImporta: () -> Unit,
@@ -134,45 +175,113 @@ fun HomeScreen(
     onGestione: () -> Unit,
     onEsporta: () -> Unit,
     onBudget: () -> Unit,
+    onStatistiche: () -> Unit,
+    onCerca: () -> Unit,
+    onRicorrenti: () -> Unit,
+    onCrediti: () -> Unit,
+    onForzaSincronizzaComeBase: () -> Unit = {},
 ) {
-    val db = container.db
-    val ledgerId = remember { container.ledgerId }
-    val home = remember(ledgerId) { HomeRepository(db, ledgerId) }
-    val conti = remember(ledgerId) { AccountService(db, ledgerId) }
-    val categorie = remember(ledgerId) { CategoryService(db, ledgerId) }
+    val home = container.home
+    val conti = container.accounts
+    val categorie = container.categories
 
-    var periodo by remember { mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH)) }
     var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
     var sezione by remember { mutableStateOf(SezioneHome.USCITE) }
     var categoriaAperta by remember { mutableStateOf<CategorySlice?>(null) }
-    // Cresce a ogni ricategorizzazione: forza a rileggere saldi e riepiloghi,
-    // che altrimenti resterebbero quelli di prima dello spostamento.
+    // Cresce a ogni ricategorizzazione o sync: forza a rileggere saldi e riepiloghi
     var revisione by remember { mutableStateOf(0) }
+    val revTotale = revisione + revisioneDati
+
     var mostraBloccate by remember { mutableStateOf(false) }
-    val righeBloccate = remember(revisione, esitoSync) { container.sync.righeBloccate() }
+    val righeBloccate by produceState(
+        initialValue = emptyList<RigaBloccata>(),
+        revTotale, esitoSync,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.sync.righeBloccate()
+        }
+    }
     var mostraConflitti by remember { mutableStateOf(false) }
     var conflittoAperto by remember { mutableStateOf<ConflictView?>(null) }
-    val conflitti = remember(revisione, esitoSync) { container.sync.conflitti() }
+    val conflitti by produceState(
+        initialValue = emptyList<ConflictView>(),
+        revTotale, esitoSync,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.sync.conflitti()
+        }
+    }
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
-    val elencoConti = remember(revisione) { conti.overview() }
-    val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
-
-    val riepilogo = remember(intervallo, filtro, revisione) { home.summary(intervallo, filtro.ids) }
-    val precedente = remember(periodo) { periodo.previous(dataOggi) }
-    val riepilogoPrima = remember(precedente, filtro, revisione) {
-        precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
+    val elencoConti by produceState(
+        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, needingOpeningBalance = emptyList()),
+        revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            val baseOverview = conti.overview()
+            value = baseOverview
+            val esteri = baseOverview.all.filter { it.currency != baseOverview.baseCurrency }.map { it.currency }.toSet()
+            if (esteri.isNotEmpty()) {
+                container.exchangeRates.aggiornaTassiValute(esteri, baseOverview.baseCurrency)
+                value = conti.overview()
+            }
+        }
     }
-    val saldo = remember(filtro, revisione) { conti.balanceFor(filtro.ids) }
-    val giroconti = remember(intervallo, filtro, revisione) { home.transfers(intervallo, filtro.ids) }
-    val andamento = remember(intervallo, revisione, sezione) {
-        if (sezione == SezioneHome.PATRIMONIO) conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
-        else emptyList()
+    val simboli by produceState(
+        initialValue = emptyMap<String, String>(),
+        revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
+        }
+    }
+
+    val riepilogo by produceState(
+        initialValue = HomeSummary(intervallo, 0, 0, emptyList(), emptyList(), 0),
+        intervallo, filtro, revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = home.summary(intervallo, filtro.ids)
+        }
+    }
+    val precedente = remember(periodo) { periodo.previous(dataOggi) }
+    val riepilogoPrima by produceState<HomeSummary?>(
+        initialValue = null,
+        precedente, filtro, revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
+        }
+    }
+    val saldo by produceState(
+        initialValue = SelectedBalance(0, "EUR", 0, 0, emptyList()),
+        filtro, revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.balanceFor(filtro.ids)
+        }
+    }
+    val giroconti by produceState(
+        initialValue = emptyList<TransferRow>(),
+        intervallo, filtro, revTotale,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = home.transfers(intervallo, filtro.ids)
+        }
+    }
+    val andamento by produceState(
+        initialValue = emptyList<PatrimonioPunto>(),
+        intervallo, revTotale, sezione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = if (sezione == SezioneHome.PATRIMONIO) conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
+            else emptyList()
+        }
     }
 
     fun cambiaPeriodo(nuovo: PeriodSelection) {
-        periodo = nuovo
+        onPeriodoCambia(nuovo)
         categoriaAperta = null
     }
 
@@ -186,49 +295,166 @@ fun HomeScreen(
         categoriaAperta = null
     }
 
+    var menuStrumenti by remember { mutableStateOf(false) }
+    var menuAccount by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text("MyBudget", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            // BRAND E STATO ACCOUNT
+            Column(Modifier.padding(end = 16.dp)) {
+                Text("MyBudget", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    emailAccount ?: "Nessun account collegato — i dati restano su questo computer",
+                    emailAccount ?: "Locale (questo computer)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+
+            // NAVIGAZIONE PRINCIPALE (con scroll orizzontale di sicurezza)
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onGriglia) {
+                    Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Griglia", maxLines = 1, softWrap = false)
+                }
+                TextButton(onClick = onStatistiche) {
+                    Icon(Icons.Rounded.Insights, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Statistiche", maxLines = 1, softWrap = false)
+                }
+                TextButton(onClick = onBudget) {
+                    Icon(Icons.Rounded.TrackChanges, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Budget", maxLines = 1, softWrap = false)
+                }
+                TextButton(onClick = onEsporta) {
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Esporta", maxLines = 1, softWrap = false)
+                }
+                Box {
+                    TextButton(onClick = { menuStrumenti = true }) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Strumenti ▾", maxLines = 1, softWrap = false)
+                    }
+                    DropdownMenu(expanded = menuStrumenti, onDismissRequest = { menuStrumenti = false }) {
+                        DropdownMenuItem(
+                            text = { Text("🔍 Cerca e filtri...") },
+                            onClick = { menuStrumenti = false; onCerca() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🔄 Movimenti ricorrenti...") },
+                            onClick = { menuStrumenti = false; onRicorrenti() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🤝 Crediti e rimborsi...") },
+                            onClick = { menuStrumenti = false; onCrediti() },
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("📥 Importa da file Excel / CSV...") },
+                            onClick = { menuStrumenti = false; onImporta() },
+                        )
+                    }
+                }
+            }
+
+            // AZIONI RAPIDE & GESTIONE
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { onNuovaTransazione(dataOggi, sezione.tipo) },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Nuovo", maxLines = 1, softWrap = false)
+                }
+
+                TextButton(onClick = onGestione) {
+                    Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Gestione", maxLines = 1, softWrap = false)
+                }
+
+                if (emailAccount != null) {
+                    TextButton(onClick = onSincronizza, enabled = !syncInCorso) {
+                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (syncInCorso) "Sync…" else "Sincronizza", maxLines = 1, softWrap = false)
+                    }
+                    Box {
+                        IconButton(onClick = { menuAccount = true }) {
+                            Icon(Icons.Rounded.AccountCircle, contentDescription = "Account", modifier = Modifier.size(24.dp))
+                        }
+                        DropdownMenu(expanded = menuAccount, onDismissRequest = { menuAccount = false }) {
+                            DropdownMenuItem(
+                                text = { Text(emailAccount, fontWeight = FontWeight.SemiBold) },
+                                enabled = false,
+                                onClick = {},
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Esci dall'account") },
+                                onClick = { menuAccount = false; onEsci() },
+                            )
+                        }
+                    }
+                } else {
+                    TextButton(onClick = onAccedi) {
+                        Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Accedi", maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        esitoSync?.let { esito ->
+            val err = esito.errore
+            if (err != null) {
+                val eConflittoArchivio = err.contains("Questo account usa già un altro archivio")
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    if (eConflittoArchivio) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = onForzaSincronizzaComeBase, enabled = !syncInCorso) {
+                            Text("⭐ Imposta questo computer come archivio principale Cloud (sovrascrivi)")
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    when {
+                        !esito.qualcosaEFatto -> "Sincronizzato: era già tutto allineato."
+                        else -> "Sincronizzato: ${esito.spedite} mandati, ${esito.ricevute} ricevuti." +
+                            (if (esito.inCoda > 0) " ${esito.inCoda} ancora in coda." else "")
+                    },
+                    Modifier.padding(horizontal = 28.dp, vertical = 4.dp).fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { onNuovaTransazione(dataOggi, sezione.tipo) }) { Text("+  Nuovo movimento") }
-                TextButton(onClick = onGriglia) { Text("Griglia") }
-                TextButton(onClick = onGestione) { Text("Gestione") }
-                TextButton(onClick = onBudget) { Text("Budget") }
-                TextButton(onClick = onEsporta) { Text("Esporta") }
-                TextButton(onClick = onImporta) { Text("Importa storico") }
-                TextButton(onClick = onRimborsi) { Text("Rimborsi dello storico") }
-                if (emailAccount != null) {
-                    TextButton(onClick = onSincronizza, enabled = !syncInCorso) {
-                        Text(if (syncInCorso) "Sincronizzo…" else "Sincronizza")
-                    }
-                }
-                if (emailAccount != null) TextButton(onClick = onEsci) { Text("Esci") }
-                else TextButton(onClick = onAccedi) { Text("Accedi con Google") }
-            }
-        }
-        esitoSync?.let { esito ->
-            Text(
-                esito.errore ?: when {
-                    !esito.qualcosaEFatto -> "Sincronizzato: era già tutto allineato."
-                    else -> "Sincronizzato: ${esito.spedite} mandati, ${esito.ricevute} ricevuti." +
-                        (if (esito.inCoda > 0) " ${esito.inCoda} ancora in coda." else "")
-                },
-                Modifier.padding(horizontal = 28.dp, vertical = 4.dp).fillMaxWidth(),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (esito.errore != null) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         if (righeBloccate.isNotEmpty()) {
             Text(
@@ -361,58 +587,67 @@ fun HomeScreen(
             )
         }
 
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            Column(
-                Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-            ) {
-                PannelloPeriodo(periodo = periodo, oggi = dataOggi, onPeriodo = ::cambiaPeriodo)
-                Spacer(Modifier.height(18.dp))
-                PannelloSaldo(
-                    filtro = filtro, elenco = elencoConti, saldo = saldo, riepilogo = riepilogo,
-                    simboli = simboli, onFiltro = ::cambiaFiltro,
-                )
-                Spacer(Modifier.height(18.dp))
-                SelettoreSezione(sezione, ::cambiaSezione)
-            }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val larghezzaFinestra = maxWidth
+            var colonnaSinistra by remember { mutableStateOf(if (larghezzaFinestra < 1050.dp) 290.dp else 320.dp) }
+            var colonnaCategorie by remember { mutableStateOf(if (larghezzaFinestra < 1150.dp) 330.dp else 380.dp) }
 
-            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.width(colonnaSinistra).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    PannelloPeriodo(periodo = periodo, oggi = dataOggi, onPeriodo = ::cambiaPeriodo)
+                    Spacer(Modifier.height(18.dp))
+                    PannelloSaldo(
+                        filtro = filtro, elenco = elencoConti, saldo = saldo, riepilogo = riepilogo,
+                        simboli = simboli, onFiltro = ::cambiaFiltro,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    SelettoreSezione(sezione, ::cambiaSezione)
+                }
 
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                when (sezione) {
-                    SezioneHome.GIROCONTI -> ListaGiroconti(giroconti)
+                DivisoreRidimensionabile { delta ->
+                    colonnaSinistra = (colonnaSinistra + delta).coerceIn(260.dp, 450.dp)
+                }
 
-                    SezioneHome.PATRIMONIO -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Column(Modifier.padding(24.dp).widthIn(max = 720.dp)) {
-                            PannelloPatrimonio(
-                                elenco = elencoConti,
-                                andamento = andamento,
-                                simbolo = simboli[elencoConti.baseCurrency] ?: elencoConti.baseCurrency,
-                                filtroAttivo = filtro != FiltroConti.Tutti,
-                            )
-                        }
-                    }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when (sezione) {
+                        SezioneHome.GIROCONTI -> ListaGiroconti(giroconti, onApriTransazione)
 
-                    SezioneHome.USCITE, SezioneHome.ENTRATE -> {
-                        val entrate = sezione == SezioneHome.ENTRATE
-                        val fette = if (entrate) riepilogo.incomeByCategory else riepilogo.expenseByCategory
-                        val totale = if (entrate) riepilogo.income else riepilogo.expense
-                        val totalePrima = riepilogoPrima?.let { if (entrate) it.income else it.expense }
-
-                        Row(Modifier.fillMaxSize()) {
-                            Column(Modifier.width(420.dp).fillMaxHeight()) {
-                                ElencoCategorie(
-                                    fette = fette,
-                                    totale = totale,
-                                    precedenteNome = precedente?.describe(dataOggi),
-                                    totalePrima = totalePrima,
-                                    entrate = entrate,
-                                    selezionata = categoriaAperta,
-                                    onSeleziona = { categoriaAperta = it },
+                        SezioneHome.PATRIMONIO -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Column(Modifier.padding(24.dp).widthIn(max = 720.dp)) {
+                                PannelloPatrimonio(
+                                    elenco = elencoConti,
+                                    andamento = andamento,
+                                    simbolo = simboli[elencoConti.baseCurrency] ?: elencoConti.baseCurrency,
+                                    filtroAttivo = filtro != FiltroConti.Tutti,
                                 )
                             }
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                        }
+
+                        SezioneHome.USCITE, SezioneHome.ENTRATE -> {
+                            val entrate = sezione == SezioneHome.ENTRATE
+                            val fette = if (entrate) riepilogo.incomeByCategory else riepilogo.expenseByCategory
+                            val totale = if (entrate) riepilogo.income else riepilogo.expense
+                            val totalePrima = riepilogoPrima?.let { if (entrate) it.income else it.expense }
+
+                            Row(Modifier.fillMaxSize()) {
+                                Column(Modifier.width(colonnaCategorie).fillMaxHeight()) {
+                                    ElencoCategorie(
+                                        fette = fette,
+                                        totale = totale,
+                                        precedenteNome = precedente?.describe(dataOggi),
+                                        totalePrima = totalePrima,
+                                        entrate = entrate,
+                                        selezionata = categoriaAperta,
+                                        onSeleziona = { categoriaAperta = it },
+                                    )
+                                }
+                                DivisoreRidimensionabile { delta ->
+                                    colonnaCategorie = (colonnaCategorie + delta).coerceIn(280.dp, 550.dp)
+                                }
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
                                 val aperta = categoriaAperta
                                 if (aperta == null) {
                                     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -424,12 +659,13 @@ fun HomeScreen(
                                     }
                                 } else {
                                     DettaglioCategoriaPane(
+                                        container = container,
                                         home = home,
                                         categorie = categorie,
                                         categoria = aperta,
                                         intervallo = intervallo,
                                         filtro = filtro,
-                                        revisione = revisione,
+                                        revisione = revTotale,
                                         entrate = entrate,
                                         periodoTesto = periodo.describe(dataOggi),
                                         onChiudi = { categoriaAperta = null },
@@ -444,6 +680,7 @@ fun HomeScreen(
             }
         }
     }
+}
 }
 
 // =============================================================================
@@ -478,25 +715,32 @@ private fun PannelloPeriodo(
     Text(
         "PERIODO", style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, softWrap = false,
     )
     Spacer(Modifier.height(6.dp))
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Period.primary.forEach { p ->
                     SchedaPeriodo(
                         testo = p.label,
                         selezionata = scelto?.period == p,
                         onClick = { onPeriodo(PeriodSelection.Calendar(p)) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-                Box {
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                Box(Modifier.fillMaxWidth()) {
                     SchedaPeriodo(
-                        testo = "Periodo",
+                        testo = "Altro periodo ▾",
                         selezionata = altroAttivo,
                         onClick = { menuAperto = true },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(expanded = menuAperto, onDismissRequest = { menuAperto = false }) {
                         Period.secondary.forEach { p ->
@@ -508,6 +752,8 @@ private fun PannelloPeriodo(
                                         fontWeight = if (attivo) FontWeight.Bold else FontWeight.Normal,
                                         color = if (attivo) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 },
                                 onClick = { menuAperto = false; onPeriodo(PeriodSelection.Calendar(p)) },
@@ -522,6 +768,8 @@ private fun PannelloPeriodo(
                                     fontWeight = if (attivo) FontWeight.Bold else FontWeight.Normal,
                                     color = if (attivo) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             },
                             onClick = { menuAperto = false; scegliIntervallo = true },
@@ -540,20 +788,64 @@ private fun PannelloPeriodo(
 }
 
 @Composable
-private fun SchedaPeriodo(testo: String, selezionata: Boolean, onClick: () -> Unit) {
+private fun SchedaPeriodo(
+    testo: String,
+    selezionata: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val tinta = if (selezionata) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
-        Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 8.dp).width(IntrinsicSize.Max),
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(testo, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal, color = tinta, maxLines = 1)
-        Spacer(Modifier.height(5.dp))
+        Text(
+            testo,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
+            color = tinta,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
         Box(
             Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
                 .background(if (selezionata) tinta else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun DivisoreRidimensionabile(
+    onTrascina: (Dp) -> Unit,
+) {
+    val density = LocalDensity.current
+
+    Box(
+        Modifier
+            .width(9.dp)
+            .fillMaxHeight()
+            .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)))
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, dragAmount ->
+                    change.consume()
+                    val deltaDp = with(density) { dragAmount.toDp() }
+                    onTrascina(deltaDp)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant)
         )
     }
 }
@@ -675,7 +967,7 @@ private fun TendinaConti(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(filtro.etichetta, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(filtro.etichetta, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
             Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
@@ -717,12 +1009,13 @@ private fun TendinaConti(
 @Composable
 private fun Colonna(etichetta: String, valore: Long, positivo: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 4.dp)) {
-        Text(etichetta.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(etichetta.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Spacer(Modifier.height(4.dp))
         Text(
             importo(valore), style = MaterialTheme.typography.titleMedium,
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
             color = if (positivo) verde() else MaterialTheme.colorScheme.error,
+            maxLines = 1, softWrap = false,
         )
     }
 }
@@ -744,6 +1037,8 @@ private fun SelettoreSezione(sezione: SezioneHome, onCambia: (SezioneHome) -> Un
                     s.etichetta,
                     fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selezionata) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             Spacer(Modifier.height(2.dp))
@@ -864,14 +1159,15 @@ private fun RigaCategoria(fetta: CategorySlice, posizione: Int, totale: Long, se
                     IconaTonda(fetta.icon, tinta)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(fetta.name, fontWeight = FontWeight.Medium)
+                        Text(fetta.name, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                         Text(
                             "${fetta.movements} mov. · media ${importo(fetta.averagePerMovement)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, softWrap = false,
                         )
                     }
                 }
-                Text(importo(fetta.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                Text(importo(fetta.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -905,6 +1201,7 @@ private fun NienteQui(testo: String) {
 
 @Composable
 private fun DettaglioCategoriaPane(
+    container: AppContainer,
     home: HomeRepository,
     categorie: CategoryService,
     categoria: CategorySlice,
@@ -917,12 +1214,19 @@ private fun DettaglioCategoriaPane(
     onRicategorizzate: () -> Unit,
     onApriTransazione: (String) -> Unit,
 ) {
-    val righe = remember(categoria, intervallo, filtro, revisione) {
-        home.transactions(intervallo, categoria.categoryId, filtro.ids)
-            .filter { if (entrate) it.amountBase > 0 else it.amountBase < 0 }
+    val righe by produceState(
+        initialValue = emptyList<TxnRow>(),
+        categoria, intervallo, filtro, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = home.transactions(intervallo, categoria.categoryId, filtro.ids)
+                .filter { if (entrate) it.amountBase > 0 else it.amountBase < 0 }
+        }
     }
     var selezione by remember(categoria) { mutableStateOf(emptySet<String>()) }
     var scegliCategoria by remember(categoria) { mutableStateOf(false) }
+    var transazioneDaEliminare by remember(categoria) { mutableStateOf<TxnRow?>(null) }
+    var confermaEliminaBulk by remember(categoria) { mutableStateOf(false) }
     var esito by remember(categoria) { mutableStateOf<String?>(null) }
 
     if (scegliCategoria) {
@@ -937,6 +1241,47 @@ private fun DettaglioCategoriaPane(
                 selezione = emptySet()
                 esito = "$quante " + (if (quante == 1) "movimento spostato" else "movimenti spostati") + " in " + nuova.name + "."
                 onRicategorizzate()
+            },
+        )
+    }
+
+    transazioneDaEliminare?.let { t ->
+        AlertDialog(
+            onDismissRequest = { transazioneDaEliminare = null },
+            title = { Text("Eliminare il movimento?") },
+            text = { Text("Il movimento '${t.note?.takeIf { it.isNotBlank() } ?: "senza nota"}' verrà eliminato definitivamente.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    container.transactions.delete(t.txnId)
+                    container.autoSync.segnala()
+                    transazioneDaEliminare = null
+                    onRicategorizzate()
+                }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { transazioneDaEliminare = null }) { Text("Annulla") }
+            },
+        )
+    }
+
+    if (confermaEliminaBulk) {
+        AlertDialog(
+            onDismissRequest = { confermaEliminaBulk = false },
+            title = { Text("Eliminare i movimenti selezionati?") },
+            text = { Text("Verranno eliminati ${selezione.size} movimenti selezionati. L'operazione non si annulla.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    selezione.forEach { id -> container.transactions.delete(id) }
+                    container.autoSync.segnala()
+                    val quanti = selezione.size
+                    selezione = emptySet()
+                    confermaEliminaBulk = false
+                    esito = "$quanti movimenti eliminati."
+                    onRicategorizzate()
+                }) { Text("Elimina tutti", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confermaEliminaBulk = false }) { Text("Annulla") }
             },
         )
     }
@@ -969,13 +1314,21 @@ private fun DettaglioCategoriaPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("${selezione.size} selezionati", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
-                        Spacer(Modifier.width(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { selezione = emptySet() }) { Text("Deseleziona") }
                         Button(onClick = { scegliCategoria = true }) { Text("Sposta in…") }
+                        Button(
+                            onClick = { confermaEliminaBulk = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        ) { Text("Elimina (${selezione.size})") }
                     }
                 }
             }
+        }
+
+        val dataOggi = remember { oggi() }
+        val perGiorno = remember(righe) {
+            righe.groupBy { it.date }.toList().sortedByDescending { it.first }
         }
 
         LazyColumn(
@@ -985,34 +1338,75 @@ private fun DettaglioCategoriaPane(
         ) {
             if (righe.isEmpty()) {
                 item { NienteQui("Nessun movimento") }
-            }
-            items(righe, key = { it.txnId }) { riga ->
-                RigaMovimento(
-                    riga = riga,
-                    scelta = riga.txnId in selezione,
-                    onClick = {
-                        selezione = if (riga.txnId in selezione) selezione - riga.txnId else selezione + riga.txnId
-                    },
-                    onApri = { onApriTransazione(riga.txnId) },
-                )
+            } else {
+                perGiorno.forEach { (giorno, righeGiorno) ->
+                    val subtotaleGiorno = righeGiorno.sumOf { it.amountBase }
+                    item(key = "hdr_${giorno}") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                etichettaGiornoIntelligente(giorno, dataOggi),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            if (subtotaleGiorno != 0L) {
+                                Text(
+                                    importoConSegno(subtotaleGiorno),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (subtotaleGiorno > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                )
+                            }
+                        }
+                    }
+                    items(righeGiorno, key = { it.txnId }) { riga ->
+                        RigaMovimento(
+                            riga = riga,
+                            scelta = riga.txnId in selezione,
+                            onToggleScelta = {
+                                selezione = if (riga.txnId in selezione) selezione - riga.txnId else selezione + riga.txnId
+                            },
+                            onApri = { onApriTransazione(riga.txnId) },
+                            onElimina = { transazioneDaEliminare = riga },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit, onApri: () -> Unit) {
+private fun RigaMovimento(
+    riga: TxnRow,
+    scelta: Boolean,
+    onToggleScelta: () -> Unit,
+    onApri: () -> Unit,
+    onElimina: () -> Unit,
+) {
     Card(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onDoubleClick = onApri),
+        Modifier.fillMaxWidth().clickable { onApri() },
         colors = CardDefaults.cardColors(
-            containerColor = if (scelta) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = if (scelta) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ),
     ) {
-        Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (scelta) "☑" else "☐", Modifier.padding(end = 12.dp))
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = scelta,
+                onCheckedChange = { onToggleScelta() },
+            )
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.Medium)
+                Text(riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
                         dataItaliana(riga.date),
@@ -1023,13 +1417,13 @@ private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit, on
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (riga.tags.isNotEmpty()) {
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         riga.tags.forEach { tag ->
                             Box(
                                 Modifier.clip(RoundedCornerShape(6.dp))
                                     .background((coloreDaHex(tag.color) ?: MaterialTheme.colorScheme.secondaryContainer).copy(alpha = 0.22f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(tag.name, style = MaterialTheme.typography.labelSmall)
                             }
@@ -1038,33 +1432,70 @@ private fun RigaMovimento(riga: TxnRow, scelta: Boolean, onClick: () -> Unit, on
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Text(importo(kotlin.math.abs(riga.amountBase)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(importo(kotlin.math.abs(riga.amountBase)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onApri) { Text("Modifica") }
+                TextButton(onClick = onElimina) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
 }
 
-/** Il modulo per scegliere dove spostare le righe selezionate. */
 @Composable
 internal fun SelettoreCategoriaDialog(
     albero: List<CategoryNode>,
     quanti: Int,
+    titolo: String = if (quanti > 0) "Sposta in" else "Scegli categoria",
     onChiudi: () -> Unit,
     onScegli: (CategoryNode) -> Unit,
 ) {
+    var cerca by remember { mutableStateOf("") }
+    val alberoFiltrato = remember(albero, cerca) {
+        if (cerca.isBlank()) albero
+        else albero.mapNotNull { famiglia ->
+            val figliaCorrispondenti = famiglia.children.filter { it.name.contains(cerca, ignoreCase = true) }
+            val famigliaCorrisponde = famiglia.name.contains(cerca, ignoreCase = true)
+            if (famigliaCorrisponde) {
+                famiglia
+            } else if (figliaCorrispondenti.isNotEmpty()) {
+                famiglia.copy(children = figliaCorrispondenti)
+            } else null
+        }
+    }
+
     Dialog(onDismissRequest = onChiudi) {
-        Surface(Modifier.widthIn(min = 380.dp, max = 460.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.widthIn(min = 380.dp, max = 460.dp).heightIn(max = 580.dp), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(20.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sposta in", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = onChiudi) { Text("Chiudi") }
                 }
-                Text(
-                    "$quanti " + (if (quanti == 1) "movimento" else "movimenti") + " da spostare.",
-                    Modifier.padding(bottom = 8.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (quanti > 0) {
+                    Text(
+                        "$quanti " + (if (quanti == 1) "movimento" else "movimenti") + " da spostare.",
+                        Modifier.padding(bottom = 6.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = cerca,
+                    onValueChange = { cerca = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Cerca categoria...", style = MaterialTheme.typography.bodyMedium) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (cerca.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { cerca = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Cancella", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else null,
                 )
+                Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(albero, key = { it.id }) { famiglia ->
+                    items(alberoFiltrato, key = { it.id }) { famiglia ->
                         val tinta = coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary
                         Column {
                             Row(
@@ -1089,6 +1520,16 @@ internal fun SelettoreCategoriaDialog(
                             }
                         }
                     }
+                    if (alberoFiltrato.isEmpty()) {
+                        item {
+                            Text(
+                                "Nessuna categoria trovata",
+                                Modifier.padding(24.dp).fillMaxWidth(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1100,7 +1541,7 @@ internal fun SelettoreCategoriaDialog(
 // =============================================================================
 
 @Composable
-private fun ListaGiroconti(giroconti: List<TransferRow>) {
+private fun ListaGiroconti(giroconti: List<TransferRow>, onApriTransazione: (String) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
@@ -1116,14 +1557,14 @@ private fun ListaGiroconti(giroconti: List<TransferRow>) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(giroconti, key = { it.txnId }) { g -> RigaGiroconto(g) }
+            items(giroconti, key = { it.txnId }) { g -> RigaGiroconto(g, onApri = { onApriTransazione(g.txnId) }) }
         }
     }
 }
 
 @Composable
-private fun RigaGiroconto(g: TransferRow) {
-    Card(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+private fun RigaGiroconto(g: TransferRow, onApri: () -> Unit) {
+    Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable { onApri() }) {
         Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1137,7 +1578,10 @@ private fun RigaGiroconto(g: TransferRow) {
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Text(importo(g.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(importo(g.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onApri) { Text("Modifica") }
+            }
         }
     }
 }
@@ -1170,11 +1614,74 @@ private fun PannelloPatrimonio(
                 )
             }
 
+            if (elenco.foreignHoldings.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "VALUTE ESTERE (CONVERTITE CON TASSI BCE)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.height(6.dp))
+                elenco.foreignHoldings.forEach { holding ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                holding.currency,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            val rate = holding.rateToBase
+                            if (rate != null) {
+                                val roundedRate = kotlin.math.round(rate * 10000.0) / 10000.0
+                                Text(
+                                    "1 ${holding.currency} ≈ $roundedRate ${elenco.baseCurrency}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                importo(holding.nativeTotal, holding.currency, holding.currency),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            val converted = holding.convertedBaseTotal
+                            if (converted != null) {
+                                Text(
+                                    "≈ " + importo(converted, elenco.baseCurrency, simbolo),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tintaLiquidita,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (elenco.outsideBaseCurrency.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "${elenco.outsideBaseCurrency.size} conti in un'altra valuta restano fuori da questi due totali.",
+                    "${elenco.outsideBaseCurrency.size} conti in valuta estera non hanno un tasso disponibile e restano fuori dai totali.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, softWrap = false,
                 )
             }
 
@@ -1189,15 +1696,17 @@ private fun PannelloPatrimonio(
 @Composable
 private fun NumeroGrande(etichetta: String, valore: Long, valuta: String, simbolo: String, tinta: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(tinta))
             Spacer(Modifier.width(8.dp))
-            Text(etichetta, style = MaterialTheme.typography.bodyMedium)
+            Text(etichetta, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
         }
+        Spacer(Modifier.width(12.dp))
         Text(
             importo(valore, valuta, simbolo), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
             color = if (valore < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1, softWrap = false,
         )
     }
 }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 class AutoSyncTrigger(
     private val scope: CoroutineScope,
     private val ritardoMs: Long = 3_000L,
+    private val onCompletato: ((SyncReport) -> Unit)? = null,
     private val sincronizza: suspend () -> SyncReport,
 ) {
     private var lavoro: Job? = null
@@ -27,7 +28,8 @@ class AutoSyncTrigger(
         lavoro?.cancel()
         lavoro = scope.launch {
             delay(ritardoMs)
-            sincronizza()
+            val report = sincronizza()
+            onCompletato?.invoke(report)
         }
     }
 }

@@ -10,6 +10,8 @@ import it.mybudget.core.db.openDatabase
 import it.mybudget.core.export.EsitoExport
 import it.mybudget.core.export.ExportRepository
 import it.mybudget.core.export.ExportService
+import it.mybudget.core.export.ModalitaGiroconti
+import it.mybudget.core.export.RaggruppamentoConti
 import it.mybudget.core.export.TipoExport
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.importer.ImportAnalyzer
@@ -261,6 +263,55 @@ class ExportTest {
         assertEquals(straniero.currency, estratto.valuta)
         assertTrue(estratto.esclusi.isEmpty())
         assertEquals(straniero.balance, estratto.saldoFinale)
+    }
+
+    @Test
+    fun `l estratto conto con piu valute crea sezioni separate per ciascuna valuta`() {
+        val dati = ExportRepository(db, ledgerId)
+        val estratto = dati.estrattoConto(emptySet(), tuttoIlTempo, "Tutti")!!
+        assertTrue(estratto.sezioniValuta.size >= 2, "deve contenere almeno 2 sezioni valuta (es. EUR e USD)")
+        val eur = estratto.sezioniValuta.first { it.valuta == "EUR" }
+        assertEquals("EUR", eur.valuta)
+        val nonEur = estratto.sezioniValuta.filter { it.valuta != "EUR" }
+        assertTrue(nonEur.isNotEmpty(), "devono esserci sezioni per le valute non-EUR")
+        nonEur.forEach { sez ->
+            assertTrue(sez.conti.all { it.currency == sez.valuta })
+            assertEquals(sez.saldoIniziale + sez.righe.sumOf { it.importo }, sez.saldoFinale)
+        }
+    }
+
+    @Test
+    fun `l opzione escludi giroconti rimuove tutti i transfer dal flusso dell estratto`() {
+        val dati = ExportRepository(db, ledgerId)
+        val estrattoStandard = dati.estrattoConto(emptySet(), tuttoIlTempo, "Tutti", ModalitaGiroconti.INCLUDI)!!
+        val haGiroconti = estrattoStandard.righe.any { it.tipo == TxnKind.TRANSFER }
+        assertTrue(haGiroconti, "il dataset di prova deve contenere almeno un giroconto")
+
+        val estrattoSenzaGiro = dati.estrattoConto(emptySet(), tuttoIlTempo, "Tutti", ModalitaGiroconti.ESCLUDI)!!
+        assertTrue(estrattoSenzaGiro.righe.none { it.tipo == TxnKind.TRANSFER }, "nessun giroconto deve essere presente")
+        assertTrue(estrattoSenzaGiro.girocontiSeparati.isEmpty())
+        assertTrue(estrattoSenzaGiro.righe.size < estrattoStandard.righe.size)
+    }
+
+    @Test
+    fun `l opzione sezione separata isola i giroconti in una tabella dedicata`() {
+        val dati = ExportRepository(db, ledgerId)
+        val estrattoSeparati = dati.estrattoConto(emptySet(), tuttoIlTempo, "Tutti", ModalitaGiroconti.SEZIONE_SEPARATA)!!
+        assertTrue(estrattoSeparati.righe.none { it.tipo == TxnKind.TRANSFER }, "le righe principali non devono contenere giroconti")
+        assertTrue(estrattoSeparati.girocontiSeparati.isNotEmpty(), "i giroconti devono essere nella sezione dedicata")
+        assertTrue(estrattoSeparati.girocontiSeparati.all { it.tipo == TxnKind.TRANSFER })
+    }
+
+    @Test
+    fun `l opzione dividi per conto crea sottosezioni per ciascun conto con saldi coerenti`() {
+        val dati = ExportRepository(db, ledgerId)
+        val estrattoDiviso = dati.estrattoConto(emptySet(), tuttoIlTempo, "Tutti", raggruppamento = RaggruppamentoConti.DIVISI_PER_CONTO)!!
+        val sezioneEur = estrattoDiviso.sezioniValuta.first { it.valuta == "EUR" }
+        assertTrue(sezioneEur.sottoSezioniConto.size > 1, "deve avere sottosezioni per ciascun conto EUR")
+        sezioneEur.sottoSezioniConto.forEach { sotto ->
+            assertEquals(sotto.saldoIniziale + sotto.righe.sumOf { it.importo }, sotto.saldoFinale)
+            assertEquals(sotto.conto.balance, sotto.saldoFinale)
+        }
     }
 
     // --------------------------------------------------- l'estratto per debitore

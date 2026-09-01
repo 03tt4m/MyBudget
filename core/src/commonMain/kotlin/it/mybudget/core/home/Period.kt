@@ -88,10 +88,12 @@ enum class Period(val label: String, val primary: Boolean = false) {
         /** Gli altri, che stanno dietro alla voce "Periodo". */
         val secondary: List<Period> get() = entries.filterNot { it.primary }
 
-        internal fun mese(numero: Int): String = listOf(
+        val nomiMesi: List<String> = listOf(
             "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
             "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
-        )[numero - 1]
+        )
+
+        fun mese(numero: Int): String = nomiMesi[numero - 1]
     }
 }
 
@@ -196,6 +198,24 @@ sealed interface PeriodSelection {
                 corrente.from.minusDays(giorni.toLong()),
                 corrente.from.minusDays(1),
             )
+        }
+    }
+
+    companion object {
+        /**
+         * Crea un periodo di calendario puntato a un mese e anno specifici.
+         */
+        fun ofMonth(year: Int, monthNumber: Int, today: LocalDate): PeriodSelection.Calendar {
+            val currentMonthIndex = today.year * 12 + (today.monthNumber() - 1)
+            val targetMonthIndex = year * 12 + (monthNumber - 1)
+            return PeriodSelection.Calendar(Period.MONTH, offset = targetMonthIndex - currentMonthIndex)
+        }
+
+        /**
+         * Crea un periodo di calendario puntato a un anno specifico.
+         */
+        fun ofYear(year: Int, today: LocalDate): PeriodSelection.Calendar {
+            return PeriodSelection.Calendar(Period.YEAR, offset = year - today.year)
         }
     }
 }

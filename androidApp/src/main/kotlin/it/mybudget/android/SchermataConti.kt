@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -33,6 +35,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -43,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,14 +70,12 @@ import it.mybudget.core.account.AdjustmentResult
 import it.mybudget.core.account.OpeningBalance
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /**
  * I conti: elenco, saldi e la schermata del singolo conto.
- *
- * E' la prima cosa da sistemare dopo l'import, perche' i conti arrivati dallo
- * storico non hanno un saldo iniziale: Intesa risulta a meno duemilanovecento
- * euro, e finche' resta cosi' nessun totale e' credibile.
  */
 @Composable
 fun SchermataConti(
@@ -81,18 +83,27 @@ fun SchermataConti(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    // Ogni scrittura alza il contatore e fa rileggere l'elenco. E' lo stesso
-    // meccanismo della home: sara' un Flow quando il core ne avra' uno.
     var revisione by remember { mutableIntStateOf(0) }
     var apertoId by remember { mutableStateOf<String?>(null) }
     var nuovoConto by remember { mutableStateOf(false) }
 
-    val elenco = remember(revisione) { conti.overview() }
-    val simboli = remember { conti.currencies().associate { it.code to (it.symbol ?: it.code) } }
+    val elenco by produceState(
+        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.overview()
+        }
+    }
+    val simboli by produceState(
+        initialValue = emptyMap<String, String>(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
+        }
+    }
 
-    // L'ordine mentre si trascina vive qui e non a database: il dito si muove
-    // molto piu' spesso di quanto abbia senso scrivere, e l'elenco deve seguirlo
-    // subito. Si salva quando si lascia.
     var ordine by remember(elenco) {
         mutableStateOf(elenco.active.associate { it.typeId to it.accounts.map { c -> c.id } })
     }
@@ -105,8 +116,6 @@ fun SchermataConti(
         chiaveValida = { it is String && it in gruppoDi },
         onSposta = { da, a ->
             val tipo = gruppoDi[da]
-            // Solo fra pari: un conto che scavalcasse l'intestazione finirebbe
-            // in un'altra sezione, dove il suo posto non vuol dire piu' niente.
             if (tipo == null || tipo != gruppoDi[a]) false
             else {
                 val dentro = ordine[tipo].orEmpty().toMutableList()
@@ -158,8 +167,12 @@ fun SchermataConti(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { nuovoConto = true }) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
+            FloatingActionButton(
+                onClick = { nuovoConto = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Nuovo conto", Modifier.size(28.dp))
             }
         },
     ) { padding ->
@@ -294,12 +307,24 @@ private fun Patrimonio(elenco: AccountsOverview, simboli: Map<String, String>) {
                     Modifier.weight(1f),
                 )
             }
-            if (elenco.outsideBaseCurrency.isNotEmpty()) {
+            if (elenco.foreignHoldings.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Esclusi dai totali: " +
-                        elenco.outsideBaseCurrency.joinToString(", ") { "${it.name} (${it.currency})" } +
-                        ". Senza tassi di cambio non si sommano.",
+                    "Valute estere incluse: " +
+                        elenco.foreignHoldings.joinToString(" · ") { h ->
+                            val cvt = h.convertedBaseTotal
+                            "${importo(h.nativeTotal, h.currency, h.currency)} (${h.currency})" +
+                                if (cvt != null) " ≈ ${importo(cvt, elenco.baseCurrency, simbolo)}" else ""
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (elenco.outsideBaseCurrency.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Esclusi dai totali (manca tasso): " +
+                        elenco.outsideBaseCurrency.joinToString(", ") { "${it.name} (${it.currency})" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -476,11 +501,17 @@ private fun SchedaConto(
     onSalvato: () -> Unit,
     onIndietro: () -> Unit,
 ) {
-    val tipi = remember { conti.types() }
-    val valute = remember { conti.currencies() }
+    val tipi = remember(conto) { conti.types() }
+    val valute = remember(conto) { conti.currencies() }
 
     var nome by remember(conto) { mutableStateOf(conto?.name.orEmpty()) }
-    var tipoId by remember(conto) { mutableStateOf(conto?.typeId ?: tipi.firstOrNull()?.id.orEmpty()) }
+    var tipoId by remember(conto, tipi) {
+        val initialId = conto?.typeId ?: tipi.firstOrNull()?.id.orEmpty()
+        mutableStateOf(initialId)
+    }
+    if (tipoId.isBlank() && tipi.isNotEmpty()) {
+        tipoId = tipi.first().id
+    }
     var valuta by remember(conto) { mutableStateOf(conto?.currency ?: "EUR") }
     var colore by remember(conto) { mutableStateOf(conto?.color) }
     var icona by remember(conto) { mutableStateOf(conto?.icon) }
@@ -639,22 +670,39 @@ private fun SchedaConto(
         }
 
         item {
-            Etichetta("Tipo")
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                tipi.forEach { tipo ->
-                    FilterChip(
-                        selected = tipo.id == tipoId,
-                        onClick = {
-                            tipoId = tipo.id
-                            // Cambiando tipo le spunte tornano a seguirlo, a
-                            // meno che non siano gia' state decise a mano.
-                            if (conto == null) { liquidita = null; patrimonio = null }
-                        },
-                        label = { Text(tipo.name) },
-                    )
+            Etichetta("Tipologia di conto")
+            if (tipi.isEmpty()) {
+                Text(
+                    "Caricamento tipologie...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tipi.forEach { tipo ->
+                        val glifo = glifoIcona(tipo.icon)
+                        FilterChip(
+                            selected = tipo.id == tipoId,
+                            onClick = {
+                                tipoId = tipo.id
+                                // Cambiando tipo le spunte tornano a seguirlo, a
+                                // meno che non siano gia' state decise a mano.
+                                if (conto == null) { liquidita = null; patrimonio = null }
+                            },
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (glifo != null) {
+                                        Text(glifo)
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(tipo.name)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

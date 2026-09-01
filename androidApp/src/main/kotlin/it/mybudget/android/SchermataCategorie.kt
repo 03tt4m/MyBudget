@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -26,7 +28,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,22 +55,11 @@ import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.category.CategoryResult
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.model.CategoryKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * L'albero delle categorie.
- *
- * Le famiglie sono schede, le figlie righe rientrate sotto la loro: e' lo
- * stesso disegno del selettore che si vede inserendo un movimento, cosi' non
- * si devono imparare due disposizioni per la stessa cosa.
- *
- * L'ordine e' alfabetico e basta, qui come nel selettore. Non c'e' niente da
- * disporre a mano: con settanta categorie si cerca la lettera, non il posto in
- * cui le si era messe sei mesi fa.
- *
- * Una categoria usata non si cancella, si archivia: i movimenti che la usano
- * restano, e una spesa del 2021 rimasta senza categoria sarebbe un buco nello
- * storico che nessuno sa piu' ricostruire. Quelle che non ha mai usato nessuno
- * invece si eliminano, perche' non c'e' niente da lasciare orfano.
  */
 @Composable
 fun SchermataCategorie(
@@ -80,13 +74,23 @@ fun SchermataCategorie(
     var problema by remember { mutableStateOf<String?>(null) }
     var cerca by remember { mutableStateOf("") }
 
-    val albero = remember(genere, revisione, mostraArchiviate) {
-        categorie.tree(genere, includeArchived = mostraArchiviate)
+    val albero by produceState<List<CategoryNode>>(
+        initialValue = emptyList(),
+        genere, revisione, mostraArchiviate,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = categorie.tree(genere, includeArchived = mostraArchiviate)
+        }
     }
     val trovate = remember(albero, cerca) { cercaNellAlbero(albero, cerca) }
-    val archiviate = remember(genere, revisione) {
-        categorie.tree(genere).count { it.archived } +
-            categorie.tree(genere).sumOf { f -> f.children.count { it.archived } }
+    val archiviate by produceState(
+        initialValue = 0,
+        genere, revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = categorie.tree(genere).count { it.archived } +
+                categorie.tree(genere).sumOf { f -> f.children.count { it.archived } }
+        }
     }
 
     fun aggiornato() {
@@ -116,9 +120,13 @@ fun SchermataCategorie(
 
     Scaffold(
         floatingActionButton = {
-            androidx.compose.material3.FloatingActionButton(
+            FloatingActionButton(
                 onClick = { inModifica = CategoryDraft(name = "", kind = genere) },
-            ) { Text("+", style = MaterialTheme.typography.headlineSmall) }
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Nuova categoria", Modifier.size(28.dp))
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {

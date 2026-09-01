@@ -261,4 +261,44 @@ class PeriodSelectionTest {
         assertEquals(0, variazione(adesso = 10_040, prima = 10_000))
         assertEquals(0, variazione(adesso = 9_960, prima = 10_000))
     }
+
+    // ------------------------------------------ selezione diretta mese e anno
+
+    @Test
+    fun `ofMonth punta esattamente al mese e anno richiesti`() {
+        val maggio2024 = PeriodSelection.ofMonth(2024, 5, oggi)
+        assertEquals(LocalDate(2024, 5, 1), maggio2024.range(oggi).from)
+        assertEquals(LocalDate(2024, 5, 31), maggio2024.range(oggi).to)
+        assertEquals("Maggio 2024", maggio2024.describe(oggi))
+
+        val prima = maggio2024.previous(oggi)
+        assertEquals(LocalDate(2024, 4, 1), prima!!.range(oggi).from)
+        assertEquals(LocalDate(2024, 4, 30), prima.range(oggi).to)
+        assertEquals("Aprile 2024", prima.describe(oggi))
+
+        // Spostamento di un mese avanti e indietro
+        assertEquals("Giugno 2024", maggio2024.shifted(1, oggi).describe(oggi))
+        assertEquals("Aprile 2024", maggio2024.shifted(-1, oggi).describe(oggi))
+    }
+
+    @Test
+    fun `ofYear punta esattamente all'anno richiesto`() {
+        val anno2023 = PeriodSelection.ofYear(2023, oggi)
+        assertEquals(LocalDate(2023, 1, 1), anno2023.range(oggi).from)
+        assertEquals(LocalDate(2023, 12, 31), anno2023.range(oggi).to)
+        assertEquals("2023", anno2023.describe(oggi))
+
+        val prima = anno2023.previous(oggi)
+        assertEquals(LocalDate(2022, 1, 1), prima!!.range(oggi).from)
+        assertEquals(LocalDate(2022, 12, 31), prima.range(oggi).to)
+        assertEquals("2022", prima.describe(oggi))
+    }
+
+    @Test
+    fun `nomiMesi espone tutti i 12 mesi corretti in italiano`() {
+        assertEquals(12, Period.nomiMesi.size)
+        assertEquals("gennaio", Period.nomiMesi.first())
+        assertEquals("dicembre", Period.nomiMesi.last())
+        assertEquals("maggio", Period.mese(5))
+    }
 }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -36,9 +37,14 @@ import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
+import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.setup.QuantoCancellato
+import it.mybudget.core.sync.ConflictView
+import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
+import it.mybudget.core.sync.SyncStato
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +97,14 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        val app = application as? MyBudgetApp
+        if (app != null) {
+            AutoSnapshotManager.salvaSnapshotAsincrono(app.container, this)
+        }
+    }
 }
 
 @Composable
@@ -129,6 +143,9 @@ private fun Root(
     // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
     // finito quello si torna da dove si era.
     var esportando by remember { mutableStateOf(false) }
+    var periodo by remember {
+        mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
+    }
     // Cambiando questo numero le schermate rileggono i dati dopo un
     // salvataggio: senza, resterebbero ferme sui totali di prima.
     var revisione by remember { mutableIntStateOf(0) }
@@ -164,27 +181,30 @@ private fun Root(
         if (syncInCorso) return
         syncInCorso = true
         scope.launch {
-            esitoSync = container.sync.sincronizza(
-                deviceId = preferenze.idDispositivo,
-                etichetta = android.os.Build.MODEL,
-            )
-            // Anche il giro chiesto a mano fa da freno a quelli automatici:
-            // sincronizzare e chiudere subito l'app non deve valere due giri.
-            preferenze.ultimoGiro = System.currentTimeMillis()
-            syncInCorso = false
-            // Quello che e' arrivato dal server cambia i totali di tutte le
-            // schermate: senza, resterebbero ferme su quelli di prima.
-            revisione++
+            try {
+                esitoSync = container.sync.sincronizza(
+                    deviceId = preferenze.idDispositivo,
+                    etichetta = android.os.Build.MODEL,
+                )
+                // Anche il giro chiesto a mano fa da freno a quelli automatici:
+                // sincronizzare e chiudere subito l'app non deve valere due giri.
+                preferenze.ultimoGiro = System.currentTimeMillis()
+            } catch (e: Exception) {
+                esitoSync = SyncReport(errore = e.message ?: "Errore sincronizzazione")
+            } finally {
+                syncInCorso = false
+                // Quello che e' arrivato dal server cambia i totali di tutte le
+                // schermate: senza, resterebbero ferme su quelli di prima.
+                revisione++
+            }
         }
     }
 
-    // Il giro all'apertura, quando lo si e' chiesto. `Unit` come chiave: una
-    // volta per volta che l'app si apre, non a ogni ricomposizione - e con la
-    // rotazione dello schermo di mezzo sarebbero parecchie. Non fa rumore e non
-    // blocca niente: l'app e' gia' utilizzabile mentre gira, e quando finisce
-    // le schermate si rileggono da sole.
-    LaunchedEffect(Unit) {
-        if (preferenze.syncAllAvvio && container.sync.configurata) sincronizza()
+    // Il giro all'apertura, quando lo si e' chiesto.
+    LaunchedEffect(container.sync.configurata) {
+        if (container.sync.configurata && preferenze.syncAllAvvio && !syncInCorso) {
+            sincronizza()
+        }
     }
 
     // Svuotare il registro: un compito lungo come la sincronizzazione, e come
@@ -249,24 +269,65 @@ private fun Root(
         }
     }
 
-    /**
-     * Esce e dice al sistema di dimenticare l'account scelto.
-     *
-     * Le due cose vanno insieme: uscire da soli lascerebbe il selettore di
-     * Google pronto a rimettere dentro con lo stesso account al primo tocco,
-     * senza chiedere niente a nessuno - il prossimo accesso deve proporli
-     * tutti di nuovo.
-     */
-    fun revoca() {
-        accessoInCorso = true
+    var ripulituraInCorso by remember { mutableStateOf(false) }
+    var esitoRipulitura by remember { mutableStateOf<String?>(null) }
+
+    fun ripulisciCloud() {
+        if (ripulituraInCorso) return
+        ripulituraInCorso = true
+        esitoRipulitura = null
         scope.launch {
-            container.auth.signOut()
-            container.googleSignIn.dimenticaAccount()
-            accessoInCorso = false
+            val res = withContext(Dispatchers.IO) {
+                container.sync.ripulisciCloudERiparti(
+                    deviceId = preferenze.idDispositivo,
+                    etichetta = android.os.Build.MODEL,
+                )
+            }
+            when (res) {
+                is it.mybudget.core.sync.SyncCall.Ok -> {
+                    esitoRipulitura = "Cloud ripulito: ${res.value.spedite} record sincronizzati."
+                }
+                is it.mybudget.core.sync.SyncCall.Errore -> {
+                    esitoRipulitura = "Errore: ${res.messaggio}"
+                }
+            }
+            ripulituraInCorso = false
+            revisione++
         }
     }
 
-    // L'editor e' un compito a se': si apre sopra tutto, senza il menu, e si
+    val statoSync by produceState(
+        initialValue = SyncStato(0, 0, 0),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.sync.stato()
+        }
+    }
+    val righeBloccate by produceState(
+        initialValue = emptyList<RigaBloccata>(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.sync.righeBloccate()
+        }
+    }
+    val conflitti by produceState(
+        initialValue = emptyList<ConflictView>(),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.sync.conflitti()
+        }
+    }
+    val quantoCiSta by produceState(
+        initialValue = QuantoCancellato(0, 0, 0, 0),
+        revisione,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = container.reset.conta()
+        }
+    }
     // chiude tornando da dove si era arrivati.
     val apertura = editor
     if (apertura != null) {
@@ -321,19 +382,10 @@ private fun Root(
         return
     }
 
-    if (esportando) {
-        SchermataExport(container = container, onIndietro = { esportando = false })
-        return
-    }
-
-    if (stato is AuthState.Loading) return
-
-    // La regola generale: indietro torna alla home da qualunque sezione - qui
-    // sono tutte sorelle sotto il menu, quindi un passo solo basta - e da li'
-    // in poi serve un secondo indietro entro due secondi per uscire davvero.
-    // Questo gestore e' il piu' esterno: una sezione con un modulo aperto ha
-    // il proprio BackHandler piu' interno, che vince finche' resta attivo.
     var ultimoIndietro by remember { mutableStateOf(0L) }
+
+    // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
+    // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
         if (drawer.isOpen) {
             scope.launch { drawer.close() }
@@ -370,30 +422,39 @@ private fun Root(
                 conti = container.accounts,
                 categorie = container.categories,
                 revisione = revisione,
-                periodoIniziale = preferenze.periodo,
+                periodo = periodo,
+                onPeriodoCambia = { periodo = it },
+                syncInCorso = syncInCorso,
+                onSincronizza = { sincronizza() },
                 onApriMenu = apriMenu,
                 onCerca = { ricerca = StatoRicerca() },
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onRicategorizzate = { revisione++ },
+                onRicategorizzate = { revisione++; container.autoSync.segnala() },
+                onEliminaTransazioni = { ids ->
+                    ids.forEach { container.transactions.delete(it) }
+                    revisione++
+                    container.autoSync.segnala()
+                },
+                exchangeRates = container.exchangeRates,
             )
 
             Destinazione.CONTI -> SchermataConti(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
             )
 
             Destinazione.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
             )
 
             Destinazione.TAG -> SchermataTag(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
             )
 
             Destinazione.CREDITI -> SchermataCrediti(
@@ -401,19 +462,30 @@ private fun Root(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
             )
 
             Destinazione.RICORRENTI -> SchermataRicorrenti(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
             )
 
             Destinazione.BUDGET -> SchermataBudget(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++ },
+                onModificato = { revisione++; container.autoSync.segnala() },
+            )
+
+            Destinazione.EXPORT -> SchermataExport(
+                container = container,
+                onIndietro = { destinazione = Destinazione.HOME },
+            )
+
+            Destinazione.GRAFICI -> SchermataStatistiche(
+                stats = container.stats,
+                onApriMenu = apriMenu,
+                onApriTransazione = { id -> editor = Editor(id, oggi()) },
             )
 
             Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
@@ -428,22 +500,25 @@ private fun Root(
                 erroreAccesso = (stato as? AuthState.Error)?.message,
                 onAccedi = { accedi() },
                 onEsci = { esci() },
-                onRevoca = { revoca() },
-                statoSync = remember(revisione) { container.sync.stato() },
+                statoSync = statoSync,
                 syncInCorso = syncInCorso,
                 esitoSync = esitoSync,
                 onSincronizza = { sincronizza() },
-                righeBloccate = remember(revisione) { container.sync.righeBloccate() },
+                righeBloccate = righeBloccate,
                 onScartaBloccata = { id -> container.sync.scartaBloccata(id); revisione++ },
-                conflitti = remember(revisione) { container.sync.conflitti() },
+                onSbloccaTutte = { container.sync.sbloccaTutte(); revisione++ },
+                conflitti = conflitti,
                 onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisione++ },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
-                onApriExport = { esportando = true },
+                backup = container.backup,
                 onSvuota = { dappertutto -> svuota(dappertutto) },
-                quantoCiSta = remember(revisione) { container.reset.conta() },
+                quantoCiSta = quantoCiSta,
                 svuotamentoInCorso = svuotamentoInCorso,
                 erroreSvuotamento = erroreSvuotamento,
+                onRipulisciCloud = { ripulisciCloud() },
+                ripulituraInCorso = ripulituraInCorso,
+                esitoRipulitura = esitoRipulitura,
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)

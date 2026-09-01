@@ -24,6 +24,7 @@ class Bootstrap(private val db: MyBudgetDb) {
         ownerUid: String,
         baseCurrency: String = "EUR",
         now: Long,
+        seedDefaults: Boolean = true,
     ): Boolean {
         val existing = db.ledgerQueries.selectLedgers().executeAsList()
         if (existing.any { it.id == ledgerId }) return false
@@ -46,9 +47,11 @@ class Bootstrap(private val db: MyBudgetDb) {
                     modified_by = null,
                 )
             )
-            seedAccountTypes(ledgerId, now)
-            seedCategories(ledgerId, now)
-            seedTags(ledgerId, now)
+            if (seedDefaults) {
+                seedAccountTypes(ledgerId, now)
+                seedCategories(ledgerId, now)
+                seedTags(ledgerId, now)
+            }
         }
         return true
     }
@@ -61,7 +64,52 @@ class Bootstrap(private val db: MyBudgetDb) {
      * aggiunte dopo la prima installazione.
      */
     fun ensureCurrencies() {
-        DefaultCurrencies.all.forEach(db.currencyQueries::upsertCurrency)
+        val existing = db.currencyQueries.selectAllCurrencies().executeAsList()
+        if (existing.isEmpty()) {
+            db.transaction {
+                DefaultCurrencies.all.forEach(db.currencyQueries::upsertCurrency)
+            }
+        }
+    }
+
+    /**
+     * Garantisce la presenza dei tipi di conto predefiniti per il registro specificato.
+     */
+    fun ensureAccountTypes(ledgerId: String, now: Long) {
+        val existing = db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()
+        if (existing.isEmpty()) {
+            seedAccountTypes(ledgerId, now)
+        }
+    }
+
+    /**
+     * Garantisce la presenza dell'albero delle categorie predefinite.
+     */
+    fun ensureCategories(ledgerId: String, now: Long) {
+        val existing = db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
+        if (existing.isEmpty()) {
+            seedCategories(ledgerId, now)
+        }
+    }
+
+    /**
+     * Garantisce la presenza dei tag predefiniti.
+     */
+    fun ensureTags(ledgerId: String, now: Long) {
+        val existing = db.categoryQueries.selectEveryTag(ledgerId).executeAsList()
+        if (existing.isEmpty()) {
+            seedTags(ledgerId, now)
+        }
+    }
+
+    /**
+     * Assicura che tutte le tabelle fondamentali del registro abbiano i dati di bootstrap.
+     */
+    fun ensureDefaults(ledgerId: String, now: Long) {
+        ensureCurrencies()
+        ensureAccountTypes(ledgerId, now)
+        ensureCategories(ledgerId, now)
+        ensureTags(ledgerId, now)
     }
 
     private fun seedAccountTypes(ledgerId: String, now: Long) {

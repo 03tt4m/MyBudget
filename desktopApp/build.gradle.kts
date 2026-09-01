@@ -24,6 +24,7 @@ dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
 }
 
@@ -41,6 +42,7 @@ compose.desktop {
             windows {
                 menu = true
                 shortcut = true
+                iconFile.set(project.file("src/main/resources/icon.ico"))
                 // Identificatore stabile: cambiarlo trasforma gli aggiornamenti
                 // in seconde installazioni affiancate.
                 upgradeUuid = "8f2a1c3e-5b47-4d19-9e6a-2c8f0b3d7a51"

@@ -36,3 +36,8 @@ data/
 # Python di servizio
 __pycache__/
 *.pyc
+
+# Build/debug locali e note personali
+*.apk
+*.db
+DaRisolvere_MyBudget.txt

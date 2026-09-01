@@ -191,10 +191,4 @@ class AuthTest {
         assertNull(store.load())
         assertEquals(AuthState.SignedOut, repo.state.value)
     }
-
-    // La "revoca" nell'interfaccia (vedi `MainActivity.revoca()`) e' ormai
-    // `signOut()` piu' `dimenticaAccount()` sulla parte di piattaforma - non
-    // un percorso a se' nel core, e la prima meta' e' gia' la prova qui sopra
-    // ("uscire cancella davvero la sessione dal disco"). La seconda meta' e'
-    // specifica di Android e non ha senso qui.
 }

@@ -272,6 +272,15 @@ WHERE t.ledger_id = :ledgerId AND tt.deleted_at IS NULL AND t.deleted_at IS NULL
 GROUP BY tt.tag_id;
 """,
     "Txn": """
+selectAllTxns:
+SELECT * FROM txn WHERE ledger_id = :ledgerId;
+
+selectAllTxnLines:
+SELECT * FROM txn_line WHERE ledger_id = :ledgerId;
+
+selectAllTxnTags:
+SELECT tt.* FROM txn_tag tt JOIN txn t ON t.id = tt.txn_id WHERE t.ledger_id = :ledgerId;
+
 insertTxn:
 INSERT INTO txn VALUES ?;
 
@@ -489,13 +498,32 @@ UPDATE sync_outbox SET attempts = attempts + 1, last_error = :error WHERE id = :
 pendingIdsOf:
 SELECT entity_id FROM sync_outbox WHERE ledger_id = :ledgerId AND entity = :entity;
 
+-- Non conta le righe bloccate (vedi sotto): un documento che il server
+-- rifiuta in modo definitivo non e' "ancora da mandare", non partira' mai
+-- piu' da solo. Contarlo lo stesso e' il "111 che non scende mai" segnalato
+-- da chi usa l'app - il correttivo del 29/8 le ha rese visibili altrove ma
+-- non le aveva tolte da qui.
 countPending:
-SELECT COUNT(*) FROM sync_outbox WHERE ledger_id = :ledgerId;
+SELECT COUNT(*) FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts < :soglia;
 
 -- Quante volte una riga ha gia' fallito, per non insistere all'infinito su
 -- qualcosa che il server rifiuta sempre.
 selectStuck:
 SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts >= :soglia;
+
+-- L'ultimo errore visibile anche prima che una riga sia dichiarata bloccata:
+-- aspettare cinque giri falliti per dire perche' non parte niente e' un'attesa
+-- che non serve a nessuno, ne' a chi guarda le impostazioni ne' a chi deve
+-- capire un difetto segnalato.
+selectPeggiore:
+SELECT * FROM sync_outbox WHERE ledger_id = :ledgerId AND attempts > 0
+ORDER BY attempts DESC, queued_at ASC LIMIT 1;
+
+resetAllAttempts:
+UPDATE sync_outbox SET attempts = 0, last_error = NULL WHERE ledger_id = :ledgerId;
+
+deleteAllFromOutbox:
+DELETE FROM sync_outbox WHERE ledger_id = :ledgerId;
 
 -- ------------------------------------------------------------ i segnalibri
 syncState:
@@ -579,6 +607,30 @@ WHERE id = :id;
 -- non e' mai esistito per nessun altro dispositivo. Una cancellazione logica
 -- lascerebbe in giro un secondo albero di categorie predefinite che
 -- ricomparirebbe in ogni elenco costruito senza filtrare il registro.
+hardDeleteLedgerLines:
+DELETE FROM txn_line WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTxns:
+DELETE FROM txn WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerAccounts:
+DELETE FROM account WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerClaims:
+DELETE FROM claim WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerSettlements:
+DELETE FROM claim_settlement WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerBudgets:
+DELETE FROM budget WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerGoals:
+DELETE FROM savings_goal WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerRecurrences:
+DELETE FROM recurrence WHERE ledger_id = :ledgerId;
+
 hardDeleteLedgerContents:
 DELETE FROM category WHERE ledger_id = :ledgerId;
 
@@ -625,6 +677,12 @@ upsertRate:
 INSERT OR REPLACE INTO exchange_rate VALUES ?;
 """,
     "Claim": """
+selectAllClaims:
+SELECT * FROM claim WHERE ledger_id = :ledgerId;
+
+selectAllSettlements:
+SELECT * FROM claim_settlement WHERE ledger_id = :ledgerId;
+
 insertClaim:
 INSERT INTO claim VALUES ?;
 
@@ -716,6 +774,9 @@ UPDATE claim_settlement SET deleted_at = :deletedAt, updated_at = :deletedAt
 WHERE id = :id;
 """,
     "Person": """
+selectAllPeople:
+SELECT * FROM person WHERE ledger_id = :ledgerId;
+
 selectPeople:
 SELECT * FROM person
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
@@ -847,6 +908,9 @@ softDeleteGoal:
 UPDATE savings_goal SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 """,
     "Notification": """
+selectAllSettings:
+SELECT * FROM notification_setting WHERE ledger_id = :ledgerId;
+
 selectSettings:
 SELECT * FROM notification_setting
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL;

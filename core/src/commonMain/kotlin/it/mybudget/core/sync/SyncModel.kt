@@ -202,6 +202,25 @@ interface SyncTransport {
     suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit>
 
     /**
+     * Scrive più documenti in un'unica transazione/richiesta batch dove supportato.
+     */
+    suspend fun scriviLotto(ledgerId: String, records: List<SyncRecord>): SyncCall<Unit> =
+        if (records.isEmpty()) SyncCall.Ok(Unit)
+        else {
+            var ultimoErrore: SyncCall.Errore? = null
+            for (r in records) {
+                when (val res = scrivi(ledgerId, r)) {
+                    is SyncCall.Ok -> Unit
+                    is SyncCall.Errore -> {
+                        ultimoErrore = res
+                        if (res.recuperabile) return res
+                    }
+                }
+            }
+            ultimoErrore ?: SyncCall.Ok(Unit)
+        }
+
+    /**
      * I documenti che vengono **dopo** [dopo], nell'ordine deciso dal server.
      *
      * Non "cambiati dopo un istante": scorrere per istante salta le righe che

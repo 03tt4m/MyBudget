@@ -13,48 +13,60 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
  * Le sezioni dell'app, nell'ordine in cui compaiono nel menu.
- *
- * Quelle non ancora costruite ci sono lo stesso: il menu deve raccontare dove
- * si sta andando, e una voce che apre una schermata che dice "non c'e' ancora"
- * e' piu' onesta di una voce che compare dal nulla fra sei mesi.
  */
 enum class Destinazione(
     val titolo: String,
-    val icona: String,
+    val icona: ImageVector,
     val pronta: Boolean = false,
     /** Cosa manca, per la schermata segnaposto. */
     val descrizione: String = "",
 ) {
-    HOME("Home", "🏠", pronta = true),
-    CONTI("Conti", "🏦", pronta = true),
-    CATEGORIE("Categorie", "🏷", pronta = true),
-    TAG("Tag", "🔖", pronta = true),
-    CREDITI("Crediti", "🤝", pronta = true),
-    RICORRENTI("Pagamenti regolari", "🔁", pronta = true),
-    BUDGET("Budget e obiettivi", "🎯", pronta = true),
-    // I promemoria non hanno una voce loro: sono un elenco di interruttori, e
-    // gli interruttori stanno nelle impostazioni insieme agli altri.
+    HOME("Home", Icons.Rounded.Home, pronta = true),
+    CONTI("Conti", Icons.Rounded.AccountBalance, pronta = true),
+    CATEGORIE("Categorie", Icons.Rounded.Category, pronta = true),
+    TAG("Tag", Icons.Rounded.LocalOffer, pronta = true),
+    CREDITI("Crediti", Icons.Rounded.Handshake, pronta = true),
+    RICORRENTI("Pagamenti regolari", Icons.Rounded.Autorenew, pronta = true),
+    BUDGET("Budget e obiettivi", Icons.Rounded.TrackChanges, pronta = true),
+    EXPORT("Documenti ed Export", Icons.Rounded.Description, pronta = true),
     GRAFICI(
-        "Grafici e statistiche", "📊",
+        "Grafici e statistiche", Icons.Rounded.Insights,
+        pronta = true,
         descrizione = "Andamento nel tempo, confronto col periodo precedente, " +
             "ripartizione per categoria e patrimonio netto.",
     ),
-    IMPOSTAZIONI("Impostazioni", "⚙", pronta = true),
+    IMPOSTAZIONI("Impostazioni", Icons.Rounded.Settings, pronta = true),
 }
 
 /** Il contenuto del menu che esce da sinistra. */
@@ -70,7 +82,8 @@ fun MenuLaterale(
                 Text(
                     "MyBudget",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
                     "Le tue spese, dove le tieni tu",
@@ -84,10 +97,16 @@ fun MenuLaterale(
 
             Destinazione.entries.forEach { destinazione ->
                 NavigationDrawerItem(
-                    icon = { Text(destinazione.icona) },
+                    icon = {
+                        Icon(
+                            destinazione.icona,
+                            contentDescription = destinazione.titolo,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(destinazione.titolo)
+                            Text(destinazione.titolo, fontWeight = FontWeight.Medium)
                             if (!destinazione.pronta) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -110,10 +129,6 @@ fun MenuLaterale(
 
 /**
  * La schermata di una sezione non ancora costruita.
- *
- * Dice cosa ci sara' invece di lasciare una pagina vuota: chi ci arriva ha
- * toccato quella voce apposta, e merita di sapere se sta aspettando qualcosa
- * o se ha sbagliato strada.
  */
 @Composable
 fun SchermataInCostruzione(
@@ -124,7 +139,12 @@ fun SchermataInCostruzione(
         BarraSuperiore(titolo = destinazione.titolo, onApriMenu = onApriMenu)
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(destinazione.icona, style = MaterialTheme.typography.displaySmall)
+                Icon(
+                    destinazione.icona,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "${destinazione.titolo} non c'è ancora",
@@ -145,31 +165,48 @@ fun SchermataInCostruzione(
 
 /**
  * L'intestazione comune: il pulsante del menu a sinistra e il titolo accanto.
- *
- * Non e' `TopAppBar` di Material perche' le schermate qui dentro scorrono da
- * sole e una barra che si comporta a modo suo complicherebbe piu' di quanto
- * risolva. Serve che il pulsante del menu stia sempre nello stesso punto.
  */
 @Composable
 fun BarraSuperiore(
     titolo: String,
     onApriMenu: () -> Unit,
+    syncInCorso: Boolean = false,
+    onSincronizza: (() -> Unit)? = null,
     azioni: @Composable () -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onApriMenu, modifier = Modifier.size(width = 52.dp, height = 44.dp)) {
-            Text("☰", style = MaterialTheme.typography.titleLarge)
+        IconButton(onClick = onApriMenu, modifier = Modifier.size(44.dp)) {
+            Icon(
+                Icons.Rounded.Menu,
+                contentDescription = "Apri menu",
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
         }
         Text(
             titolo,
-            Modifier.weight(1f).padding(start = 4.dp),
+            Modifier.weight(1f).padding(start = 6.dp),
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
         )
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (onSincronizza != null) {
+                if (syncInCorso) {
+                    Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp)
+                    }
+                } else {
+                    IconButton(onClick = onSincronizza, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Rounded.Sync,
+                            contentDescription = "Sincronizza adesso",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
             azioni()
         }
     }

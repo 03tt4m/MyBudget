@@ -143,14 +143,36 @@ class SyncFactory(
     }
 
     /**
+     * Imposta questo archivio locale come il registro cloud ufficiale per l'account Google,
+     * sovrascrivendo l'eventuale puntatore a un archivio precedente.
+     */
+    suspend fun impostaComeRegistroPrincipale(): SyncCall<Unit> {
+        val sessione = auth.currentSession
+            ?: return SyncCall.Errore("Non hai fatto l'accesso.", recuperabile = false)
+        val locale = ledgerId()
+        val scritto = client.registraIlRegistro(sessione.uid, locale, now())
+        if (scritto is SyncCall.Errore) return scritto
+        registroPreparatoPer = null
+        return registroPronto()
+    }
+
+    /**
      * Un giro completo: ci si accorda sul registro, si riceve, poi si spedisce.
      *
      * Il dispositivo si segna a ogni giro: serve a dire "l'ultima volta dal
      * telefono, tre giorni fa" quando due totali non tornano.
      */
-    suspend fun sincronizza(deviceId: String, etichetta: String?): SyncReport {
+    suspend fun sincronizza(
+        deviceId: String,
+        etichetta: String?,
+        forzaLocaleComeBase: Boolean = false,
+    ): SyncReport {
         if (!configurata) {
             return SyncReport(errore = "Serve l'accesso con Google per sincronizzare.")
+        }
+        if (forzaLocaleComeBase) {
+            val imposto = impostaComeRegistroPrincipale()
+            if (imposto is SyncCall.Errore) return SyncReport(errore = imposto.messaggio)
         }
         val accordo = allineaIlRegistro()
         if (accordo is SyncCall.Errore) return SyncReport(errore = accordo.messaggio)
@@ -235,6 +257,40 @@ class SyncFactory(
         )
     }
 
+    /**
+     * Ripulisce la sincronizzazione cloud, azzera la coda locale e invia un nuovo
+     * snapshot pulito dei soli record attuali.
+     */
+    suspend fun ripulisciCloudERiparti(deviceId: String = "", etichetta: String = ""): SyncCall<SyncReport> {
+        if (!configurata) {
+            return SyncCall.Errore("Serve l'accesso con Google.", recuperabile = false)
+        }
+        val accordo = allineaIlRegistro()
+        if (accordo is SyncCall.Errore) return accordo
+        val preparazione = registroPronto()
+        if (preparazione is SyncCall.Errore) return preparazione
+
+        val quando = now()
+        val registro = ledgers.currentLedger(quando)
+        val segnato = client.segnaSvuotato(registro.id, quando)
+        if (segnato is SyncCall.Errore) return segnato
+
+        // Svuota outbox e azzera stato
+        db.syncQueries.deleteAllFromOutbox(registro.id)
+        db.syncQueries.azzeraSyncState(registro.id)
+        db.ledgerQueries.setWipedAt(wipedAt = quando, updatedAt = quando, id = registro.id)
+
+        if (deviceId.isNotBlank()) {
+            motore().registraDispositivo(deviceId, piattaforma, etichetta)
+        }
+
+        val report = motore().sincronizzaPulita()
+        return SyncCall.Ok(report)
+    }
+
+    /** Svuota la coda locale da modifiche bloccate o non più volute. */
+    fun svuotaOutbox() = motore().svuotaOutbox()
+
     /** Quanto c'e' fermo in coda e quanti conflitti aspettano di essere guardati. */
     fun stato(): SyncStato {
         val motore = motore()
@@ -263,6 +319,9 @@ class SyncFactory(
 
     /** Rinuncia a spedire una riga bloccata: resta cosi' com'e' in locale, e basta. */
     fun scartaBloccata(id: Long) = motore().scartaBloccata(id)
+
+    /** Riprova tutte le righe bloccate azzerando i tentativi. */
+    fun sbloccaTutte() = motore().sbloccaTutte()
 
     /** I conflitti non ancora guardati, con dentro la versione persa e quella vincente. */
     fun conflitti(): List<ConflictView> = motore().conflitti().map {

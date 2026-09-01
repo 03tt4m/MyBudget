@@ -20,14 +20,14 @@ class LedgerService(private val db: MyBudgetDb) {
 
     /** Il registro su cui l'app sta lavorando, creandolo se e' il primo avvio. */
     fun currentLedger(now: Long): Ledger {
-        // Non solo alla creazione: chi ha gia' un registro non ripassa mai da
-        // createLedgerIfMissing, ma deve comunque ricevere le valute aggiunte
-        // dopo la prima installazione. E' un pugno di upsert, costa niente
-        // farlo a ogni avvio.
+        db.ledgerQueries.selectLedgers().executeAsList().firstOrNull()?.let { esistente ->
+            if (esistente.owner_uid == UNCLAIMED) {
+                Bootstrap(db).ensureDefaults(esistente.id, now)
+            }
+            return esistente
+        }
+
         Bootstrap(db).ensureCurrencies()
-
-        db.ledgerQueries.selectLedgers().executeAsList().firstOrNull()?.let { return it }
-
         val id = Ids.new()
         Bootstrap(db).createLedgerIfMissing(
             ledgerId = id,
@@ -102,27 +102,48 @@ class LedgerService(private val db: MyBudgetDb) {
      * risponde di no: unire due archivi non e' una cosa che si fa di nascosto,
      * e quale delle due storie tenere non lo puo' decidere il codice.
      */
-    fun adotta(ledgerId: String, session: AuthSession, now: Long): AdoptOutcome {
+    fun adotta(
+        ledgerId: String,
+        session: AuthSession,
+        now: Long,
+        forza: Boolean = false,
+    ): AdoptOutcome {
         val locale = currentLedger(now)
         if (locale.id == ledgerId) return AdoptOutcome.GiaQuello
 
         val movimenti = db.txnQueries
             .selectTxnsBetween(locale.id, Long.MIN_VALUE, Long.MAX_VALUE).executeAsList()
         val conti = db.accountQueries.selectAllAccounts(locale.id).executeAsList()
-        if (movimenti.isNotEmpty() || conti.isNotEmpty()) {
+
+        // Se il registro locale è temporaneo/non ancora intestato (UNCLAIMED) oppure appartiene allo stesso utente (session.uid),
+        // si pulisce l'archivio locale temporaneo e si adotta direttamente quello online dell'account alla prima iterazione.
+        // Se invece appartiene a un altro utente ancora loggato e ci sono dati, ci si ferma per sicurezza.
+        val eLocaleNonIntestato = locale.owner_uid == UNCLAIMED || locale.owner_uid == session.uid
+        val deveBloccare = !forza && !eLocaleNonIntestato && (movimenti.isNotEmpty() || conti.isNotEmpty())
+
+        if (deveBloccare) {
             return AdoptOutcome.NonVuoto(movimenti.size, conti.size)
         }
 
         db.transaction {
-            // Prima il nuovo, poi via il vecchio: le categorie predefinite
-            // hanno identificatori derivati dal registro, quindi non si
-            // scontrano fra loro.
+            // Prima il nuovo, poi via il vecchio: non seminiamo le categorie predefinite
+            // qui perché stiamo adottando un registro cloud già esistente che le scaricherà
+            // durante la prima sincronizzazione (senza ri-inviare quelle di default).
             Bootstrap(db).createLedgerIfMissing(
                 ledgerId = ledgerId,
                 name = locale.name,
                 ownerUid = session.uid,
                 now = now,
+                seedDefaults = false,
             )
+            db.ledgerQueries.hardDeleteLedgerLines(locale.id)
+            db.ledgerQueries.hardDeleteLedgerTxns(locale.id)
+            db.ledgerQueries.hardDeleteLedgerAccounts(locale.id)
+            db.ledgerQueries.hardDeleteLedgerClaims(locale.id)
+            db.ledgerQueries.hardDeleteLedgerSettlements(locale.id)
+            db.ledgerQueries.hardDeleteLedgerBudgets(locale.id)
+            db.ledgerQueries.hardDeleteLedgerGoals(locale.id)
+            db.ledgerQueries.hardDeleteLedgerRecurrences(locale.id)
             db.ledgerQueries.hardDeleteLedgerContents(locale.id)
             db.ledgerQueries.hardDeleteLedgerTags(locale.id)
             db.ledgerQueries.hardDeleteLedgerTypes(locale.id)

@@ -295,6 +295,33 @@ class AccountServiceTest {
     }
 
     @Test
+    fun `i conti in valuta diversa vengono convertiti nel totale quando i tassi sono disponibili`() {
+        creaConto("Contanti", "cash", OpeningBalance.Declared(10_000, oggi))
+        conti.create(
+            AccountDraft(name = "Dollari", typeId = tipo("bank"), currency = "USD"),
+            OpeningBalance.Declared(10_000, oggi),
+        )
+
+        val exchangeRates = it.mybudget.core.currency.ExchangeRateService(db, it.mybudget.core.net.createHttpClient())
+        db.currencyQueries.upsertRate(
+            it.mybudget.core.db.Exchange_rate(
+                rate_date = oggi.toEpochDays().toLong(),
+                from_currency = "USD",
+                to_currency = "EUR",
+                rate = 0.90,
+                source = "ECB",
+                fetched_at = now,
+            )
+        )
+
+        val contiConTassi = AccountService(db, ledgerId, { now }, { oggi }, exchangeRates)
+        val elenco = contiConTassi.overview()
+        assertEquals(19_000, elenco.liquidity, "100 EUR + (100 USD * 0.90 = 90 EUR) = 190 EUR")
+        assertEquals(19_000, elenco.netWorth)
+        assertTrue(elenco.outsideBaseCurrency.isEmpty())
+    }
+
+    @Test
     fun `il conteggio dei movimenti arriva insieme all'elenco`() {
         val id = creaConto("Contanti", "cash")
         spesa(id, 1_000)
@@ -551,5 +578,19 @@ class AccountServiceTest {
     @Test
     fun `senza conti l'andamento e' vuoto invece di essere una riga di zeri`() {
         assertTrue(conti.andamento(fino = oggi).isEmpty())
+    }
+
+    @Test
+    fun `activeAccountViews e activeAccountGroups riflettono i saldi attualizzati con le transazioni`() {
+        val id = creaConto("Conto Corrente", opening = OpeningBalance.Declared(100_000, LocalDate(2026, 1, 1)))
+        spesa(id, 25_000, LocalDate(2026, 8, 5))
+
+        val views = conti.activeAccountViews()
+        val cView = views.first { it.id == id }
+        assertEquals(75_000, cView.balance, "il saldo in activeAccountViews deve riflettere la spesa di 25.000")
+
+        val groups = conti.activeAccountGroups()
+        val cGroup = groups.flatMap { it.accounts }.first { it.id == id }
+        assertEquals(75_000, cGroup.balance, "il saldo in activeAccountGroups deve riflettere la spesa di 25.000")
     }
 }

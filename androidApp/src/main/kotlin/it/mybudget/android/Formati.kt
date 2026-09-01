@@ -38,6 +38,25 @@ internal fun dataItaliana(epochDay: Long): String = dataItaliana(LocalDate.fromE
 internal fun dataItaliana(data: LocalDate): String =
     "${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
 
+private val GIORNI_SETTIMANA = listOf(
+    "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"
+)
+
+/** "Oggi · Lunedì 31 ago", "Ieri · Domenica 30 ago", o "Lunedì 24 ago 2026" */
+internal fun etichettaGiornoIntelligente(epochDay: Long, oggi: LocalDate): String {
+    val diff = epochDay - oggi.toEpochDays()
+    val data = LocalDate.fromEpochDays(epochDay.toInt())
+    val giornoSettimana = GIORNI_SETTIMANA[data.dayOfWeek.ordinal]
+    return when (diff) {
+        0L -> "Oggi · $giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]}"
+        -1L -> "Ieri · $giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]}"
+        else -> "$giornoSettimana ${data.day} ${MESI_BREVI[data.month.ordinal]} ${data.year}"
+    }
+}
+
+internal fun etichettaGiornoIntelligente(data: LocalDate, oggi: LocalDate): String =
+    etichettaGiornoIntelligente(data.toEpochDays().toLong(), oggi)
+
 /** ago 2026, per le etichette di un grafico dove non ci sta altro. */
 internal fun meseBreve(data: LocalDate): String =
     "${MESI_BREVI[data.month.ordinal]} ${data.year}"

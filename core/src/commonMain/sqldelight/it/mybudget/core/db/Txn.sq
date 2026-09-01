@@ -75,6 +75,16 @@ CREATE INDEX idx_line_account  ON txn_line(account_id, deleted_at);
 
 CREATE INDEX idx_line_category ON txn_line(ledger_id, category_id);
 
+CREATE INDEX idx_txn_date_active ON txn(ledger_id, deleted_at, txn_date DESC, txn_time DESC);
+
+CREATE INDEX idx_txn_kind_note ON txn(ledger_id, kind, deleted_at, note);
+
+CREATE INDEX idx_line_ledger_acc ON txn_line(ledger_id, account_id, deleted_at);
+
+CREATE INDEX idx_line_ledger_cat ON txn_line(ledger_id, category_id, deleted_at);
+
+CREATE INDEX idx_line_txn_active ON txn_line(txn_id, deleted_at);
+
 CREATE TABLE txn_tag (
     txn_id      TEXT    NOT NULL REFERENCES txn(id),
     tag_id      TEXT    NOT NULL REFERENCES tag(id),
@@ -103,6 +113,15 @@ CREATE TABLE attachment (
 );
 
 -- ---------------------------------------------------------------- query
+selectAllTxns:
+SELECT * FROM txn WHERE ledger_id = :ledgerId;
+
+selectAllTxnLines:
+SELECT * FROM txn_line WHERE ledger_id = :ledgerId;
+
+selectAllTxnTags:
+SELECT tt.* FROM txn_tag tt JOIN txn t ON t.id = tt.txn_id WHERE t.ledger_id = :ledgerId;
+
 insertTxn:
 INSERT INTO txn VALUES ?;
 

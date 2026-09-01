@@ -88,58 +88,117 @@ data class GirocontoEsportato(
 )
 
 /**
+ * Come gestire i giroconti nell'estratto conto.
+ */
+enum class ModalitaGiroconti(val etichetta: String, val descrizione: String) {
+    INCLUDI("Includi nei movimenti", "I giroconti compaiono nel flusso cronologico ordinario"),
+    SEZIONE_SEPARATA("Sezione separata", "I giroconti vengono raggruppati in una tabella dedicata a parte"),
+    ESCLUDI("Escludi giroconti", "I giroconti non vengono inclusi (mostra solo entrate e uscite effettive)"),
+}
+
+/**
+ * Organizzazione delle transazioni nell'estratto conto.
+ */
+enum class RaggruppamentoConti(val etichetta: String, val descrizione: String) {
+    CRONOLOGICO("Tutti insieme", "Un unico flusso cronologico di movimenti"),
+    DIVISI_PER_CONTO("Divisi per conto", "Una sezione distinta per ogni conto con i propri saldi e movimenti"),
+}
+
+/**
  * Un movimento di un estratto conto, con quanto restava dopo.
- *
- * Il saldo progressivo non e' un campo del database e non potrebbe esserlo: e'
- * il saldo iniziale piu' tutto quello che e' successo fino a quella riga
- * compresa, e dipende dall'ordine in cui si guardano le righe. Si calcola
- * leggendo il periodo dal vecchio al nuovo, che e' l'unico verso in cui un
- * estratto conto ha senso.
  */
 data class RigaEstratto(
     val data: LocalDate,
     /** Su quale conto: si mostra solo quando l'estratto ne comprende piu' di uno. */
     val conto: String,
+    val contoId: String = "",
+    val tipo: TxnKind = TxnKind.EXPENSE,
     val descrizione: String,
     val categoria: String?,
     val importo: Long,
     val saldoDopo: Long,
-)
+) {
+    val eGiroconto: Boolean get() = tipo == TxnKind.TRANSFER
+}
 
 /**
- * L'estratto conto di uno o piu' conti in un periodo.
- *
- * [saldoIniziale] e' quello della sera prima del periodo, non quello del primo
- * movimento: un estratto conto che comincia dal primo movimento del mese non
- * dice quanto c'era il primo del mese, e la differenza e' esattamente cio' che
- * si va a controllare.
- *
- * **Su piu' conti i giroconti interni compaiono da tutte e due i lati**, ed e'
- * giusto cosi': l'estratto racconta i movimenti, e un prelievo dal conto ai
- * contanti e' successo davvero due volte, una in uscita e una in entrata. Il
- * saldo progressivo non se ne accorge nemmeno, perche' i due importi si
- * elidono da soli.
- *
- * [esclusi] sono i conti lasciati fuori perche' in un'altra valuta. Sommare
- * euro e dollari darebbe un numero che non vuol dire niente, e senza i tassi
- * di cambio non c'e' modo di convertirli: si nominano, invece di sparire.
+ * Movimenti e saldi di un singolo conto (quando l'estratto è diviso per conti).
  */
-data class EstrattoConto(
-    /** Come si chiama quello che si sta guardando: un conto, un tipo, o tutti. */
-    val titolo: String,
-    val conti: List<AccountView>,
-    val esclusi: List<AccountView>,
-    val valuta: String,
-    val periodo: DateRange,
+data class EstrattoSingoloConto(
+    val conto: AccountView,
     val saldoIniziale: Long,
     val righe: List<RigaEstratto>,
+    val girocontiSeparati: List<RigaEstratto> = emptyList(),
 ) {
     val entrate: Long get() = righe.filter { it.importo > 0 }.sumOf { it.importo }
     val uscite: Long get() = righe.filter { it.importo < 0 }.sumOf { -it.importo }
     val saldoFinale: Long get() = righe.lastOrNull()?.saldoDopo ?: saldoIniziale
+}
 
-    /** Con un conto solo la colonna del conto e' rumore: dice sempre la stessa cosa. */
+/**
+ * Sezione dell'estratto conto dedicata a una specifica valuta (es. EUR, USD, CHF...).
+ */
+data class SezioneValutaEstratto(
+    val valuta: String,
+    val conti: List<AccountView>,
+    val saldoIniziale: Long,
+    val righe: List<RigaEstratto>,
+    val girocontiSeparati: List<RigaEstratto> = emptyList(),
+    val sottoSezioniConto: List<EstrattoSingoloConto> = emptyList(),
+) {
+    val entrate: Long get() = righe.filter { it.importo > 0 }.sumOf { it.importo }
+    val uscite: Long get() = righe.filter { it.importo < 0 }.sumOf { -it.importo }
+    val saldoFinale: Long get() = righe.lastOrNull()?.saldoDopo ?: saldoIniziale
     val piuDiUnConto: Boolean get() = conti.size > 1
+}
+
+/**
+ * L'estratto conto di uno o piu' conti in un periodo, con supporto multi-valuta,
+ * divisione per conti e gestione flessibile dei giroconti.
+ */
+data class EstrattoConto(
+    /** Come si chiama quello che si sta guardando: un conto, un tipo, o tutti. */
+    val titolo: String,
+    val periodo: DateRange,
+    val modalitaGiroconti: ModalitaGiroconti = ModalitaGiroconti.INCLUDI,
+    val raggruppamento: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
+    val sezioniValuta: List<SezioneValutaEstratto>,
+) {
+    val valutaPrincipale: SezioneValutaEstratto get() = sezioniValuta.first()
+    val valuta: String get() = valutaPrincipale.valuta
+    val conti: List<AccountView> get() = valutaPrincipale.conti
+    val saldoIniziale: Long get() = valutaPrincipale.saldoIniziale
+    val saldoFinale: Long get() = valutaPrincipale.saldoFinale
+    val entrate: Long get() = valutaPrincipale.entrate
+    val uscite: Long get() = valutaPrincipale.uscite
+    val righe: List<RigaEstratto> get() = valutaPrincipale.righe
+    val girocontiSeparati: List<RigaEstratto> get() = valutaPrincipale.girocontiSeparati
+    val piuDiUnConto: Boolean get() = conti.size > 1
+    val altreValute: List<SezioneValutaEstratto> get() = sezioniValuta.drop(1)
+    val esclusi: List<AccountView> get() = altreValute.flatMap { it.conti }
+
+    /** Costruttore di compatibilità per codice preesistente. */
+    constructor(
+        titolo: String,
+        conti: List<AccountView>,
+        esclusi: List<AccountView>,
+        valuta: String,
+        periodo: DateRange,
+        saldoIniziale: Long,
+        righe: List<RigaEstratto>,
+    ) : this(
+        titolo = titolo,
+        periodo = periodo,
+        sezioniValuta = buildList {
+            add(SezioneValutaEstratto(valuta, conti, saldoIniziale, righe))
+            if (esclusi.isNotEmpty()) {
+                val perVal = esclusi.groupBy { it.currency }
+                perVal.forEach { (curr, contiCurr) ->
+                    add(SezioneValutaEstratto(curr, contiCurr, 0L, emptyList()))
+                }
+            }
+        },
+    )
 }
 
 /**
@@ -185,6 +244,12 @@ data class EstrattoPersona(
     val righe: List<RigaPersona>,
     /** I crediti ancora aperti alla fine del periodo, per il riepilogo in fondo. */
     val ancoraAperti: List<ClaimView>,
+    /**
+     * Crediti che nel periodo erano ancora aperti, ma che poi sono stati
+     * rimborsati dopo la fine del periodo. Utile per mostrare cosa si e'
+     * risolto nel frattempo.
+     */
+    val rimborsateSuccessivamente: List<ClaimView> = emptyList(),
 ) {
     val anticipato: Long get() = righe.filter { it.importo > 0 }.sumOf { it.importo }
     val rientrato: Long get() = righe.filter { it.importo < 0 }.sumOf { -it.importo }
@@ -373,56 +438,148 @@ class ExportRepository(
      *
      * @param accountIds vuoto vuol dire tutti i conti del registro.
      */
+    /**
+     * L'estratto conto di uno o piu' conti.
+     *
+     * Include tutte le valute dei conti scelti, ciascuna nella propria sezione dedicata.
+     * Supporta la gestione dei giroconti (inclusi, sezione separata o esclusi)
+     * e l'organizzazione cronologica o suddivisa per conto.
+     */
     fun estrattoConto(
         accountIds: Set<String>,
         periodo: DateRange,
         titolo: String,
+        modalitaGiroconti: ModalitaGiroconti = ModalitaGiroconti.INCLUDI,
+        raggruppamento: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
     ): EstrattoConto? {
         val tutti = conti.overview().all
         val scelti = if (accountIds.isEmpty()) tutti else tutti.filter { it.id in accountIds }
         if (scelti.isEmpty()) return null
 
-        val valute = scelti.map { it.currency }.distinct()
-        val valuta = valute.singleOrNull() ?: conti.baseCurrency()
-        val dentro = scelti.filter { it.currency == valuta }
-        val fuori = scelti.filterNot { it.currency == valuta }
-        if (dentro.isEmpty()) return null
+        val valutaBase = conti.baseCurrency()
+        // Ordiniamo le valute: prima la valuta base, poi le altre alfabeticamente
+        val contiPerValuta = scelti.groupBy { it.currency }
+            .entries
+            .sortedWith(compareBy({ if (it.key == valutaBase) 0 else 1 }, { it.key }))
 
-        val dentroIds = dentro.map { it.id }.toSet()
+        val tutteLeVoci = voci(periodo)
 
-        // Il saldo di partenza: quello iniziale di ogni conto piu' tutto
-        // quello che e' successo prima del periodo. Le due cose vanno sommate,
-        // perche' `opening_balance` e' il saldo del giorno in cui il conto e'
-        // nato, non quello di ieri.
-        var saldo = dentro.sumOf { conto ->
-            conto.openingBalance +
-                db.accountQueries.sumLinesOfAccountBefore(conto.id, periodo.fromEpochDay)
-                    .executeAsOne()
+        val sezioni = contiPerValuta.map { (valuta, contiDellaValuta) ->
+            costruisciSezioneValuta(
+                valuta = valuta,
+                contiDellaValuta = contiDellaValuta,
+                tutteLeVoci = tutteLeVoci,
+                periodo = periodo,
+                modalitaGiroconti = modalitaGiroconti,
+                raggruppamento = raggruppamento,
+            )
         }
-        val saldoIniziale = saldo
-
-        val righe = voci(periodo)
-            .filter { it.contoId in dentroIds }
-            .map { voce ->
-                saldo += voce.importo
-                RigaEstratto(
-                    data = voce.data,
-                    conto = voce.conto,
-                    descrizione = descrizione(voce),
-                    categoria = voce.categoriaCompleta,
-                    importo = voce.importo,
-                    saldoDopo = saldo,
-                )
-            }
 
         return EstrattoConto(
             titolo = titolo,
-            conti = dentro,
-            esclusi = fuori,
-            valuta = valuta,
             periodo = periodo,
-            saldoIniziale = saldoIniziale,
-            righe = righe,
+            modalitaGiroconti = modalitaGiroconti,
+            raggruppamento = raggruppamento,
+            sezioniValuta = sezioni,
+        )
+    }
+
+    private fun costruisciSezioneValuta(
+        valuta: String,
+        contiDellaValuta: List<AccountView>,
+        tutteLeVoci: List<VoceEsportata>,
+        periodo: DateRange,
+        modalitaGiroconti: ModalitaGiroconti,
+        raggruppamento: RaggruppamentoConti,
+    ): SezioneValutaEstratto {
+        val ids = contiDellaValuta.map { it.id }.toSet()
+        val vociValuta = tutteLeVoci.filter { it.contoId in ids }
+
+        fun saldoInizialeDi(conto: AccountView): Long =
+            conto.openingBalance + db.accountQueries.sumLinesOfAccountBefore(conto.id, periodo.fromEpochDay).executeAsOne()
+
+        val saldoInizialeTotale = contiDellaValuta.sumOf { saldoInizialeDi(it) }
+
+        val (vociPrincipali, vociGiroconti) = when (modalitaGiroconti) {
+            ModalitaGiroconti.INCLUDI -> vociValuta to emptyList()
+            ModalitaGiroconti.ESCLUDI -> vociValuta.filter { it.tipo != TxnKind.TRANSFER } to emptyList()
+            ModalitaGiroconti.SEZIONE_SEPARATA ->
+                vociValuta.filter { it.tipo != TxnKind.TRANSFER } to vociValuta.filter { it.tipo == TxnKind.TRANSFER }
+        }
+
+        var saldoProgressivo = saldoInizialeTotale
+        val righeCronologiche = vociPrincipali.map { voce ->
+            saldoProgressivo += voce.importo
+            RigaEstratto(
+                data = voce.data,
+                conto = voce.conto,
+                contoId = voce.contoId,
+                tipo = voce.tipo,
+                descrizione = descrizione(voce),
+                categoria = voce.categoriaCompleta,
+                importo = voce.importo,
+                saldoDopo = saldoProgressivo,
+            )
+        }
+
+        val righeGiroconti = vociGiroconti.map { voce ->
+            RigaEstratto(
+                data = voce.data,
+                conto = voce.conto,
+                contoId = voce.contoId,
+                tipo = voce.tipo,
+                descrizione = descrizione(voce),
+                categoria = voce.categoriaCompleta,
+                importo = voce.importo,
+                saldoDopo = 0L,
+            )
+        }
+
+        val sottoSezioni = if (raggruppamento == RaggruppamentoConti.DIVISI_PER_CONTO) {
+            contiDellaValuta.map { conto ->
+                val sIniziale = saldoInizialeDi(conto)
+                var sProgConto = sIniziale
+                val righeConto = vociPrincipali.filter { it.contoId == conto.id }.map { voce ->
+                    sProgConto += voce.importo
+                    RigaEstratto(
+                        data = voce.data,
+                        conto = voce.conto,
+                        contoId = voce.contoId,
+                        tipo = voce.tipo,
+                        descrizione = descrizione(voce),
+                        categoria = voce.categoriaCompleta,
+                        importo = voce.importo,
+                        saldoDopo = sProgConto,
+                    )
+                }
+                val girocontiConto = vociGiroconti.filter { it.contoId == conto.id }.map { voce ->
+                    RigaEstratto(
+                        data = voce.data,
+                        conto = voce.conto,
+                        contoId = voce.contoId,
+                        tipo = voce.tipo,
+                        descrizione = descrizione(voce),
+                        categoria = voce.categoriaCompleta,
+                        importo = voce.importo,
+                        saldoDopo = 0L,
+                    )
+                }
+                EstrattoSingoloConto(
+                    conto = conto,
+                    saldoIniziale = sIniziale,
+                    righe = righeConto,
+                    girocontiSeparati = girocontiConto,
+                )
+            }
+        } else emptyList()
+
+        return SezioneValutaEstratto(
+            valuta = valuta,
+            conti = contiDellaValuta,
+            saldoIniziale = saldoInizialeTotale,
+            righe = righeCronologiche,
+            girocontiSeparati = righeGiroconti,
+            sottoSezioniConto = sottoSezioni,
         )
     }
 
@@ -499,6 +656,14 @@ class ExportRepository(
                     riga.copy(dovutoDopo = dovuto)
                 }
 
+            // Crediti che erano aperti alla fine del periodo ma poi rimborsati
+            // dopo: l'utente vuole sapere "questa cosa che ti dovevo ti e' arrivata?"
+            val rimborsateSuccessivamente = suoi.filter { credito ->
+                !credito.isOpen &&
+                    credito.settlements.all { it.date > periodo.to } &&
+                    credito.date <= periodo.to
+            }
+
             EstrattoPersona(
                 personaId = id,
                 persona = suoi.first().personName,
@@ -507,6 +672,7 @@ class ExportRepository(
                 dovutoPrima = prima,
                 righe = righe,
                 ancoraAperti = suoi.filter { it.isOpen },
+                rimborsateSuccessivamente = rimborsateSuccessivamente,
             )
         }.sortedBy { it.persona.lowercase() }
     }

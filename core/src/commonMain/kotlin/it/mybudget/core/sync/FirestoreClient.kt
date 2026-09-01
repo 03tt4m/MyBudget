@@ -56,36 +56,31 @@ class FirestoreClient(
     private val radice: String
         get() = "projects/$projectId/databases/(default)/documents"
 
+    private fun encodeDocId(id: String): String = id.replace("/", "--")
+    private fun decodeDocId(id: String): String = id.replace("--", "/")
+
     /**
-     * Scrive un documento, creandolo se non c'e'.
-     *
-     * `PATCH` e non `POST`: l'identificatore lo decidiamo noi ed e' gia' quello
-     * della riga locale. Lasciarlo scegliere al server vorrebbe dire tenere due
-     * identita' per la stessa cosa e una tabella per farle combaciare.
+     * Scrive più documenti in una singola richiesta batch (`:commit`).
      */
-    override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> = provando {
-        val percorso = "$radice/ledgers/$ledgerId/${record.entity.collection}/${record.id}"
+    override suspend fun scriviLotto(ledgerId: String, records: List<SyncRecord>): SyncCall<Unit> = provando {
+        if (records.isEmpty()) return@provando SyncCall.Ok(Unit)
         val corpo = buildJsonObject {
             put("writes", buildJsonArray {
-                add(buildJsonObject {
-                    put("update", buildJsonObject {
-                        put("name", percorso)
-                        put("fields", documentoDa(record)["fields"]!!)
-                    })
-                    // Il campo che il server si scrive da solo. E' la ragione
-                    // per cui questa non e' piu' una `PATCH`: le trasformazioni
-                    // esistono solo su `:commit`, e senza di loro l'unico
-                    // istante disponibile sarebbe quello dell'orologio di
-                    // questo dispositivo - cioe' un orologio che non concorda
-                    // con quello dell'altro, che e' esattamente il difetto da
-                    // cui viene tutto questo.
-                    put("updateTransforms", buildJsonArray {
-                        add(buildJsonObject {
-                            put("fieldPath", CAMPO_SERVER)
-                            put("setToServerValue", "REQUEST_TIME")
+                records.forEach { record ->
+                    val percorso = "$radice/ledgers/$ledgerId/${record.entity.collection}/${encodeDocId(record.id)}"
+                    add(buildJsonObject {
+                        put("update", buildJsonObject {
+                            put("name", percorso)
+                            put("fields", documentoDa(record)["fields"]!!)
+                        })
+                        put("updateTransforms", buildJsonArray {
+                            add(buildJsonObject {
+                                put("fieldPath", CAMPO_SERVER)
+                                put("setToServerValue", "REQUEST_TIME")
+                            })
                         })
                     })
-                })
+                }
             })
         }
 
@@ -96,6 +91,12 @@ class FirestoreClient(
         }
         esito(risposta) { }
     }
+
+    /**
+     * Scrive un documento, creandolo se non c'e'.
+     */
+    override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> =
+        scriviLotto(ledgerId, listOf(record))
 
     /**
      * I documenti che vengono **dopo** [dopo], nell'ordine del server.
@@ -143,14 +144,14 @@ class FirestoreClient(
                     // definito salta delle righe.
                     add(ordinaPer("__name__"))
                 })
-                if (dopo != null) {
+                if (dopo != null && !dopo.serverAt.isNullOrBlank() && dopo.id.isNotBlank()) {
                     put("startAt", buildJsonObject {
                         put("values", buildJsonArray {
                             add(buildJsonObject { put("timestampValue", dopo.serverAt) })
                             add(buildJsonObject {
                                 put(
                                     "referenceValue",
-                                    "$radice/ledgers/$ledgerId/${entity.collection}/${dopo.id}",
+                                    "$radice/ledgers/$ledgerId/${entity.collection}/${encodeDocId(dopo.id)}",
                                 )
                             })
                         })
@@ -454,7 +455,7 @@ class FirestoreClient(
 
     private fun recordDa(entity: SyncEntity, documento: JsonObject): SyncRecord? {
         val nome = documento["name"]?.jsonPrimitive?.contentOrNull() ?: return null
-        val id = nome.substringAfterLast('/')
+        val id = decodeDocId(nome.substringAfterLast('/'))
         val campi = documento["fields"]?.jsonObject?.let { leggiCampi(it) }.orEmpty()
 
         return SyncRecord(

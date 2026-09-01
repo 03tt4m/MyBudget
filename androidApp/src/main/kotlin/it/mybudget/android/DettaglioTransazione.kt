@@ -60,7 +60,9 @@ fun DettaglioTransazione(
     onApriAltro: (String) -> Unit,
 ) {
     val movimento = remember(txnId) { container.transactions.load(txnId) }
-    val conti = remember { container.accounts.overview().all.associate { it.id to it.name } }
+    val conti = remember {
+        container.db.accountQueries.selectAllAccounts(container.ledgerId).executeAsList().associate { it.id to it.name }
+    }
     val categorie = remember {
         container.db.categoryQueries.selectAllCategories(container.ledgerId).executeAsList()
             .associate { it.id to it.name }
@@ -102,7 +104,7 @@ fun DettaglioTransazione(
                     container.autoSync.segnala()
                     confermaCancellazione = false
                     onIndietro()
-                }) { Text("Elimina") }
+                }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confermaCancellazione = false }) { Text("Annulla") }

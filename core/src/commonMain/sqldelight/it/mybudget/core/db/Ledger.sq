@@ -74,6 +74,30 @@ WHERE id = :id;
 -- non e' mai esistito per nessun altro dispositivo. Una cancellazione logica
 -- lascerebbe in giro un secondo albero di categorie predefinite che
 -- ricomparirebbe in ogni elenco costruito senza filtrare il registro.
+hardDeleteLedgerLines:
+DELETE FROM txn_line WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTxns:
+DELETE FROM txn WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerAccounts:
+DELETE FROM account WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerClaims:
+DELETE FROM claim WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerSettlements:
+DELETE FROM claim_settlement WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerBudgets:
+DELETE FROM budget WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerGoals:
+DELETE FROM savings_goal WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerRecurrences:
+DELETE FROM recurrence WHERE ledger_id = :ledgerId;
+
 hardDeleteLedgerContents:
 DELETE FROM category WHERE ledger_id = :ledgerId;
 
