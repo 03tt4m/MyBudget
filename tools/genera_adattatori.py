@@ -17,14 +17,28 @@ tre - un SELECT per guardare se c'era, poi un UPDATE o un INSERT - perche' il
 pavimento era Android 8 e la sua SQLite non conosceva `ON CONFLICT DO UPDATE`.
 Sul primo travaso dello storico sono duemilaquattrocento interrogazioni in meno.
 
-ATTENZIONE: questo generatore non produce ancora le convalide sui riferimenti
-che oggi vivono solo in Adattatori.kt scritte a mano dopo l'ultima generazione
-- la valuta di conto/budget/obiettivo/credito/saldatura, il tipo di conto con
-ripiego, category_id/account_id/txn_id azzerati se non validi, e soprattutto
-il prerequisito obbligatorio di CLAIM (txn_line_id, person_id) e
-CLAIM_SETTLEMENT (claim_id) che fa restituire `false` invece di scrivere una
-riga con un riferimento rotto. Rilanciare questo script sovrascriverebbe tutte
-queste convalide: prima di farlo, riportale qui.
+Un riferimento a un'altra tabella (`REFERENCES`) che nel documento arrivato da
+un altro dispositivo punta a una riga che qui non esiste ancora - o non esiste
+piu' - non si scrive cieco: `RIFERIMENTI`, sotto, dice per ogni tabella come
+comportarsi. Tre casi:
+
+  - obbligatorio: la riga non ha senso senza quel riferimento (un credito senza
+    la persona a cui e' dovuto), e non c'e' un valore di ripiego che non ne
+    cambi il significato. `scrivi()` restituisce `false` invece di scrivere una
+    riga rotta: il chiamante mette da parte il record e lo ritenta piu' avanti.
+  - opzionale: il riferimento e' gia' nullable nello schema (un budget senza
+    categoria e' un budget complessivo), quindi si azzera se non e' (ancora)
+    valido invece di puntare a una riga che non c'e'.
+  - valuta: la colonna `currency` ha un ripiego a EUR se il codice ricevuto non
+    e' fra quelli conosciuti in locale.
+
+`account.type_id` e' un caso a parte: e' obbligatorio nello schema ma un conto
+non puo' sparire solo perche' il tipo che aveva sull'altro dispositivo non
+esiste piu' qui, quindi il ripiego e' il primo tipo esistente in locale.
+
+Chi tocca `RIFERIMENTI` sta correggendo le stesse convalide che altrimenti
+andrebbero scritte a mano in Adattatori.kt e dimenticate alla generazione
+successiva.
 """
 import io
 import os
@@ -32,6 +46,103 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sync_queries
+
+
+def obbligatorio(colonna, var, ok, controllo):
+    """Riferimento senza cui la riga non ha senso: manca -> `scrivi()` = false."""
+    return {"colonna": colonna, "var": var, "ok": ok, "controllo": controllo}
+
+
+def opzionale(colonna, raw, risultato, parametro, controllo, stile="linea"):
+    """Riferimento nullable: si azzera se non e' (ancora) valido in locale."""
+    return {
+        "colonna": colonna, "raw": raw, "risultato": risultato,
+        "parametro": parametro, "controllo": controllo, "stile": stile,
+    }
+
+
+#: tabella -> come convalidare i suoi riferimenti in `scrivi()`. Vedi il
+#: docstring del modulo per il significato di ogni chiave.
+RIFERIMENTI = {
+    "category": {
+        "opzionali": [
+            opzionale(
+                "parent_id", "rawParent", "parentValido", "p",
+                "db.categoryQueries.selectCategoryById(p).executeAsOneOrNull() != null",
+                stile="blocco",
+            ),
+        ],
+    },
+    "account": {
+        # type_id e' NOT NULL nello schema, ma il tipo che il conto aveva
+        # sull'altro dispositivo puo' non esistere (piu') in locale: si
+        # ripiega sul primo tipo esistente invece di rifiutare il conto.
+        "ripiego_primo": {
+            "colonna": "type_id", "raw": "rawType", "lista": "types",
+            "lista_espr": "db.accountQueries.selectAllAccountTypes(ledgerId).executeAsList()",
+            "campo_id": "id", "risultato": "typeValido",
+        },
+        "valuta": True,
+    },
+    "claim": {
+        "obbligatori": [
+            obbligatorio(
+                "txn_line_id", "lineId", "lineOk",
+                "db.syncQueries.syncTxnLineById(lineId).executeAsOneOrNull() != null",
+            ),
+            obbligatorio(
+                "person_id", "personId", "personOk",
+                "db.personQueries.selectPersonById(personId).executeAsOneOrNull() != null",
+            ),
+        ],
+        "commento_obbligatori": [
+            "txn_line_id e person_id sono chiavi esterne obbligatorie: un credito",
+            "non ha senso senza la riga da cui nasce o la persona a cui e' dovuto,",
+            "e non c'e' un valore di ripiego che non ne cambi il significato. Se",
+            "non sono ancora arrivati in locale, il chiamante mette da parte",
+            "questo record e lo ritenta piu' avanti invece di scartarlo.",
+        ],
+        "valuta": True,
+    },
+    "claim_settlement": {
+        "obbligatori": [
+            obbligatorio(
+                "claim_id", "claimId", "claimOk",
+                "db.claimQueries.selectClaimById(claimId).executeAsOneOrNull() != null",
+            ),
+        ],
+        "commento_obbligatori": [
+            "claim_id e' una chiave esterna obbligatoria: una saldatura senza il",
+            "credito che salda non ha senso. Se il credito non e' ancora arrivato",
+            "in locale, si mette da parte e si ritenta - non si scarta.",
+        ],
+        "opzionali": [
+            opzionale(
+                "txn_id", "rawTxn", "txnValido", "t",
+                "db.txnQueries.selectTxnById(t).executeAsOneOrNull() != null",
+            ),
+        ],
+    },
+    "budget": {
+        "opzionali": [
+            opzionale(
+                "category_id", "rawCat", "catId", "c",
+                "db.categoryQueries.selectCategoryById(c).executeAsOneOrNull() != null",
+            ),
+        ],
+        "valuta": True,
+    },
+    "savings_goal": {
+        "opzionali": [
+            opzionale(
+                "account_id", "rawAcc", "accId", "a",
+                "db.accountQueries.selectAccountById(a).executeAsOneOrNull() != null",
+            ),
+        ],
+        "valuta": True,
+    },
+}
+
 
 def classe_kotlin(tabella):
     """Come SQLDelight chiama la riga: solo l'iniziale maiuscola, `Account_type`."""
@@ -79,7 +190,7 @@ def lettura(nome, tipo, obbligatoria):
 
 
 def scrittura(nome, tipo, obbligatoria):
-    """Da campo del documento a valore da scrivere in colonna."""
+    """Da campo del documento a valore da scrivere in colonna, senza convalida."""
     if tipo == "REAL":
         letto = 'campi.decimale("%s")' % nome
         return letto + (" ?: 0.0" if obbligatoria else "")
@@ -91,6 +202,79 @@ def scrittura(nome, tipo, obbligatoria):
         return letto + (" ?: 0L" if obbligatoria else "")
     letto = 'campi.testo("%s")' % nome
     return letto + (' ?: ""' if obbligatoria else "")
+
+
+def blocco_convalide(tabella):
+    """Le righe che convalidano i riferimenti di `tabella` prima dell'UPSERT.
+
+    Restituisce (righe, sostituzioni): `sostituzioni` dice, per le colonne
+    convalidate, quale variabile kotlin scrivere al posto della lettura
+    ingenua da `campi` - `deleted_at` c'e' sempre, perche' ogni tabella deve
+    distinguere "gia' cancellata" da "cancellata proprio ora" per scegliere la
+    data giusta.
+    """
+    cfg = RIFERIMENTI.get(tabella, {})
+    obbligatori = cfg.get("obbligatori", [])
+    ripiego = cfg.get("ripiego_primo")
+    opzionali = cfg.get("opzionali", [])
+    valuta = cfg.get("valuta", False)
+
+    righe = []
+    sostituzioni = {}
+
+    if obbligatori:
+        for o in obbligatori:
+            righe.append('        val %s = campi.testo("%s") ?: ""' % (o["var"], o["colonna"]))
+        for o in obbligatori:
+            righe.append("        val %s = %s" % (o["ok"], o["controllo"]))
+        for riga in cfg.get("commento_obbligatori", []):
+            righe.append("        // %s" % riga)
+        condizione = " || ".join("!%s" % o["ok"] for o in obbligatori)
+        righe.append("        if (%s) return false" % condizione)
+        righe.append("")
+        for o in obbligatori:
+            sostituzioni[o["colonna"]] = o["var"]
+
+    if ripiego:
+        righe.append('        val %s = campi.testo("%s") ?: ""' % (ripiego["raw"], ripiego["colonna"]))
+        righe.append("        val %s = %s" % (ripiego["lista"], ripiego["lista_espr"]))
+        righe.append(
+            "        val %s = if (%s.any { it.%s == %s }) %s else (%s.firstOrNull()?.%s ?: %s)" % (
+                ripiego["risultato"], ripiego["lista"], ripiego["campo_id"], ripiego["raw"],
+                ripiego["raw"], ripiego["lista"], ripiego["campo_id"], ripiego["raw"],
+            )
+        )
+        sostituzioni[ripiego["colonna"]] = ripiego["risultato"]
+
+    for o in opzionali:
+        righe.append('        val %s = campi.testo("%s")' % (o["raw"], o["colonna"]))
+        if o["stile"] == "blocco":
+            righe.append("        val %s = %s?.takeIf { %s ->" % (o["risultato"], o["raw"], o["parametro"]))
+            righe.append("            %s" % o["controllo"])
+            righe.append("        }")
+        else:
+            righe.append("        val %s = %s?.takeIf { %s -> %s }" % (
+                o["risultato"], o["raw"], o["parametro"], o["controllo"]))
+        sostituzioni[o["colonna"]] = o["risultato"]
+
+    if valuta:
+        righe.append('        val rawCurr = campi.testo("currency") ?: "EUR"')
+        righe.append(
+            '        val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr)'
+            '.executeAsOneOrNull() != null) rawCurr else "EUR"'
+        )
+        sostituzioni["currency"] = "currValida"
+
+    righe.append(
+        '        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt)'
+        ' else campi.numero("deleted_at")'
+    )
+    sostituzioni["deleted_at"] = "deletedAt"
+
+    if obbligatori or valuta:
+        righe.append("")
+
+    return righe, sostituzioni
 
 
 def adattatore(schema, tabella, voce, classe):
@@ -120,6 +304,8 @@ def adattatore(schema, tabella, voce, classe):
     righe.append("")
     righe.append("    override fun scrivi(record: SyncRecord): Boolean {")
     righe.append("        val campi = record.fields")
+    convalide, sostituzioni = blocco_convalide(tabella)
+    righe.extend(convalide)
     righe.append("        db.syncQueries.syncUpsert%s(" % nome)
     for c, tipo, obb in cols:
         if c == "id":
@@ -128,6 +314,8 @@ def adattatore(schema, tabella, voce, classe):
             righe.append("            ledger_id = ledgerId,")
         elif c == "updated_at":
             righe.append("            updated_at = record.updatedAt,")
+        elif c in sostituzioni:
+            righe.append("            %s = %s," % (c, sostituzioni[c]))
         else:
             righe.append("            %s = %s," % (c, scrittura(c, tipo, obb)))
     righe.append("        )")
