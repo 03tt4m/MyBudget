@@ -13,6 +13,27 @@ aggiustamento singolo e piccolo.
 
 ---
 
+## v1.2.0 — 2026-09-01
+
+Nuova icona dell'app, disegnata da zero: un portafoglio stilizzato bianco su
+sfondo nero, generata a `tools/genera_icona.py` (supersamplata e poi
+ridotta, per bordi puliti a ogni risoluzione) e non più disegnata a mano
+dentro un editor di immagini — si rigenera con lo script se serve
+ritoccarla.
+
+Aggiornata su entrambe le piattaforme:
+- **Android**: le cinque densità di `ic_launcher.png`/`ic_launcher_round.png`
+  (mdpi→xxxhdpi) e il livello adattivo `ic_launcher_foreground.png`,
+  ridimensionato per stare nella zona sicura del canvas adattivo.
+- **Windows/Desktop**: `icon.ico` (multi-risoluzione, 16→256), `icon.png`
+  (512), `icon_128.png`, `icon_32.png`.
+
+Verifica: pacchetto Android (`assembleDebug`) e uber-jar Desktop
+(`packageUberJarForCurrentOS`) entrambi generati senza errori con la nuova
+icona.
+
+---
+
 ## v1.1.0 — 2026-09-01
 
 Correzione di 8 problemi trovati con una revisione del codice della v1.0,

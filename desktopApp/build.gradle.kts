@@ -35,7 +35,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "MyBudget"
-            packageVersion = "1.1.0"
+            packageVersion = "1.2.0"
             description = "Gestione delle spese personali"
             vendor = "Matteo"
 
