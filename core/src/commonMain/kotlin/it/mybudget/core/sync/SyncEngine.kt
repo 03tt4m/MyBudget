@@ -442,11 +442,18 @@ class SyncEngine(
         }
 
     private fun applica(adattatore: SyncAdapter, remoto: SyncRecord, concordato: Long): Esito {
-        val locale = adattatore.quandoLocale(remoto.id)
+        // Precedente all'ultimo svuotamento onorato: e' uno dei documenti
+        // vecchi rimasti sul server, quello che deve restare invisibile -
+        // anche se in locale esiste gia' una riga con lo stesso id (per
+        // esempio una categoria di default, che ha un identificatore
+        // deterministico e viene ricreata identica dal bootstrap subito dopo
+        // lo svuotamento). Un confronto che si limitasse ai soli id nuovi
+        // farebbe rientrare quei valori vecchi come un falso conflitto contro
+        // la riga appena ricreata, proprio nel momento in cui lo svuotamento
+        // dovrebbe dare una schermata pulita.
+        if (remoto.updatedAt <= wipedAt) return Esito.NIENTE
 
-        // Precedente all'ultimo svuotamento onorato e non presente in locale:
-        // e' uno dei documenti vecchi rimasti sul server prima del reset.
-        if (wipedAt > 0 && remoto.updatedAt <= wipedAt && locale == null) return Esito.NIENTE
+        val locale = adattatore.quandoLocale(remoto.id)
 
         // Non c'era: si prende e basta.
         if (locale == null) {

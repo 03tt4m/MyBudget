@@ -287,6 +287,31 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `uno svuotamento resta invisibile anche se in locale esiste gia' una riga con lo stesso id`() = runTest {
+        // Le categorie di default hanno un id deterministico e il bootstrap le
+        // ricrea identiche subito dopo lo svuotamento: il documento vecchio sul
+        // server ha lo stesso id di quella appena ricreata in locale. Un
+        // confronto per id (invece che per "e' precedente allo svuotamento e
+        // basta") lascerebbe passare il vecchio contro quella nuova, come un
+        // falso conflitto proprio nel momento in cui lo svuotamento dovrebbe
+        // dare una schermata pulita.
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "alimentari", 100, "Da prima dello svuotamento") }
+        val tavolo = Tavolo().apply { metti("alimentari", 900, nome = "Alimentari appena ricreata") }
+        val motore = motore(server, tavolo, wipedAt = 500)
+
+        val esito = motore.sincronizza()
+
+        assertEquals(0, esito.ricevute)
+        assertEquals(0, esito.conflitti, "non deve nemmeno segnalarsi come conflitto")
+        assertEquals(
+            "Alimentari appena ricreata",
+            (tavolo.righe["alimentari"]!!.fields["name"] as SyncValue.Testo).value,
+            "quella locale non deve toccarsi",
+        )
+        assertTrue(motore.conflitti().isEmpty())
+    }
+
+    @Test
     fun `una cancellazione logica viaggia come tutto il resto`() = runTest {
         val tavolo = Tavolo().apply { metti("a", 100, cancellata = true) }
         val server = Server()
