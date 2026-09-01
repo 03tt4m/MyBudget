@@ -1,0 +1,69 @@
+# MyBudget — Storico delle versioni
+
+Un file solo, aggiornato ad ogni cambiamento che merita un numero di
+versione: una nuova funzionalità, un giro di correzioni, un cambio visibile
+come l'icona. Non ogni commit — quelli restano in `git log` — ma ogni passo
+che sposta avanti la versione dichiarata in `androidApp/build.gradle.kts`
+(`versionName`) e in `desktopApp/build.gradle.kts` (`packageVersion`), che
+restano sempre allineate fra loro.
+
+Schema: `MAGGIORE.MINORE.PATCH`. Maggiore per un cambio di rotta importante,
+minore per funzionalità nuove o un giro di correzioni, patch per un
+aggiustamento singolo e piccolo.
+
+---
+
+## v1.1.0 — 2026-09-01
+
+Correzione di 8 problemi trovati con una revisione del codice della v1.0,
+soprattutto sulla sincronizzazione e sul backup/restore — l'area più
+delicata perché tocca la perdita silenziosa di dati:
+
+1. **`b4e7522`** — Ordine di cancellazione sbagliato fra crediti e saldature
+   nello svuotamento del registro: con le chiavi esterne attive falliva non
+   appena un credito aveva già una saldatura, riproducendo lo stesso bug
+   già corretto una volta.
+2. **`b4e7522`** — Backup/restore JSON non includeva allegati, valutazioni e
+   lotti di import: il ripristino li cancellava comunque senza rimetterli.
+3. **`84da072`** — Il ripristino da backup non riapplicava la valuta base
+   del registro di origine, lasciando le cifre in valuta base storte se le
+   due valute divergevano.
+4. **`cd58692`** — Crediti e saldature arrivati dalla sincronizzazione prima
+   del loro prerequisito (riga, persona, credito) venivano scartati in
+   silenzio e mai più riproposti. Aggiunta una coda di record differiti
+   (`sync_deferred`) che li ritenta ad ogni sincronizzazione successiva.
+5. **`d5519a8`** — La guardia che rende invisibili i documenti precedenti a
+   uno svuotamento era stata ristretta per errore, producendo falsi
+   conflitti subito dopo uno svuotamento. Ripristinata.
+6. **`5e946ed`** — Un movimento sincronizzato la cui riga puntava a un conto
+   non ancora arrivato in locale veniva riassegnato al primo conto del
+   registro invece di aspettare quello vero: soldi spostati su un conto
+   sbagliato in silenzio. Ora l'intero movimento si differisce, come i
+   crediti.
+7. **`ce22aff`** — Le statistiche convertivano gli importi in valuta base
+   moltiplicando per il tasso senza normalizzare i decimali: per una valuta
+   come lo yen (zero decimali) il totale risultava sbagliato di un fattore
+   cento.
+8. **`0a15a67`** — Il grafico del patrimonio nel tempo provava il tasso di
+   cambio due volte con date diverse, ma il secondo tentativo non aggiungeva
+   niente al primo: rimosso il ripiego morto.
+
+Verifica: suite di test del modulo `core` passata da circa 400 a 449 test,
+build Android (debug) e pacchetto desktop (uber jar) entrambi verdi.
+
+---
+
+## v1.0.0 — 2026-09-01 (`0a218f3`)
+
+Punto di partenza da cui si conta d'ora in avanti. Il lavoro di più giorni
+raccolto in un unico commit:
+
+- Schermata **Statistiche** (Android e Desktop): KPI, andamento mensile,
+  ripartizione per categoria.
+- Servizio di **backup/restore JSON** condiviso, con snapshot automatico su
+  Android.
+- **Export Excel** accanto al PDF per gli estratti conto.
+- Nuove schermate desktop: Crediti, Ricerca, Ricorrenti, Preferenze, tema.
+- Griglia movimenti e pannello di gestione desktop molto ampliati.
+
+Prima di questo commit la versione non era tracciata in questo file.
