@@ -13,6 +13,39 @@ aggiustamento singolo e piccolo.
 
 ---
 
+## v1.2.3 — 2026-09-02
+
+Confermato che v1.2.2 risolve la sincronizzazione. Tre cose in questa
+versione:
+
+**Icona rifatta di nuovo**, con il disegno a contorno (non più riempito)
+scelto direttamente su un'immagine di riferimento: stesso portafoglio con
+lembo a busta e fermaglio, ma in stile "outline" bianco su nero. Rigenerata
+con lo stesso `tools/genera_icona.py`, aggiornato per disegnare i contorni
+invece delle forme piene.
+
+**Primo APK di produzione firmato.** Aggiunta una configurazione di firma
+release (`androidApp/build.gradle.kts`) che legge da
+`androidApp/keystore.properties` - mai versionato, come il keystore stesso
+(`androidApp/release.keystore`), entrambi aggiunti a `.gitignore`. Senza
+questo file la build release restava firmata con la chiave di debug, non
+installabile come app "vera". Verificato con `apksigner verify` che l'APK
+generato porta davvero la firma di produzione.
+
+**Installer Windows (MSI): non ancora possibile in questo ambiente.**
+`jpackage`, che serve per impacchettarlo, non era nel JDK usato finora
+(quello di Android Studio, che non lo include) - risolto registrando anche
+il JDK 21 completo già presente sul sistema e abbassando
+`gradle/gradle-daemon-jvm.properties` da 25 a 21 (versione già usata dal
+resto del progetto) perché Gradle lo trovasse. Con questo `jpackage` parte,
+ma il passaggio che compone l'MSI (`light.exe`, parte del toolset WiX)
+fallisce perché **manca .NET Framework 3.5**, un componente di Windows da
+abilitare a parte (richiede i permessi di amministratore, per cui non lo
+si fa da qui). Fino ad allora resta disponibile il jar eseguibile
+(`packageUberJarForCurrentOS`), che non richiede installazione.
+
+---
+
 ## v1.2.2 — 2026-09-01
 
 Segnalato dopo v1.2.1: "sincronizzazione rotta, gira ma non succede niente".

@@ -13,6 +13,7 @@ google-services.json
 firebase-credentials.json
 *.keystore
 *.jks
+keystore.properties
 secrets.properties
 .env
 

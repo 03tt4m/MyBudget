@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Disegna l'icona del portafoglio (bianco su nero) a piena risoluzione,
-supersamplata per bordi puliti, e la esporta in tutte le taglie che servono
-ad Android (icone legacy quadrate, rotonde, e il livello adattivo) e a
-Desktop/Windows (PNG e ICO multi-risoluzione).
+"""Disegna l'icona del portafoglio - un contorno bianco su nero, nello
+stile scelto da chi usa l'app - a piena risoluzione, supersamplata per bordi
+puliti, e la esporta in tutte le taglie che servono ad Android (icone legacy
+quadrate, rotonde, e il livello adattivo) e a Desktop/Windows (PNG e ICO
+multi-risoluzione).
 """
 import os
 from PIL import Image, ImageDraw
@@ -17,12 +18,8 @@ TRANSPARENT = (0, 0, 0, 0)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def rr(draw, box, radius, fill):
-    draw.rounded_rectangle(box, radius=radius, fill=fill)
-
-
 def disegna_portafoglio(scala=1.0):
-    """Il glifo del portafoglio, bianco su sfondo trasparente.
+    """Il contorno del portafoglio, bianco su sfondo trasparente.
 
     [scala] restringe il disegno attorno al centro del canvas: serve per il
     livello adattivo di Android, che deve stare dentro la "zona sicura"
@@ -44,15 +41,32 @@ def disegna_portafoglio(scala=1.0):
         # scala e basta, senza lo spostamento verso il centro.
         return v * S * scala
 
-    corpo = (p(160), p(350), p(840), p(750))
-    rr(d, corpo, r(90), WHITE)
+    stroke = int(round(r(42)))
 
-    lembo = (p(580), p(220), p(845), p(440))
-    rr(d, lembo, r(70), WHITE)
+    def punto(xy, raggio):
+        d.ellipse((xy[0] - raggio, xy[1] - raggio, xy[0] + raggio, xy[1] + raggio), fill=WHITE)
 
-    d.ellipse((p(675), p(295), p(770), p(390)), fill=(0, 0, 0, 255))
+    # Corpo principale: solo il contorno, non riempito.
+    d.rounded_rectangle(
+        (p(140), p(330), p(790), p(740)), radius=r(45), outline=WHITE, width=stroke,
+    )
 
-    rr(d, (p(240), p(450), p(760), p(494)), r(22), (0, 0, 0, 255))
+    # Il lembo che sale diagonale a sinistra e ridiscende fino all'angolo in
+    # alto a destra del corpo: e' la sagoma "a busta" che rende la figura
+    # riconoscibile come portafoglio e non come un rettangolo qualunque.
+    lembo = [(p(150), p(345)), (p(115), p(225)), (p(300), p(150)), (p(790), p(345))]
+    d.line(lembo, fill=WHITE, width=stroke, joint="curve")
+    for pt in lembo:
+        punto(pt, stroke / 2)
+
+    # La tasca/fermaglio che sporge a destra, con il bottone al centro.
+    d.rounded_rectangle(
+        (p(660), p(455), p(870), p(610)), radius=r(30), outline=WHITE, width=stroke,
+    )
+    cx, cy, cr = p(765), p(532), r(38)
+    d.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), outline=WHITE, width=stroke)
+    dr = r(11)
+    d.ellipse((cx - dr, cy - dr, cx + dr, cy + dr), fill=WHITE)
 
     return img
 
