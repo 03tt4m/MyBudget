@@ -607,6 +607,16 @@ setOwner:
 UPDATE ledger SET owner_uid = :ownerUid, updated_at = :updatedAt, modified_by = :modifiedBy
 WHERE id = :id;
 
+-- Il ripristino da un backup JSON riporta nome e valuta base del registro
+-- di origine, ma non tocca proprieta' e stato della sincronizzazione: sono
+-- un backup locale, non un dispositivo che si unisce a un registro cloud.
+-- Senza questo, la valuta base resterebbe quella del registro attuale
+-- mentre gli importi ripristinati sono gia' convertiti secondo quella vecchia:
+-- ogni cifra in valuta base finirebbe silenziosamente storta.
+restoreLedgerMeta:
+UPDATE ledger SET name = :name, base_currency = :baseCurrency, updated_at = :updatedAt
+WHERE id = :id;
+
 -- Buttare via un registro vuoto per adottare quello che l'account usa gia'
 -- altrove. Cancellazione **vera** e non logica, ed e' l'unico posto in tutta
 -- l'applicazione: qui non c'e' niente da propagare, perche' questo registro

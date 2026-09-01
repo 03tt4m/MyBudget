@@ -708,6 +708,18 @@ class BackupService(
             db.ledgerQueries.svuotaTag()
             db.ledgerQueries.svuotaPerson()
 
+            // Nome e valuta base del registro di origine: gli importi che sto
+            // per riscrivere sono gia' convertiti secondo quella valuta, quindi
+            // il registro locale deve allinearsi prima che qualcosa li legga.
+            backup.ledgers.find { it.id == backup.ledgerId }?.let {
+                db.ledgerQueries.restoreLedgerMeta(
+                    name = it.name,
+                    baseCurrency = it.base_currency,
+                    updatedAt = now(),
+                    id = ledgerId,
+                )
+            }
+
             backup.accountTypes.forEach {
                 db.accountQueries.insertAccountType(
                     Account_type(

@@ -219,4 +219,34 @@ class BackupTest {
         assertEquals(1, batches.size)
         assertEquals("storico.xlsx", batches.first().file_name)
     }
+
+    @Test
+    fun `il ripristino riporta la valuta base del registro di origine`() {
+        val db1 = openDatabase(DriverFactory())
+        val ledgerId1 = LedgerService(db1).currentLedger(now).id
+        // Il registro di origine ha una valuta base diversa da quella predefinita:
+        // gli importi nel backup sono gia' convertiti secondo questa.
+        db1.ledgerQueries.restoreLedgerMeta(
+            name = "Registro USD",
+            baseCurrency = "USD",
+            updatedAt = now,
+            id = ledgerId1,
+        )
+
+        val backupService1 = BackupService(db1, ledgerId1) { now }
+        val json = backupService1.generaBackup()
+        assertTrue(json.contains("\"base_currency\": \"USD\""))
+
+        val db2 = openDatabase(DriverFactory())
+        val ledgerId2 = LedgerService(db2).currentLedger(now).id
+        val primaDelRipristino = db2.ledgerQueries.selectLedgers().executeAsList().first().base_currency
+        assertEquals("EUR", primaDelRipristino)
+
+        val backupService2 = BackupService(db2, ledgerId2) { now }
+        backupService2.ripristinaDaJson(json)
+
+        val dopoIlRipristino = db2.ledgerQueries.selectLedgers().executeAsList()
+            .first { it.id == ledgerId2 }.base_currency
+        assertEquals("USD", dopoIlRipristino)
+    }
 }
