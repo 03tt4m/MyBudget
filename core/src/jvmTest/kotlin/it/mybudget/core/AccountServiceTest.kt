@@ -581,6 +581,40 @@ class AccountServiceTest {
     }
 
     @Test
+    fun `un solo tasso registrato basta a convertire il conto estero su tutti i mesi del grafico`() {
+        // Il tasso in cache non e' per una data sola: [ExchangeRateService.cached]
+        // ripiega gia' da sola sull'ultimo conosciuto quando non ce n'e' uno
+        // esatto per il giorno chiesto. Un conto estero non deve quindi
+        // comparire in un mese si' e nell'altro no a seconda di quando e'
+        // stato registrato l'unico tasso che si ha.
+        val esteri = conti.create(
+            AccountDraft(name = "Franchi", typeId = tipo("foreign"), currency = "CHF"),
+            OpeningBalance.Declared(10_000, LocalDate(2026, 1, 1)),
+        )
+        assertTrue(esteri is AccountResult.Saved, "$esteri")
+
+        val exchangeRates = it.mybudget.core.currency.ExchangeRateService(db, it.mybudget.core.net.createHttpClient())
+        db.currencyQueries.upsertRate(
+            it.mybudget.core.db.Exchange_rate(
+                rate_date = oggi.toEpochDays().toLong(),
+                from_currency = "CHF",
+                to_currency = "EUR",
+                rate = 1.05,
+                source = "ECB",
+                fetched_at = now,
+            )
+        )
+        val contiConTassi = AccountService(db, ledgerId, { now }, { oggi }, exchangeRates)
+
+        val punti = contiConTassi.andamento(fino = oggi, mesi = 4)
+
+        assertTrue(
+            punti.all { it.netWorth == 10_500L },
+            "tutti i mesi devono vedere il conto estero convertito, non solo quello vicino al tasso registrato: $punti",
+        )
+    }
+
+    @Test
     fun `activeAccountViews e activeAccountGroups riflettono i saldi attualizzati con le transazioni`() {
         val id = creaConto("Conto Corrente", opening = OpeningBalance.Declared(100_000, LocalDate(2026, 1, 1)))
         spesa(id, 25_000, LocalDate(2026, 8, 5))

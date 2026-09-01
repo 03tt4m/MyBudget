@@ -458,10 +458,16 @@ class AccountService(
                 if (conto.opening_date > giorno) return@forEach
                 val saldo = conto.opening_balance +
                     righe[conto.id].orEmpty().filter { it.first <= giorno }.sumOf { it.second }
-                val saldoConvertito = if (conto.currency == base) saldo else {
-                    val tasso = exchangeRates?.cached(fine, conto.currency, base)
-                        ?: exchangeRates?.cached(today(), conto.currency, base)
-                    if (tasso != null) exchangeRates?.convert(saldo, tasso, conto.currency, base) else null
+                // `cached` prova gia' da sola il tasso piu' recente disponibile
+                // quando non ce n'e' uno esatto per questa data: chiederlo una
+                // seconda volta con la data di oggi non troverebbe niente che
+                // il primo tentativo non abbia gia' considerato, e lascia solo
+                // credere che ci sia un ripiego in piu' di quanto non ci sia.
+                val tasso = if (conto.currency == base) null else exchangeRates?.cached(fine, conto.currency, base)
+                val saldoConvertito = when {
+                    conto.currency == base -> saldo
+                    tasso != null -> exchangeRates?.convert(saldo, tasso, conto.currency, base)
+                    else -> null
                 }
                 if (saldoConvertito != null) {
                     if (conto.counts_liquidity == 1L) liquidi += saldoConvertito
