@@ -29,6 +29,10 @@ CREATE INDEX idx_txn_person ON txn(ledger_id, person_id) WHERE person_id IS NOT 
 
 CREATE INDEX idx_txn_batch  ON txn(import_batch_id) WHERE import_batch_id IS NOT NULL;
 
+CREATE INDEX idx_txn_date_active ON txn(ledger_id, deleted_at, txn_date DESC, txn_time DESC);
+
+CREATE INDEX idx_txn_kind_note ON txn(ledger_id, kind, deleted_at, note);
+
 -- -----------------------------------------------------------------------------
 -- Riga di transazione: dove stanno davvero i soldi.
 --   spesa semplice  -> 1 riga, amount negativo
@@ -74,10 +78,6 @@ CREATE INDEX idx_line_txn      ON txn_line(txn_id, sort_order);
 CREATE INDEX idx_line_account  ON txn_line(account_id, deleted_at);
 
 CREATE INDEX idx_line_category ON txn_line(ledger_id, category_id);
-
-CREATE INDEX idx_txn_date_active ON txn(ledger_id, deleted_at, txn_date DESC, txn_time DESC);
-
-CREATE INDEX idx_txn_kind_note ON txn(ledger_id, kind, deleted_at, note);
 
 CREATE INDEX idx_line_ledger_acc ON txn_line(ledger_id, account_id, deleted_at);
 
@@ -305,3 +305,9 @@ WHERE l.ledger_id = :ledgerId
   AND l.deleted_at IS NULL AND t.deleted_at IS NULL
   AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
 ORDER BY t.txn_date, t.txn_time, t.created_at, l.sort_order;
+
+selectAllAttachments:
+SELECT * FROM attachment WHERE ledger_id = :ledgerId;
+
+insertAttachment:
+INSERT INTO attachment VALUES ?;

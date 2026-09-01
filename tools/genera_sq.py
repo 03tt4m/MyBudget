@@ -464,6 +464,12 @@ WHERE l.ledger_id = :ledgerId
   AND l.deleted_at IS NULL AND t.deleted_at IS NULL
   AND t.txn_date >= :fromDate AND t.txn_date <= :toDate
 ORDER BY t.txn_date, t.txn_time, t.created_at, l.sort_order;
+
+selectAllAttachments:
+SELECT * FROM attachment WHERE ledger_id = :ledgerId;
+
+insertAttachment:
+INSERT INTO attachment VALUES ?;
 """,
     "Views": """
 accountBalance:
@@ -659,6 +665,9 @@ WHERE ledger_id = :ledgerId AND deleted_at IS NULL
 ORDER BY joined_at;
 """,
     "Currency": """
+selectAllCurrencies:
+SELECT * FROM currency ORDER BY code;
+
 selectActiveCurrencies:
 SELECT * FROM currency WHERE is_active = 1 ORDER BY code;
 
@@ -810,6 +819,12 @@ SELECT * FROM import_batch
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
 ORDER BY imported_at DESC;
 
+-- Anche i lotti cancellati: il backup deve poter ricostruire un movimento
+-- il cui import_batch_id punta a un lotto che nel frattempo e' stato tolto
+-- dall'elenco, altrimenti la transazione non avrebbe piu' a chi appoggiarsi.
+selectAllBatches:
+SELECT * FROM import_batch WHERE ledger_id = :ledgerId;
+
 markBatchReverted:
 UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;
 
@@ -917,6 +932,13 @@ WHERE ledger_id = :ledgerId AND deleted_at IS NULL;
 
 upsertSetting:
 INSERT OR REPLACE INTO notification_setting VALUES ?;
+""",
+    "Valuation": """
+selectAllValuations:
+SELECT * FROM valuation WHERE ledger_id = :ledgerId;
+
+insertValuation:
+INSERT INTO valuation VALUES ?;
 """,
 }
 

@@ -230,6 +230,8 @@ CREATE TABLE txn (
 CREATE INDEX idx_txn_date   ON txn(ledger_id, txn_date DESC, txn_time DESC);
 CREATE INDEX idx_txn_person ON txn(ledger_id, person_id) WHERE person_id IS NOT NULL;
 CREATE INDEX idx_txn_batch  ON txn(import_batch_id) WHERE import_batch_id IS NOT NULL;
+CREATE INDEX idx_txn_date_active ON txn(ledger_id, deleted_at, txn_date DESC, txn_time DESC);
+CREATE INDEX idx_txn_kind_note ON txn(ledger_id, kind, deleted_at, note);
 
 -- -----------------------------------------------------------------------------
 -- Riga di transazione: dove stanno davvero i soldi.
@@ -274,6 +276,9 @@ CREATE TABLE txn_line (
 CREATE INDEX idx_line_txn      ON txn_line(txn_id, sort_order);
 CREATE INDEX idx_line_account  ON txn_line(account_id, deleted_at);
 CREATE INDEX idx_line_category ON txn_line(ledger_id, category_id);
+CREATE INDEX idx_line_ledger_acc ON txn_line(ledger_id, account_id, deleted_at);
+CREATE INDEX idx_line_ledger_cat ON txn_line(ledger_id, category_id, deleted_at);
+CREATE INDEX idx_line_txn_active ON txn_line(txn_id, deleted_at);
 
 CREATE TABLE txn_tag (
     txn_id      TEXT    NOT NULL REFERENCES txn(id),

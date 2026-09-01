@@ -31,6 +31,12 @@ SELECT * FROM import_batch
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL
 ORDER BY imported_at DESC;
 
+-- Anche i lotti cancellati: il backup deve poter ricostruire un movimento
+-- il cui import_batch_id punta a un lotto che nel frattempo e' stato tolto
+-- dall'elenco, altrimenti la transazione non avrebbe piu' a chi appoggiarsi.
+selectAllBatches:
+SELECT * FROM import_batch WHERE ledger_id = :ledgerId;
+
 markBatchReverted:
 UPDATE import_batch SET reverted_at = :revertedAt, updated_at = :updatedAt WHERE id = :id;
 

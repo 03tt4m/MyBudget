@@ -4,10 +4,12 @@ import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Account
 import it.mybudget.core.db.Account_type
+import it.mybudget.core.db.Attachment
 import it.mybudget.core.db.Budget
 import it.mybudget.core.db.Category
 import it.mybudget.core.db.Claim
 import it.mybudget.core.db.Claim_settlement
+import it.mybudget.core.db.Import_batch
 import it.mybudget.core.db.Ledger
 import it.mybudget.core.db.Notification_setting
 import it.mybudget.core.db.Person
@@ -17,6 +19,7 @@ import it.mybudget.core.db.Tag
 import it.mybudget.core.db.Txn
 import it.mybudget.core.db.Txn_line
 import it.mybudget.core.db.Txn_tag
+import it.mybudget.core.db.Valuation
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -35,12 +38,15 @@ data class DatabaseBackup(
     val transactions: List<TxnDto> = emptyList(),
     val transactionLines: List<TxnLineDto> = emptyList(),
     val transactionTags: List<TxnTagDto> = emptyList(),
+    val attachments: List<AttachmentDto> = emptyList(),
     val claims: List<ClaimDto> = emptyList(),
     val claimSettlements: List<ClaimSettlementDto> = emptyList(),
     val recurrences: List<RecurrenceDto> = emptyList(),
     val budgets: List<BudgetDto> = emptyList(),
     val savingsGoals: List<SavingsGoalDto> = emptyList(),
     val notificationSettings: List<NotificationSettingDto> = emptyList(),
+    val valuations: List<ValuationDto> = emptyList(),
+    val importBatches: List<ImportBatchDto> = emptyList(),
 )
 
 @Serializable
@@ -186,6 +192,54 @@ data class TxnLineDto(
 data class TxnTagDto(
     val txn_id: String,
     val tag_id: String,
+    val updated_at: Long,
+    val deleted_at: Long? = null,
+    val modified_by: String? = null,
+)
+
+@Serializable
+data class AttachmentDto(
+    val id: String,
+    val txn_id: String,
+    val ledger_id: String,
+    val drive_file_id: String? = null,
+    val file_name: String,
+    val mime_type: String? = null,
+    val size_bytes: Long? = null,
+    val local_path: String? = null,
+    val uploaded_at: Long? = null,
+    val updated_at: Long,
+    val deleted_at: Long? = null,
+    val modified_by: String? = null,
+)
+
+@Serializable
+data class ValuationDto(
+    val id: String,
+    val ledger_id: String,
+    val account_id: String,
+    val valuation_date: Long,
+    val value: Long,
+    val currency: String = "EUR",
+    val notes: String? = null,
+    val updated_at: Long,
+    val deleted_at: Long? = null,
+    val modified_by: String? = null,
+)
+
+@Serializable
+data class ImportBatchDto(
+    val id: String,
+    val ledger_id: String,
+    val source: String,
+    val file_name: String,
+    val file_hash: String? = null,
+    val imported_at: Long,
+    val row_count: Long = 0,
+    val skipped_count: Long = 0,
+    val mapping_json: String? = null,
+    val report_json: String? = null,
+    val reverted_at: Long? = null,
     val updated_at: Long,
     val deleted_at: Long? = null,
     val modified_by: String? = null,
@@ -465,6 +519,22 @@ class BackupService(
                     modified_by = it.modified_by,
                 )
             },
+            attachments = db.txnQueries.selectAllAttachments(ledgerId).executeAsList().map {
+                AttachmentDto(
+                    id = it.id,
+                    txn_id = it.txn_id,
+                    ledger_id = it.ledger_id,
+                    drive_file_id = it.drive_file_id,
+                    file_name = it.file_name,
+                    mime_type = it.mime_type,
+                    size_bytes = it.size_bytes,
+                    local_path = it.local_path,
+                    uploaded_at = it.uploaded_at,
+                    updated_at = it.updated_at,
+                    deleted_at = it.deleted_at,
+                    modified_by = it.modified_by,
+                )
+            },
             claims = db.claimQueries.selectAllClaims(ledgerId).executeAsList().map {
                 ClaimDto(
                     id = it.id,
@@ -566,6 +636,38 @@ class BackupService(
                     deleted_at = it.deleted_at,
                     modified_by = it.modified_by,
                     interval_days = it.interval_days,
+                )
+            },
+            valuations = db.valuationQueries.selectAllValuations(ledgerId).executeAsList().map {
+                ValuationDto(
+                    id = it.id,
+                    ledger_id = it.ledger_id,
+                    account_id = it.account_id,
+                    valuation_date = it.valuation_date,
+                    value = it.value_,
+                    currency = it.currency,
+                    notes = it.notes,
+                    updated_at = it.updated_at,
+                    deleted_at = it.deleted_at,
+                    modified_by = it.modified_by,
+                )
+            },
+            importBatches = db.importBatchQueries.selectAllBatches(ledgerId).executeAsList().map {
+                ImportBatchDto(
+                    id = it.id,
+                    ledger_id = it.ledger_id,
+                    source = it.source,
+                    file_name = it.file_name,
+                    file_hash = it.file_hash,
+                    imported_at = it.imported_at,
+                    row_count = it.row_count,
+                    skipped_count = it.skipped_count,
+                    mapping_json = it.mapping_json,
+                    report_json = it.report_json,
+                    reverted_at = it.reverted_at,
+                    updated_at = it.updated_at,
+                    deleted_at = it.deleted_at,
+                    modified_by = it.modified_by,
                 )
             },
         )
@@ -708,6 +810,44 @@ class BackupService(
                 )
             }
 
+            backup.valuations.forEach {
+                db.valuationQueries.insertValuation(
+                    Valuation(
+                        id = it.id,
+                        ledger_id = ledgerId,
+                        account_id = it.account_id,
+                        valuation_date = it.valuation_date,
+                        value_ = it.value,
+                        currency = it.currency,
+                        notes = it.notes,
+                        updated_at = it.updated_at,
+                        deleted_at = it.deleted_at,
+                        modified_by = it.modified_by,
+                    )
+                )
+            }
+
+            backup.importBatches.forEach {
+                db.importBatchQueries.insertBatch(
+                    Import_batch(
+                        id = it.id,
+                        ledger_id = ledgerId,
+                        source = it.source,
+                        file_name = it.file_name,
+                        file_hash = it.file_hash,
+                        imported_at = it.imported_at,
+                        row_count = it.row_count,
+                        skipped_count = it.skipped_count,
+                        mapping_json = it.mapping_json,
+                        report_json = it.report_json,
+                        reverted_at = it.reverted_at,
+                        updated_at = it.updated_at,
+                        deleted_at = it.deleted_at,
+                        modified_by = it.modified_by,
+                    )
+                )
+            }
+
             backup.transactions.forEach {
                 db.txnQueries.insertTxn(
                     Txn(
@@ -759,6 +899,25 @@ class BackupService(
                     Txn_tag(
                         txn_id = it.txn_id,
                         tag_id = it.tag_id,
+                        updated_at = it.updated_at,
+                        deleted_at = it.deleted_at,
+                        modified_by = it.modified_by,
+                    )
+                )
+            }
+
+            backup.attachments.forEach {
+                db.txnQueries.insertAttachment(
+                    Attachment(
+                        id = it.id,
+                        txn_id = it.txn_id,
+                        ledger_id = ledgerId,
+                        drive_file_id = it.drive_file_id,
+                        file_name = it.file_name,
+                        mime_type = it.mime_type,
+                        size_bytes = it.size_bytes,
+                        local_path = it.local_path,
+                        uploaded_at = it.uploaded_at,
                         updated_at = it.updated_at,
                         deleted_at = it.deleted_at,
                         modified_by = it.modified_by,
