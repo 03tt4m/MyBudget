@@ -1,0 +1,20 @@
+-- MyBudget - migrazione 6 -> 7
+--
+-- La coda dei record di sincronizzazione differiti: un credito o una
+-- saldatura arrivati dal server prima del loro prerequisito (la riga di
+-- movimento, la persona, il credito) si mettono qui invece di perdersi,
+-- e si ritentano ai giri successivi. Sui database gia' installati la
+-- tabella non c'era ancora - senza questa migrazione la sincronizzazione
+-- falliva con "no such table: sync_deferred" al primo giro dopo
+-- l'aggiornamento.
+CREATE TABLE sync_deferred (
+    ledger_id  TEXT    NOT NULL,
+    entity     TEXT    NOT NULL,
+    entity_id  TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    payload    TEXT    NOT NULL,
+    queued_at  INTEGER NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    PRIMARY KEY (ledger_id, entity, entity_id)
+);

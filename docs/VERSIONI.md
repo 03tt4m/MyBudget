@@ -13,6 +13,28 @@ aggiustamento singolo e piccolo.
 
 ---
 
+## v1.2.1 — 2026-09-01
+
+Correzione: mancava la migrazione dello schema per la tabella
+`sync_deferred` introdotta in v1.1.0. Su un database già installato (creato
+prima di quella versione) l'app moriva al primo avvio con "no such table:
+sync_deferred", perché la tabella nasceva solo nei database creati da zero
+e non veniva aggiunta a quelli esistenti in fase di apertura.
+
+Aggiunta `core/src/commonMain/sqldelight/it/mybudget/core/db/6.sqm`, la
+migrazione mancante. Aggiornato anche `DatabaseReopenTest.kt`: un elenco a
+mano in quel test simula un database di ogni versione precedente, e
+segnalava correttamente la dimenticanza (test già presente, pensato apposta
+per questo). Nessun dato esistente viene toccato dalla migrazione — aggiunge
+solo la tabella nuova, vuota.
+
+Verifica: `verifySqlDelightMigration` conferma che l'intera catena di
+migrazioni produce lo schema atteso; suite `core` (449 test) di nuovo verde,
+incluso il test che riproduce esattamente questo scenario riaprendo un
+database di versione precedente.
+
+---
+
 ## v1.2.0 — 2026-09-01
 
 Nuova icona dell'app, disegnata da zero: un portafoglio stilizzato bianco su
