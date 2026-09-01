@@ -13,6 +13,33 @@ aggiustamento singolo e piccolo.
 
 ---
 
+## v1.2.2 — 2026-09-01
+
+Segnalato dopo v1.2.1: "sincronizzazione rotta, gira ma non succede niente".
+Trovata una lacuna preesistente, non introdotta oggi ma rimasta invisibile
+finché nessun giro di sincronizzazione era mai andato in eccezione: sia
+`AutoSyncTrigger` (condiviso Android/Desktop, parte da solo dopo ogni
+salvataggio) sia due punti della UI Desktop (`Main.kt`, `GestioneScreen.kt`)
+chiamavano `sincronizza()` senza `try/catch`. Se il giro lanciava
+un'eccezione invece di tornare un `SyncReport` con l'errore, spariva nel
+nulla: su Desktop lo spinner (`syncInCorso`) restava `true` per sempre senza
+mai mostrare cosa fosse andato storto - esattamente il sintomo descritto.
+Su Android il pulsante manuale aveva già il proprio `try/catch` ed era al
+sicuro; l'automatismo condiviso no.
+
+Aggiunta la stessa rete di sicurezza ovunque mancasse: un'eccezione ora
+diventa un `SyncReport(errore = ...)` invece di sparire, cosi' l'interfaccia
+si sblocca e mostra il messaggio vero. Non e' ancora detto quale sia
+l'eccezione di partenza - lo dirà il messaggio che comparirà al prossimo
+tentativo, e da lì si correggerà la causa reale.
+
+Aggiunto anche un test (`SyncDeferredSerializationTest`) che verifica il
+giro JSON completo di un movimento con righe e tag attraverso la coda dei
+differiti introdotta in v1.1.0: passa, quindi la serializzazione non è la
+causa.
+
+---
+
 ## v1.2.1 — 2026-09-01
 
 Correzione: mancava la migrazione dello schema per la tabella

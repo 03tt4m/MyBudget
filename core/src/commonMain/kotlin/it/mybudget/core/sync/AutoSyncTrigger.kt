@@ -28,7 +28,16 @@ class AutoSyncTrigger(
         lavoro?.cancel()
         lavoro = scope.launch {
             delay(ritardoMs)
-            val report = sincronizza()
+            // Un giro che lancia invece di tornare un esito non deve
+            // sparire in silenzio: senza questo catch [onCompletato] non
+            // veniva mai chiamato, e ogni sincronizzazione automatica
+            // successiva sembrava "non fare niente" senza che ci fosse
+            // modo di scoprire perche'.
+            val report = try {
+                sincronizza()
+            } catch (e: Exception) {
+                SyncReport(errore = e.message ?: e.toString())
+            }
             onCompletato?.invoke(report)
         }
     }

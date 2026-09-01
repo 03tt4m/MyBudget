@@ -1087,17 +1087,22 @@ private fun PannelloBackup(container: AppContainer) {
                 Button(
                     onClick = {
                         scope.launch {
-                            val res = container.sync.sincronizza(
-                                deviceId = container.idDispositivo,
-                                etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
-                                forzaLocaleComeBase = true,
-                            )
-                            if (res.errore != null) {
-                                esito = "Errore sincronizzazione: ${res.errore}"
+                            try {
+                                val res = container.sync.sincronizza(
+                                    deviceId = container.idDispositivo,
+                                    etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                                    forzaLocaleComeBase = true,
+                                )
+                                if (res.errore != null) {
+                                    esito = "Errore sincronizzazione: ${res.errore}"
+                                    isErrore = true
+                                } else {
+                                    esito = "Archivio locale impostato come base principale sul Cloud! ${res.spedite} elementi inviati."
+                                    isErrore = false
+                                }
+                            } catch (e: Exception) {
+                                esito = "Errore sincronizzazione: ${e.message}"
                                 isErrore = true
-                            } else {
-                                esito = "Archivio locale impostato come base principale sul Cloud! ${res.spedite} elementi inviati."
-                                isErrore = false
                             }
                         }
                     },

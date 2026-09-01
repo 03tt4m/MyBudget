@@ -191,14 +191,27 @@ private fun Root(
         }
     }
 
+    // Un giro che lancia invece di tornare un esito - una condizione che non
+    // si era prevista, non la rete che manca, quella la racconta gia' il
+    // SyncReport - non deve lasciare la ruota a girare per sempre: senza
+    // questo catch, syncInCorso non tornava mai a false e il pulsante
+    // restava bloccato senza dire perche'.
+    suspend fun sincronizzaSenzaMorire(forzaLocaleComeBase: Boolean = false): SyncReport =
+        try {
+            container.sync.sincronizza(
+                deviceId = container.idDispositivo,
+                etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
+                forzaLocaleComeBase = forzaLocaleComeBase,
+            )
+        } catch (e: Exception) {
+            SyncReport(errore = e.message ?: e.toString())
+        }
+
     LaunchedEffect(stato) {
         if (stato is AuthState.SignedIn && !syncInCorso) {
             syncInCorso = true
             scope.launch {
-                val report = container.sync.sincronizza(
-                    deviceId = container.idDispositivo,
-                    etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
-                )
+                val report = sincronizzaSenzaMorire()
                 esitoSync = report
                 syncInCorso = false
                 revisioneDati++
@@ -210,11 +223,7 @@ private fun Root(
         if (syncInCorso) return
         syncInCorso = true
         scope.launch {
-            val report = container.sync.sincronizza(
-                deviceId = container.idDispositivo,
-                etichetta = System.getenv("COMPUTERNAME") ?: "Windows",
-                forzaLocaleComeBase = forzaLocaleComeBase,
-            )
+            val report = sincronizzaSenzaMorire(forzaLocaleComeBase)
             esitoSync = report
             syncInCorso = false
             revisioneDati++
