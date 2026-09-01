@@ -1,5 +1,8 @@
 package it.mybudget.core.sync
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 /**
  * Che cosa si sincronizza, e dove finisce.
  *
@@ -240,6 +243,91 @@ interface SyncTransport {
 }
 
 /**
+ * [SyncRecord] e [SyncValue] come si salvano quando un record differito va
+ * messo da parte, e da come si rileggono per ritentarlo.
+ *
+ * Non e' [comeJson]: quello e' un formato da **mostrare**, non da rileggere -
+ * qui invece il giro completo serve davvero, quindi passa da kotlinx invece
+ * che da una stringa scritta a mano.
+ */
+@Serializable
+sealed interface SyncValueDto {
+    @Serializable
+    @SerialName("testo")
+    data class Testo(val v: String) : SyncValueDto
+
+    @Serializable
+    @SerialName("numero")
+    data class Numero(val v: Long) : SyncValueDto
+
+    @Serializable
+    @SerialName("booleano")
+    data class Booleano(val v: Boolean) : SyncValueDto
+
+    @Serializable
+    @SerialName("decimale")
+    data class Decimale(val v: Double) : SyncValueDto
+
+    @Serializable
+    @SerialName("niente")
+    data object Niente : SyncValueDto
+
+    @Serializable
+    @SerialName("elenco")
+    data class Elenco(val v: List<Map<String, SyncValueDto>>) : SyncValueDto
+}
+
+@Serializable
+data class SyncRecordDto(
+    val entity: String,
+    val id: String,
+    val updatedAt: Long,
+    val deleted: Boolean,
+    val fields: Map<String, SyncValueDto>,
+    val serverAt: String? = null,
+)
+
+private fun SyncValue.aDto(): SyncValueDto = when (this) {
+    is SyncValue.Testo -> SyncValueDto.Testo(value)
+    is SyncValue.Numero -> SyncValueDto.Numero(value)
+    is SyncValue.Booleano -> SyncValueDto.Booleano(value)
+    is SyncValue.Decimale -> SyncValueDto.Decimale(value)
+    SyncValue.Niente -> SyncValueDto.Niente
+    is SyncValue.Elenco -> SyncValueDto.Elenco(values.map { riga -> riga.mapValues { it.value.aDto() } })
+}
+
+private fun SyncValueDto.aValore(): SyncValue = when (this) {
+    is SyncValueDto.Testo -> SyncValue.Testo(v)
+    is SyncValueDto.Numero -> SyncValue.Numero(v)
+    is SyncValueDto.Booleano -> SyncValue.Booleano(v)
+    is SyncValueDto.Decimale -> SyncValue.Decimale(v)
+    SyncValueDto.Niente -> SyncValue.Niente
+    is SyncValueDto.Elenco -> SyncValue.Elenco(v.map { riga -> riga.mapValues { it.value.aValore() } })
+}
+
+fun SyncRecord.aDto() = SyncRecordDto(
+    entity = entity.code,
+    id = id,
+    updatedAt = updatedAt,
+    deleted = deleted,
+    fields = fields.mapValues { it.value.aDto() },
+    serverAt = serverAt,
+)
+
+/** Nullo se l'entita' non si riconosce piu' - uno strumento tolto da una versione successiva. */
+fun SyncRecordDto.aRecord(): SyncRecord? {
+    val ent = SyncEntity.from(entity) ?: return null
+    return SyncRecord(
+        entity = ent,
+        id = id,
+        updatedAt = updatedAt,
+        deleted = deleted,
+        fields = fields.mapValues { it.value.aValore() },
+        serverAt = serverAt,
+    )
+}
+
+/**
  * Chi sa tradurre una tabella locale in documenti e viceversa.
  *
  * Uno per tipo di dato. Il motore non sa niente di conti e di spese: sa solo
@@ -265,6 +353,15 @@ interface SyncAdapter {
     /** La riga locale com'e' adesso, per poterla conservare se perde un confronto. */
     fun leggi(id: String): SyncRecord?
 
-    /** Scrive quello che e' arrivato dal server, sovrascrivendo. */
-    fun scrivi(record: SyncRecord)
+    /**
+     * Scrive quello che e' arrivato dal server, sovrascrivendo.
+     *
+     * @return `false` quando il record punta a qualcosa che non esiste ancora
+     *   in locale (una riga di movimento, una persona, un credito) e non si e'
+     *   potuto scrivere: il motore lo mette da parte e riprova ai giri
+     *   successivi, invece di perderlo. `true` in ogni altro caso, compreso
+     *   quello - il piu' comune - in cui non c'e' nessun prerequisito da
+     *   aspettare.
+     */
+    fun scrivi(record: SyncRecord): Boolean
 }

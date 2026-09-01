@@ -96,7 +96,7 @@ class TransactionAdapter(
 
     // ------------------------------------------------------------ in entrata
 
-    override fun scrivi(record: SyncRecord) {
+    override fun scrivi(record: SyncRecord): Boolean {
         val campi = record.fields
         // Tutto o niente: un movimento scritto a meta' - la testa senza le
         // righe - sarebbe un saldo sbagliato che sembra a posto.
@@ -111,6 +111,7 @@ class TransactionAdapter(
                 scriviTag(record.id, campi.elenco("tags"), record.updatedAt)
             }
         }
+        return true
     }
 
     private fun scriviTesta(record: SyncRecord, campi: Map<String, SyncValue>) {

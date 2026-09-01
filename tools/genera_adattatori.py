@@ -16,6 +16,15 @@ Scrivere una riga arrivata dal server e' una query sola, un UPSERT. Prima erano
 tre - un SELECT per guardare se c'era, poi un UPDATE o un INSERT - perche' il
 pavimento era Android 8 e la sua SQLite non conosceva `ON CONFLICT DO UPDATE`.
 Sul primo travaso dello storico sono duemilaquattrocento interrogazioni in meno.
+
+ATTENZIONE: questo generatore non produce ancora le convalide sui riferimenti
+che oggi vivono solo in Adattatori.kt scritte a mano dopo l'ultima generazione
+- la valuta di conto/budget/obiettivo/credito/saldatura, il tipo di conto con
+ripiego, category_id/account_id/txn_id azzerati se non validi, e soprattutto
+il prerequisito obbligatorio di CLAIM (txn_line_id, person_id) e
+CLAIM_SETTLEMENT (claim_id) che fa restituire `false` invece di scrivere una
+riga con un riferimento rotto. Rilanciare questo script sovrascriverebbe tutte
+queste convalide: prima di farlo, riportale qui.
 """
 import io
 import os
@@ -109,7 +118,7 @@ def adattatore(schema, tabella, voce, classe):
     righe.append("    override fun leggi(id: String): SyncRecord? =")
     righe.append("        db.syncQueries.sync%sById(id).executeAsOneOrNull()?.let { comeRecord(it) }" % nome)
     righe.append("")
-    righe.append("    override fun scrivi(record: SyncRecord) {")
+    righe.append("    override fun scrivi(record: SyncRecord): Boolean {")
     righe.append("        val campi = record.fields")
     righe.append("        db.syncQueries.syncUpsert%s(" % nome)
     for c, tipo, obb in cols:
@@ -122,6 +131,7 @@ def adattatore(schema, tabella, voce, classe):
         else:
             righe.append("            %s = %s," % (c, scrittura(c, tipo, obb)))
     righe.append("        )")
+    righe.append("        return true")
     righe.append("    }")
     righe.append("")
     righe.append("    private fun comeRecord(riga: %s) = SyncRecord(" % classe_kotlin(tabella))

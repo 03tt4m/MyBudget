@@ -46,6 +46,8 @@ class SyncEngineTest {
     /** Un archivio in memoria che si comporta come una tabella. */
     private class Tavolo(
         override val entity: SyncEntity = SyncEntity.CATEGORY,
+        /** Come un prerequisito mancante: finche' dice falso, scrivi() rifiuta senza scrivere. */
+        var accetta: (SyncRecord) -> Boolean = { true },
     ) : SyncAdapter {
         val righe = linkedMapOf<String, SyncRecord>()
         var scritture = 0
@@ -68,9 +70,11 @@ class SyncEngineTest {
 
         override fun quandoLocale(id: String) = righe[id]?.updatedAt
         override fun leggi(id: String) = righe[id]
-        override fun scrivi(record: SyncRecord) {
+        override fun scrivi(record: SyncRecord): Boolean {
+            if (!accetta(record)) return false
             righe[record.id] = record
             scritture++
+            return true
         }
     }
 
@@ -83,13 +87,18 @@ class SyncEngineTest {
         val documenti = linkedMapOf<String, SyncRecord>()
         val scritti = mutableListOf<String>()
 
+        private var orologio = 0L
+
+        // Come lo mette il server vero: con il suo timestamp gia' sopra, non
+        // nullo. Senza, il cursore di lettura - che si basa su quel timestamp -
+        // non avrebbe niente su cui avanzare, e ogni giro rileggerebbe da capo
+        // tutto quello che si e' seminato con questo aiutante.
         fun metti(entity: SyncEntity, id: String, quando: Long, nome: String) {
             documenti[id] = SyncRecord(
-                entity, id, quando, false, mapOf("name" to SyncValue.Testo(nome))
+                entity, id, quando, false, mapOf("name" to SyncValue.Testo(nome)),
+                serverAt = etichetta(++orologio),
             )
         }
-
-        private var orologio = 0L
 
         override suspend fun scrivi(ledgerId: String, record: SyncRecord): SyncCall<Unit> {
             erroreScrittura?.let { return it }
@@ -315,6 +324,41 @@ class SyncEngineTest {
 
         assertEquals(1, esito.ricevute)
         assertEquals("z", tavolo.righe.keys.single())
+    }
+
+    // -------------------------------------------------------- i differiti
+
+    @Test
+    fun `un record che manca di un prerequisito non si perde, si mette da parte`() = runTest {
+        val tavolo = Tavolo(accetta = { false }) // come un credito senza la sua riga
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "z", 500, "credito orfano") }
+        val motore = motore(server, tavolo)
+
+        val esito = motore.sincronizza()
+
+        assertEquals(0, esito.ricevute, "non e' stato scritto, non conta come ricevuto")
+        assertTrue(tavolo.righe.isEmpty(), "non deve essere in tavola")
+        assertEquals(1, motore.differiti(), "ma deve essere da qualche parte, non sparito")
+    }
+
+    @Test
+    fun `un differito si scrive da solo appena il prerequisito arriva`() = runTest {
+        val tavolo = Tavolo(accetta = { false })
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "z", 500, "credito orfano") }
+        val motore = motore(server, tavolo)
+
+        motore.sincronizza()
+        assertEquals(1, motore.differiti())
+
+        // Il prerequisito e' arrivato nel frattempo (la riga, la persona): il
+        // prossimo giro deve ritrovare da solo il record messo da parte,
+        // senza doverlo richiedere di nuovo al server.
+        tavolo.accetta = { true }
+        val secondo = motore.sincronizza()
+
+        assertEquals("z", tavolo.righe.keys.singleOrNull())
+        assertEquals(0, motore.differiti(), "risolto, non deve restare in coda")
+        assertEquals(0, secondo.ricevute, "non e' arrivato di nuovo dal server: e' stato ritentato in locale")
     }
 
     @Test

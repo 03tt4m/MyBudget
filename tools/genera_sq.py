@@ -49,7 +49,7 @@ GROUPS = [
     ("Recurrence",   ["recurrence"]),
     ("Budget",       ["budget", "savings_goal"]),
     ("Notification", ["notification_setting"]),
-    ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "device"]),
+    ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "sync_deferred", "device"]),
     ("Views",        ["v_account_balance", "v_person_balance"]),
 ]
 where = {}
@@ -587,6 +587,23 @@ INSERT OR REPLACE INTO device VALUES ?;
 
 selectDevices:
 SELECT * FROM device ORDER BY last_seen_at DESC;
+
+-- ------------------------------------------------------- i differiti in entrata
+insertDeferred:
+INSERT OR REPLACE INTO sync_deferred VALUES ?;
+
+selectDeferred:
+SELECT * FROM sync_deferred WHERE ledger_id = :ledgerId ORDER BY queued_at LIMIT :limite;
+
+deleteDeferred:
+DELETE FROM sync_deferred WHERE ledger_id = :ledgerId AND entity = :entity AND entity_id = :entityId;
+
+markDeferredAttempt:
+UPDATE sync_deferred SET attempts = attempts + 1, last_error = :error
+WHERE ledger_id = :ledgerId AND entity = :entity AND entity_id = :entityId;
+
+countDeferred:
+SELECT COUNT(*) FROM sync_deferred WHERE ledger_id = :ledgerId;
 """,
     "Ledger": """
 selectLedgers:

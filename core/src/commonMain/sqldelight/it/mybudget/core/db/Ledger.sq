@@ -148,6 +148,9 @@ DELETE FROM sync_ack;
 svuotaSyncConflict:
 DELETE FROM sync_conflict;
 
+svuotaSyncDeferred:
+DELETE FROM sync_deferred;
+
 svuotaDevice:
 DELETE FROM device;
 

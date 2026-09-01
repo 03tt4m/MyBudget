@@ -23,7 +23,7 @@ ORDINE = [
     # La coda della sincronizzazione non punta a niente e non e' puntata da
     # niente: si toglie per prima perche' e' quella che deve sparire comunque,
     # anche se il resto fallisse.
-    "sync_outbox", "sync_state", "sync_ack", "sync_conflict", "device",
+    "sync_outbox", "sync_state", "sync_ack", "sync_conflict", "sync_deferred", "device",
     # I crediti puntano alle righe dei movimenti.
     "claim_settlement", "claim",
     # Il movimento e tutto quello che gli sta attaccato.

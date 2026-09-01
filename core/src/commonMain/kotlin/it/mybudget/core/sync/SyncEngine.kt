@@ -5,9 +5,11 @@ import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Device
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.Sync_conflict
+import it.mybudget.core.db.Sync_deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.Json
 
 /**
  * Com'e' andata una sincronizzazione.
@@ -81,6 +83,7 @@ class SyncEngine(
     private val wipedAt: Long = 0L,
     private val now: () -> Long = ::oraDiSistema,
 ) {
+    private val json = Json { ignoreUnknownKeys = true }
 
     /**
      * **Prima si ascolta, poi si parla**, e l'ordine non e' un dettaglio.
@@ -101,6 +104,12 @@ class SyncEngine(
     suspend fun sincronizza(lotto: Int = LOTTO): SyncReport {
         val ricezione = ricevi(lotto)
         if (ricezione.errore != null) return ricezione.copy(inCoda = inCoda())
+
+        // Un credito o una saldatura messi da parte al giro scorso perche' la
+        // riga o la persona a cui puntavano non erano ancora arrivate: proprio
+        // questo giro puo' averle appena portate, quindi si ritenta subito,
+        // prima di spedire, invece di aspettare il prossimo avvio.
+        riprovaDifferiti()
 
         var totaleSpedite = 0
         var ultimoErrore: String? = null
@@ -390,11 +399,17 @@ class SyncEngine(
             for (arrivati in raccolti) {
                 arrivati.forEach { remoto ->
                     val esitoRiga = applica(adattatore, remoto, concordato)
+                    // Anche un record differito si segna come ricevuto: il
+                    // cursore di lettura avanza per pagina e non lo
+                    // riproporrebbe piu' da solo, ma da qui in poi il
+                    // ritentativo e' compito di [riprovaDifferiti], che lo
+                    // rilegge dalla copia messa da parte invece che dal
+                    // server.
                     segnaRicevuta(remoto)
                     when (esitoRiga) {
                         Esito.SCRITTO -> ricevute++
                         Esito.CONFLITTO -> conflitti++
-                        Esito.NIENTE -> Unit
+                        Esito.DIFFERITO, Esito.NIENTE -> Unit
                     }
                 }
 
@@ -410,7 +425,21 @@ class SyncEngine(
         SyncReport(ricevute = ricevute, conflitti = conflitti)
     }
 
-    private enum class Esito { SCRITTO, CONFLITTO, NIENTE }
+    private enum class Esito { SCRITTO, CONFLITTO, DIFFERITO, NIENTE }
+
+    /**
+     * Scrive, oppure - se l'adattatore dice che manca un prerequisito - mette
+     * il record da parte invece di perderlo. [esitoSeScritto] e' quello che
+     * conta per le statistiche quando la scrittura riesce davvero.
+     */
+    private fun scriviOMetiDaParte(adattatore: SyncAdapter, remoto: SyncRecord, esitoSeScritto: Esito): Esito =
+        if (adattatore.scrivi(remoto)) {
+            rimuoviDifferito(adattatore.entity, remoto.id)
+            esitoSeScritto
+        } else {
+            differisci(adattatore.entity, remoto)
+            Esito.DIFFERITO
+        }
 
     private fun applica(adattatore: SyncAdapter, remoto: SyncRecord, concordato: Long): Esito {
         val locale = adattatore.quandoLocale(remoto.id)
@@ -421,8 +450,7 @@ class SyncEngine(
 
         // Non c'era: si prende e basta.
         if (locale == null) {
-            adattatore.scrivi(remoto)
-            return Esito.SCRITTO
+            return scriviOMetiDaParte(adattatore, remoto, Esito.SCRITTO)
         }
         if (locale == remoto.updatedAt) return Esito.NIENTE
 
@@ -435,11 +463,9 @@ class SyncEngine(
             if (toccataAncheQui) {
                 // Vince il piu' recente, ma quello che perde si conserva.
                 adattatore.leggi(remoto.id)?.let { annota(perdente = it, vincente = remoto) }
-                adattatore.scrivi(remoto)
-                Esito.CONFLITTO
+                scriviOMetiDaParte(adattatore, remoto, Esito.CONFLITTO)
             } else {
-                adattatore.scrivi(remoto)
-                Esito.SCRITTO
+                scriviOMetiDaParte(adattatore, remoto, Esito.SCRITTO)
             }
         } else {
             // Qui e' piu' recente: si tiene quello locale, e ripartira' in coda
@@ -449,8 +475,7 @@ class SyncEngine(
                 Esito.CONFLITTO
             } else {
                 if (!toccataAncheQui && remoto.deleted) {
-                    adattatore.scrivi(remoto)
-                    Esito.SCRITTO
+                    scriviOMetiDaParte(adattatore, remoto, Esito.SCRITTO)
                 } else {
                     Esito.NIENTE
                 }
@@ -504,6 +529,62 @@ class SyncEngine(
         return db.syncQueries.acksOf(ledgerId, entity.code, ids)
             .executeAsList()
             .associate { it.entity_id to it.updated_at }
+    }
+
+    /** Quanti record aspettano ancora un prerequisito prima di potersi scrivere. */
+    fun differiti(): Int = db.syncQueries.countDeferred(ledgerId).executeAsOne().toInt()
+
+    /** Mette da parte un record che non si e' potuto scrivere, per ritentarlo. */
+    private fun differisci(entity: SyncEntity, record: SyncRecord) {
+        db.syncQueries.insertDeferred(
+            Sync_deferred(
+                ledger_id = ledgerId,
+                entity = entity.code,
+                entity_id = record.id,
+                updated_at = record.updatedAt,
+                payload = json.encodeToString(record.aDto()),
+                queued_at = now(),
+                attempts = 0,
+                last_error = null,
+            )
+        )
+    }
+
+    private fun rimuoviDifferito(entity: SyncEntity, id: String) =
+        db.syncQueries.deleteDeferred(ledgerId, entity.code, id)
+
+    /**
+     * Ritenta i record messi da parte ai giri precedenti.
+     *
+     * Si rilegge dalla copia locale e non dal server: il documento e' gia'
+     * arrivato una volta, e chiederlo di nuovo servirebbe solo a consumare il
+     * piano gratuito per qualcosa che si ha gia'. Quello che manca e' il
+     * prerequisito in locale, non il dato - e proprio per questo un giro di
+     * troppo non e' un problema: [SyncAdapter.scrivi] o scrive o non tocca
+     * niente, mai a meta'.
+     */
+    private fun riprovaDifferiti() {
+        val perTipo = adattatori.associateBy { it.entity }
+        val righe = db.syncQueries.selectDeferred(ledgerId, LOTTO.toLong() * 5).executeAsList()
+
+        for (riga in righe) {
+            val entity = SyncEntity.from(riga.entity)
+            val adattatore = entity?.let { perTipo[it] }
+            val record = runCatching { json.decodeFromString<SyncRecordDto>(riga.payload).aRecord() }.getOrNull()
+
+            if (adattatore == null || record == null) {
+                // Un tipo di dato o un formato che non si riconosce piu': non
+                // c'e' nessun prerequisito che possa mai arrivare per questo.
+                db.syncQueries.deleteDeferred(ledgerId, riga.entity, riga.entity_id)
+                continue
+            }
+
+            if (adattatore.scrivi(record)) {
+                db.syncQueries.deleteDeferred(ledgerId, riga.entity, riga.entity_id)
+            } else {
+                db.syncQueries.markDeferredAttempt(null, ledgerId, riga.entity, riga.entity_id)
+            }
+        }
     }
 
     /** Segna che di questa riga, in questa versione, il server e noi siamo d'accordo. */

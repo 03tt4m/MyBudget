@@ -682,6 +682,7 @@ class BackupService(
             db.ledgerQueries.svuotaSyncState()
             db.ledgerQueries.svuotaSyncAck()
             db.ledgerQueries.svuotaSyncConflict()
+            db.ledgerQueries.svuotaSyncDeferred()
             db.ledgerQueries.svuotaDevice()
 
             db.ledgerQueries.svuotaClaimSettlement()

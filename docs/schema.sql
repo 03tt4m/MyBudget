@@ -561,6 +561,24 @@ CREATE TABLE device (
     last_seen_at INTEGER NOT NULL
 );
 
+-- Un documento arrivato dal server che non si e' potuto scrivere subito
+-- perche' puntava a qualcosa non ancora arrivato in locale (la riga di un
+-- movimento, una persona, un credito). Il cursore di lettura avanza comunque
+-- per pagina intera e non lo riproporrebbe mai piu' da solo: senza questa
+-- tabella sarebbe perso per sempre invece che solo in ritardo. Si tiene qui
+-- il documento cosi' com'e' arrivato, e si ritenta a ogni giro successivo.
+CREATE TABLE sync_deferred (
+    ledger_id  TEXT    NOT NULL,
+    entity     TEXT    NOT NULL,
+    entity_id  TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    payload    TEXT    NOT NULL,
+    queued_at  INTEGER NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    PRIMARY KEY (ledger_id, entity, entity_id)
+);
+
 -- =============================================================================
 --  Viste di supporto
 -- =============================================================================
