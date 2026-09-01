@@ -352,7 +352,11 @@ class StatsService(
         if (valutaConto.equals(valutaBase, ignoreCase = true)) return importo
         val rates = exchangeRates ?: return importo
         val rate = rates.cached(data, valutaConto, valutaBase) ?: return importo
-        return (importo * rate).toLong()
+        // Non un semplice importo * rate: le valute non hanno tutte due
+        // decimali (lo yen non ne ha nessuno), e moltiplicare l'intero in
+        // centesimi per il tasso senza normalizzare prima sbaglierebbe di un
+        // fattore cento ogni volta che le due valute non si equivalgono.
+        return rates.convert(importo, rate, valutaConto, valutaBase)
     }
 
     private fun LocalDate.lengthOfMonth(): Int {
