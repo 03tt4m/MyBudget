@@ -98,6 +98,21 @@ class TransactionAdapter(
 
     override fun scrivi(record: SyncRecord): Boolean {
         val campi = record.fields
+
+        // account_id e' obbligatorio su ogni riga e non ha un ripiego che non
+        // ne cambi il significato: riassegnarla a un conto qualunque
+        // sposterebbe dei soldi veri su un conto sbagliato senza che niente
+        // sembri rotto. Se il conto non e' ancora arrivato in locale, tutto
+        // il documento si mette da parte - e' un solo movimento, non si
+        // scrive a meta' - e si ritenta quando sara' arrivato.
+        if (!record.deleted && campi.elenco("lines").any { linea ->
+                val accountId = linea.testo("account_id") ?: ""
+                db.accountQueries.selectAccountById(accountId).executeAsOneOrNull() == null
+            }
+        ) {
+            return false
+        }
+
         // Tutto o niente: un movimento scritto a meta' - la testa senza le
         // righe - sarebbe un saldo sbagliato che sembra a posto.
         db.transaction {
@@ -161,18 +176,15 @@ class TransactionAdapter(
             db.currencyQueries.selectCurrencyByCode(code).executeAsOneOrNull() != null
         }
 
-        val rawAccountId = linea.testo("account_id") ?: ""
-        val accountIdValido = if (db.accountQueries.selectAccountById(rawAccountId).executeAsOneOrNull() != null) {
-            rawAccountId
-        } else {
-            db.accountQueries.selectAllAccounts(ledgerId).executeAsList().firstOrNull()?.id ?: rawAccountId
-        }
+        // Gia' verificato in scrivi(): se non esistesse, il documento intero
+        // sarebbe stato messo da parte prima di arrivare qui.
+        val accountId = linea.testo("account_id") ?: ""
 
         db.syncQueries.syncUpsertTxnLine(
             id = id,
             txn_id = txnId,
             ledger_id = ledgerId,
-            account_id = accountIdValido,
+            account_id = accountId,
             category_id = categoryId,
             amount = linea.numero("amount") ?: 0L,
             currency = currencyValida,

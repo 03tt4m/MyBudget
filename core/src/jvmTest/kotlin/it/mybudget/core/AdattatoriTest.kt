@@ -17,6 +17,7 @@ import it.mybudget.core.sync.AdattatoreSaldature
 import it.mybudget.core.sync.SyncEntity
 import it.mybudget.core.sync.SyncRecord
 import it.mybudget.core.sync.SyncValue
+import it.mybudget.core.sync.TransactionAdapter
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
@@ -136,5 +137,85 @@ class AdattatoriTest {
 
         assertFalse(scritto, "manca il credito che dovrebbe saldare: non deve scrivere")
         assertEquals(null, db.syncQueries.syncClaimSettlementById("saldatura-1").executeAsOneOrNull())
+    }
+
+    // ------------------------------------------------------- il movimento
+
+    private fun movimentoRecord(id: String, accountId: String) = SyncRecord(
+        entity = SyncEntity.TRANSACTION,
+        id = id,
+        updatedAt = now,
+        deleted = false,
+        fields = mapOf(
+            "kind" to SyncValue.Testo("expense"),
+            "txn_date" to SyncValue.Numero(oggi.toEpochDays().toLong()),
+            "note" to SyncValue.Testo("Dall'altro dispositivo"),
+            "lines" to SyncValue.Elenco(
+                listOf(
+                    mapOf(
+                        "id" to SyncValue.Testo("$id-riga"),
+                        "account_id" to SyncValue.Testo(accountId),
+                        "amount" to SyncValue.Numero(-1_000),
+                        "currency" to SyncValue.Testo("EUR"),
+                        "amount_base" to SyncValue.Numero(-1_000),
+                        "base_currency" to SyncValue.Testo("EUR"),
+                        "direction" to SyncValue.Testo("out"),
+                        "updated_at" to SyncValue.Numero(now),
+                    )
+                )
+            ),
+            "tags" to SyncValue.Elenco(emptyList()),
+        ),
+    )
+
+    @Test
+    fun `un movimento la cui riga punta a un conto che non esiste ancora non si scrive, e lo dice`() {
+        val adattatore = TransactionAdapter(db, ledgerId)
+
+        val scritto = adattatore.scrivi(movimentoRecord("txn-1", accountId = "conto-inesistente"))
+
+        assertFalse(scritto, "il conto della riga non esiste in locale: non deve scrivere ne' riassegnare")
+        assertEquals(null, db.syncQueries.syncTxnById("txn-1").executeAsOneOrNull(), "niente testa,")
+        assertEquals(0, db.txnQueries.selectLinesOfTxn("txn-1").executeAsList().size, "niente riga")
+    }
+
+    @Test
+    fun `un movimento non riassegna la sua riga a un conto qualunque quando quello giusto manca`() {
+        // La prova diretta del difetto: prima di questa correzione la riga
+        // veniva scritta comunque, spostando silenziosamente i soldi sul primo
+        // conto del registro invece di aspettare quello vero.
+        val conti = AccountService(db, ledgerId, { now }, { oggi })
+        val altroConto = conti.create(
+            AccountDraft(name = "Conto che c'e' gia'", typeId = Ids.scoped(ledgerId, "bank")),
+            OpeningBalance.Declared(500_000, oggi),
+        )
+        assertTrue(altroConto is AccountResult.Saved, "$altroConto")
+
+        val adattatore = TransactionAdapter(db, ledgerId)
+        adattatore.scrivi(movimentoRecord("txn-2", accountId = "conto-inesistente"))
+
+        assertEquals(
+            0,
+            db.accountQueries.linesByAccount(ledgerId).executeAsList()
+                .firstOrNull { it.accountId == altroConto.id }?.movements ?: 0,
+            "il conto che esisteva gia' non deve aver ricevuto niente",
+        )
+    }
+
+    @Test
+    fun `un movimento la cui riga punta a un conto gia' in locale si scrive`() {
+        val conti = AccountService(db, ledgerId, { now }, { oggi })
+        val esitoConto = conti.create(
+            AccountDraft(name = "Conto", typeId = Ids.scoped(ledgerId, "bank")),
+            OpeningBalance.Declared(100_000, oggi),
+        )
+        assertTrue(esitoConto is AccountResult.Saved, "$esitoConto")
+
+        val adattatore = TransactionAdapter(db, ledgerId)
+        val scritto = adattatore.scrivi(movimentoRecord("txn-3", accountId = esitoConto.id))
+
+        assertTrue(scritto)
+        val riga = db.txnQueries.selectLinesOfTxn("txn-3").executeAsList().singleOrNull()
+        assertEquals(esitoConto.id, riga?.account_id)
     }
 }
