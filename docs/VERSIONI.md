@@ -37,12 +37,19 @@ generato porta davvero la firma di produzione.
 (quello di Android Studio, che non lo include) - risolto registrando anche
 il JDK 21 completo già presente sul sistema e abbassando
 `gradle/gradle-daemon-jvm.properties` da 25 a 21 (versione già usata dal
-resto del progetto) perché Gradle lo trovasse. Con questo `jpackage` parte,
-ma il passaggio che compone l'MSI (`light.exe`, parte del toolset WiX)
-fallisce perché **manca .NET Framework 3.5**, un componente di Windows da
-abilitare a parte (richiede i permessi di amministratore, per cui non lo
-si fa da qui). Fino ad allora resta disponibile il jar eseguibile
-(`packageUberJarForCurrentOS`), che non richiede installazione.
+resto del progetto) perché Gradle lo trovasse. Con questo `jpackage` parte
+davvero, arriva fino a `light.exe` (il linker di WiX) e fallisce li' con
+`error LGHT0217` sulle azioni ICE09/ICE32/ICE61: non è .NET Framework 3.5
+(già presente, verificato) ma **VBScript**, che Windows 11 nelle build più
+recenti disattiva di default per motivi di sicurezza - e WiX 3 lo usa per
+validare il pacchetto MSI. Anche questo è un componente di Windows da
+riattivare a parte (Impostazioni → App → Funzionalità facoltative →
+Altre funzionalità di Windows → VBScript, richiede permessi di
+amministratore, per cui non lo si fa da qui). Fino ad allora restano
+disponibili due alternative che non richiedono installazione: il jar
+eseguibile (`packageUberJarForCurrentOS`) e l'immagine applicativa nativa
+(`createDistributable`, un `MyBudget.exe` con il proprio runtime già dentro,
+si copia la cartella e si lancia).
 
 ---
 
