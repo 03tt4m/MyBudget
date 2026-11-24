@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,6 +125,7 @@ fun HomeScreen(
     onSincronizza: (() -> Unit)? = null,
     onApriMenu: () -> Unit,
     onCerca: () -> Unit,
+    onCalendario: () -> Unit = {},
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
@@ -280,6 +282,13 @@ fun HomeScreen(
                 syncInCorso = syncInCorso,
                 onSincronizza = onSincronizza,
                 azioni = {
+                    IconButton(onClick = onCalendario) {
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            contentDescription = "Calendario",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     IconButton(onClick = onCerca) {
                         Icon(
                             Icons.Rounded.Search,

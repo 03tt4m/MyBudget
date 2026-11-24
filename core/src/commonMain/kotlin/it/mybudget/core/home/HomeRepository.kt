@@ -36,6 +36,9 @@ data class CategorySlice(
  * rientrano in cio' che si sta guardando: aprendo Rimborsi e spostando, si
  * muovono le voci di rimborso e non le altre.
  */
+/** Un giorno del calendario: quanto e' entrato, quanto e' uscito, in quanti movimenti. */
+data class GiornoCalendario(val epochDay: Long, val entrate: Long, val uscite: Long, val movimenti: Int)
+
 data class TxnRow(
     val lineIds: List<String>,
     val txnId: String,
@@ -161,6 +164,26 @@ class HomeRepository(
             movements = righe.map { it.txnId }.toSet().size,
         )
     }
+
+    /**
+     * Entrate e uscite giorno per giorno, per la vista a calendario.
+     *
+     * Stesse regole di [summary]: i giroconti non sono ne' entrate ne' uscite, e
+     * un movimento diviso in piu' voci si conta una volta. Sommando i giorni
+     * escono gli stessi totali della home. Ci sono solo i giorni con qualcosa.
+     */
+    fun calendario(range: DateRange, accountIds: Set<String> = emptySet()): Map<Long, GiornoCalendario> =
+        righeNelPeriodo(range, accountIds)
+            .filter { it.kind != TxnKind.TRANSFER }
+            .groupBy { it.date }
+            .mapValues { (giorno, righe) ->
+                GiornoCalendario(
+                    epochDay = giorno,
+                    entrate = righe.filter { it.amountBase > 0 }.sumOf { it.amountBase },
+                    uscite = righe.filter { it.amountBase < 0 }.sumOf { -it.amountBase },
+                    movimenti = righe.map { it.txnId }.toSet().size,
+                )
+            }
 
     /**
      * I movimenti del periodo, dal piu' recente al piu' vecchio.

@@ -181,6 +181,8 @@ private fun Root(
     // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
     // finito quello si torna da dove si era.
     var esportando by remember { mutableStateOf(false) }
+    // Il calendario del mese: si apre dalla home e ci torna, come la ricerca.
+    var calendario by remember { mutableStateOf(false) }
     var periodo by remember {
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
@@ -410,6 +412,16 @@ private fun Root(
         return
     }
 
+    if (calendario) {
+        SchermataCalendario(
+            home = container.home,
+            revisione = revisione,
+            onIndietro = { calendario = false },
+            onApriTransazione = { editor = Editor(it, oggi()) },
+        )
+        return
+    }
+
     val cercando = ricerca
     if (cercando != null) {
         SchermataRicerca(
@@ -489,6 +501,7 @@ private fun Root(
                 onSincronizza = { sincronizza() },
                 onApriMenu = apriMenu,
                 onCerca = { ricerca = StatoRicerca() },
+                onCalendario = { calendario = true },
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onRicategorizzate = { revisioneLocale++; container.autoSync.segnala() },
