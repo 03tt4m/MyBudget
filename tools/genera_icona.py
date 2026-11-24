@@ -93,10 +93,35 @@ def salva(img, path, size):
 
 
 def main():
-    glifo = disegna_portafoglio(scala=1.0)
-    glifo_adattivo = disegna_portafoglio(scala=0.62)
-    nero = su_nero(glifo)
+    src_path = os.path.join(ROOT, "icona.png")
+    if not os.path.exists(src_path):
+        raise FileNotFoundError("File icona.png non trovato in: " + src_path)
+
+    nero = Image.open(src_path).convert("RGBA")
     nero_rotondo = ritaglio_rotondo(nero)
+
+    # Il glifo per l'icona adattiva di Android:
+    # Il canvas completo e' 108dp (432x432 px a xxxhdpi), ma la maschera
+    # visibile del launcher e' solo il 66-72dp centrale (288x288 px).
+    # Scaliamo il glifo a circa 204px (~51dp) in modo che sia perfettamente
+    # centrato, proporzionato e non venga tagliato dalle maschere rotonde o squircle.
+    alpha = nero.convert("L")
+    bbox = alpha.getbbox()
+    if not bbox:
+        raise ValueError("Nessun pixel visibile trovato in icona.png!")
+    glyph = Image.new("RGBA", nero.size, (255, 255, 255, 255))
+    glyph.putalpha(alpha)
+    glyph_crop = glyph.crop(bbox)
+    gw, gh = glyph_crop.size
+
+    target_w = 204
+    target_h = int(round(gh * (target_w / gw)))
+    scaled = glyph_crop.resize((target_w, target_h), Image.LANCZOS)
+
+    glifo_adattivo = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+    x = (432 - target_w) // 2
+    y = (432 - target_h) // 2
+    glifo_adattivo.paste(scaled, (x, y), scaled)
 
     print("Android - icone legacy (quadrate e rotonde):")
     densita = [

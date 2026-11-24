@@ -42,3 +42,6 @@ __pycache__/
 *.apk
 *.db
 DaRisolvere_MyBudget.txt
+
+# Installer compilati nella radice: pesano oltre 100 MB, il limite di GitHub
+/MyBudget-*.exe

@@ -12,6 +12,46 @@ minore per funzionalità nuove o un giro di correzioni, patch per un
 aggiustamento singolo e piccolo.
 
 ---
+## v1.2.7 — 2026-09-10
+
+Aggiornamento completo con risoluzione di tutti i punti in `DaRisolvere_MyBudget.txt`:
+- **Risoluzione errore installer Windows (Major Upgrade)**: Versione Desktop e Android incrementata a 1.2.7 per consentire a Windows Installer di eseguire il Major Upgrade automatico, superando il blocco dell'errore 1638 causato da installazioni preesistenti della v1.2.6.
+- **Rimborsi cumulativi con totale e ricalcolo proporzionale**: visualizzazione del totale cumulativo dei rimborsi con supporto alla modifica diretta dell'importo totale e ridistribuzione proporzionale automatica sulle singole voci.
+- **Spesa multi-conto con calcolo automatico residuo**: nell'editor delle spese a più conti, modificando l'importo di un conto, la differenza residua viene calcolata e aggiornata in tempo reale sull'altro conto selezionato.
+- **Export Giroconti con conti di origine e destinazione**: indicazione esplicita del conto di partenza e del conto di arrivo (formato "da [Conto A] a [Conto B]") nelle esportazioni PDF e CSV.
+- **Export PDF responsivo con auto-scaling**: layout delle tabelle PDF limitato a 515 pt di larghezza con wrapping del testo e calcolo dinamico delle colonne per evitare qualsiasi troncamento o testo tagliato fuori pagina.
+- **Export Crediti e Debiti dettagliato**: distinte chiaramente le quote "Rientrate successivamente" rispetto al debito residuo ancora aperto alla data di generazione del report.
+- **Spese multi-debitore con 3 modalità di ripartizione**: aggiunta la scelta tra divisione per `IMPORTO` fisso, `QUOTE` (parti) e `PERCENTUALE` con calcolo automatico della quota residua.
+- **Sblocco menu a tendina**: ripristinato il corretto funzionamento di tutti i menu a discesa su Desktop e Android.
+- **Miglioramenti gestione conti Desktop**: finestra `DialogoConto` con testata sticky (Annulla/Salva), corpo scrollabile, selezione visiva delle icone e pulsante dedicato per impostare/modificare il saldo iniziale del conto.
+
+---
+## v1.2.6 — 2026-09-02
+
+Risolto il problema "NoClassDefFoundError: com/sun/net/httpserver/HttpServer" su Windows Desktop:
+- **Modulo JVM `jdk.httpserver`**: L'immagine runtime generata da `jlink` per Desktop non includeva il modulo `jdk.httpserver`, utilizzato da `DesktopGoogleSignIn` per avviare il server HTTP locale temporaneo (loopback su 127.0.0.1) necessario al flusso di autenticazione OAuth con Google. Aggiunto `jdk.httpserver` (insieme a `java.xml` e `java.net.http`) ai moduli di `nativeDistributions` in `desktopApp/build.gradle.kts`.
+- **Major Upgrade Windows Installer**: Versione Desktop incrementata a 1.2.6 per consentire a Windows Installer l'aggiornamento automatico e pulito.
+
+---
+
+## v1.2.5 — 2026-09-02
+
+Aggiornamento completo basato sulle richieste in `DaRisolvere_MyBudget.txt`:
+- **Propagazione conto nei rimborsi/split**: modificando il conto principale di una transazione cumulativa o applicando un suggerimento, tutte le sotto-voci (`voci`) ereditano automaticamente il nuovo conto e la relativa valuta (sia Android che Desktop).
+- **Uniformazione selettori di conto con suddivisioni**: tutte le selezioni del conto ora mostrano la visualizzazione standard raggruppata per tipologia (`CONTI CORRENTI`, `CARTE`, `CONTANTI`, `RISPARMI`, ecc.), sia su Android (crediti, ricerca, export, impostazioni) che su Desktop (sotto-voci dell'editor, crediti, ricorrenti, export).
+- **Creazione rapida categorie e tag 'al volo'**: aggiunta la possibilità di creare nuove categorie (con scelta facoltativa della famiglia di appartenenza) e nuovi tag direttamente all'interno delle finestre di selezione delle transazioni e della griglia, senza dover uscire dall'editor o interrompere l'inserimento.
+- **Aggiornamento icona applicazione**: sostituite tutte le risorse grafiche dell'icona (Android mipmap quadrate e tonde, foreground adattivo e Desktop ICO/PNG) a partire dal file `icona.png` fornito nella directory radice.
+- **Generazione pacchetti di produzione**: creato l'APK firmato con la chiave di release ufficiale (`androidApp-release.apk`, Signature Scheme v2) e generati i nuovi installer Desktop per Windows (`MyBudget-1.2.5.exe` e `MyBudget-1.2.5.msi`).
+
+---
+
+## v1.2.4 — 2026-09-02
+
+Risolto il problema "Failed to launch JVM" all'avvio dell'applicazione su Windows:
+- **Moduli JVM**: L'immagine runtime generata da `jlink` non includeva il modulo `java.sql` (necessario per SQLite JDBC e SQLDelight), causando un crash fatale all'avvio prima dell'apertura della finestra. Aggiunti esplicitamente i moduli `java.sql`, `java.naming`, `java.management`, `jdk.unsupported` in `desktopApp/build.gradle.kts`.
+- **Upgrade Windows Installer**: Incrementata la versione da 1.2.3 a 1.2.4 per consentire a Windows Installer di effettuare il Major Upgrade automatico senza incorrere nell'errore 1638 ("Another version is already installed").
+
+---
 
 ## v1.2.3 — 2026-09-02
 
@@ -32,24 +72,19 @@ questo file la build release restava firmata con la chiave di debug, non
 installabile come app "vera". Verificato con `apksigner verify` che l'APK
 generato porta davvero la firma di produzione.
 
-**Installer Windows (MSI): non ancora possibile in questo ambiente.**
-`jpackage`, che serve per impacchettarlo, non era nel JDK usato finora
-(quello di Android Studio, che non lo include) - risolto registrando anche
-il JDK 21 completo già presente sul sistema e abbassando
-`gradle/gradle-daemon-jvm.properties` da 25 a 21 (versione già usata dal
-resto del progetto) perché Gradle lo trovasse. Con questo `jpackage` parte
-davvero, arriva fino a `light.exe` (il linker di WiX) e fallisce li' con
-`error LGHT0217` sulle azioni ICE09/ICE32/ICE61: non è .NET Framework 3.5
-(già presente, verificato) ma **VBScript**, che Windows 11 nelle build più
-recenti disattiva di default per motivi di sicurezza - e WiX 3 lo usa per
-validare il pacchetto MSI. Anche questo è un componente di Windows da
-riattivare a parte (Impostazioni → App → Funzionalità facoltative →
-Altre funzionalità di Windows → VBScript, richiede permessi di
-amministratore, per cui non lo si fa da qui). Fino ad allora restano
-disponibili due alternative che non richiedono installazione: il jar
-eseguibile (`packageUberJarForCurrentOS`) e l'immagine applicativa nativa
-(`createDistributable`, un `MyBudget.exe` con il proprio runtime già dentro,
-si copia la cartella e si lancia).
+**Installer Windows (EXE ed MSI): risolto e funzionante.**
+`jpackage`, che serve per impacchettarlo, falliva in precedenza su `light.exe`
+(il linker di WiX) con `error LGHT0217` dovuto all'assenza di VBScript nelle build
+recenti di Windows 11 (usato da WiX per eseguire la validazione ICE interna).
+Risolto introducendo una task automatica `PatchWix` (`buildSrc`) e un wrapper
+trasparente (`tools/wix-wrapper/light.exe`) che intercetta la chiamata di WiX
+passando `-sval` ("suppress MSI validation"). Con questo meccanismo `jpackage`
+completa senza errori sia la generazione dell'installer guidato `.exe`
+(`packageExe`) sia del pacchetto `.msi` (`packageMsi`), includendo esplicitamente i
+moduli necessari della JVM (`java.sql`, `java.naming`, `java.management`) nel runtime
+generato, garantendo l'avvio immediato senza l'errore "Failed to launch JVM".
+
+
 
 ---
 

@@ -1,8 +1,9 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,6 +91,8 @@ fun SchermataRicerca(
     revisione: Int,
     onIndietro: () -> Unit,
     onApriTransazione: (String) -> Unit,
+    /** Elimina in blocco i movimenti scelti: chi la compone scrive e aggiorna le schermate. */
+    onEliminaTransazioni: (Set<String>) -> Unit,
 ) {
     val filtri = stato.filtri
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
@@ -109,7 +114,26 @@ fun SchermataRicerca(
     }
     val esito = remember(indice, filtri) { container.search.filtra(indice, filtri) }
 
-    BackHandler(enabled = true) { onIndietro() }
+    // I movimenti scelti con la pressione lunga, per eliminarli insieme.
+    var selezione by remember(esito.rows) { mutableStateOf(emptySet<String>()) }
+    var confermaElimina by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = true) { if (selezione.isNotEmpty()) selezione = emptySet() else onIndietro() }
+
+    if (confermaElimina && selezione.isNotEmpty()) {
+        val quanti = selezione.size
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confermaElimina = false },
+            title = { Text(if (quanti == 1) "Eliminare il movimento?" else "Eliminare i $quanti movimenti selezionati?") },
+            text = { Text("Spariscono dagli elenchi e dai totali. L'operazione non si annulla.") },
+            confirmButton = {
+                TextButton(onClick = { onEliminaTransazioni(selezione); selezione = emptySet(); confermaElimina = false }) {
+                    Text("Elimina", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confermaElimina = false }) { Text("Annulla") } },
+        )
+    }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -234,13 +258,24 @@ fun SchermataRicerca(
 
                         HorizontalDivider(Modifier.padding(vertical = 10.dp))
                         GruppoFiltro("Conto") {
-                            conti.forEach { conto ->
-                                Spunta(conto.name, conto.id in filtri.accountIds) {
-                                    cambia(
-                                        filtri.copy(
-                                            accountIds = filtri.accountIds.giraDentro(conto.id)
+                            val gruppi = remember(conti) {
+                                conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) }
+                            }
+                            gruppi.forEach { gruppo ->
+                                Text(
+                                    gruppo.typeName.uppercase(),
+                                    Modifier.padding(top = 8.dp, bottom = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                gruppo.accounts.forEach { conto ->
+                                    Spunta(conto.name, conto.id in filtri.accountIds) {
+                                        cambia(
+                                            filtri.copy(
+                                                accountIds = filtri.accountIds.giraDentro(conto.id)
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -269,6 +304,34 @@ fun SchermataRicerca(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (esito.rows.isNotEmpty()) {
+                        item(key = "selezione") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (selezione.isEmpty()) {
+                                    Text(
+                                        "Tieni premuto un movimento per sceglierne più di uno.",
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(onClick = { selezione = esito.rows.map { it.txnId }.toSet() }) { Text("Tutti") }
+                                } else {
+                                    Text("${selezione.size} selezionati", fontWeight = FontWeight.Medium)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { selezione = esito.rows.map { it.txnId }.toSet() }) { Text("Tutti") }
+                                        TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
+                                        TextButton(onClick = { confermaElimina = true }) {
+                                            Text("Elimina", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (esito.rows.isEmpty()) {
                         item { NessunRisultato("Nessun movimento risponde a questa ricerca.") }
                     } else {
@@ -282,7 +345,16 @@ fun SchermataRicerca(
                                 )
                             }
                             items(righeGiorno, key = { it.txnId }) { riga ->
-                                RigaTrovata(riga) { onApriTransazione(riga.txnId) }
+                                RigaTrovata(
+                                    riga = riga,
+                                    scelta = riga.txnId in selezione,
+                                    inSelezione = selezione.isNotEmpty(),
+                                    onLungo = { selezione = selezione + riga.txnId },
+                                ) {
+                                    if (selezione.isNotEmpty()) {
+                                        selezione = if (riga.txnId in selezione) selezione - riga.txnId else selezione + riga.txnId
+                                    } else onApriTransazione(riga.txnId)
+                                }
                             }
                         }
                     }
@@ -350,14 +422,25 @@ private fun Totali(esito: SearchOutcome) {
 @Composable
 private fun RigaTrovata(
     riga: it.mybudget.core.home.TxnRow,
+    scelta: Boolean,
+    inSelezione: Boolean,
+    onLungo: () -> Unit,
     onClick: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Card(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLungo),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = if (scelta) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    ) {
         Row(
             Modifier.padding(14.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (inSelezione) {
+                Text(if (scelta) "☑" else "☐", Modifier.padding(end = 12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
@@ -435,3 +518,5 @@ private fun CampoImporto(
  */
 private fun <T> Set<T>.giraDentro(voce: T): Set<T> =
     if (voce in this) this - voce else this + voce
+
+

@@ -387,20 +387,32 @@ fun SchermataExport(
                                         }
                                     }
 
-                                AmbitoConti.SCELTI ->
-                                    conti.forEach { conto ->
-                                        RigaSpunta(
-                                            titolo = conto.name,
-                                            nota = "${movimenti(conto.movements)} - " +
-                                                importo(conto.balance, conto.currency, conto.currency),
-                                            spuntato = conto.id in scelti,
-                                            onCambia = {
-                                                scelti =
-                                                    if (it) scelti + conto.id else scelti - conto.id
-                                                dimentica()
-                                            },
-                                        )
+                                AmbitoConti.SCELTI -> {
+                                    val gruppi = remember(conti) {
+                                        conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) }
                                     }
+                                    gruppi.forEach { gruppo ->
+                                        Text(
+                                            gruppo.typeName.uppercase(),
+                                            Modifier.padding(top = 10.dp, bottom = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        gruppo.accounts.forEach { conto ->
+                                            RigaSpunta(
+                                                titolo = conto.name,
+                                                nota = "${movimenti(conto.movements)} - " +
+                                                    importo(conto.balance, conto.currency, conto.currency),
+                                                spuntato = conto.id in scelti,
+                                                onCambia = {
+                                                    scelti =
+                                                        if (it) scelti + conto.id else scelti - conto.id
+                                                    dimentica()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

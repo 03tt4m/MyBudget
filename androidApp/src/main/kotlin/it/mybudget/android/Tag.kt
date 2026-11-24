@@ -18,11 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,15 +113,32 @@ fun SelettoreTag(
     scelti: Set<String>,
     onConferma: (Set<String>) -> Unit,
     onChiudi: () -> Unit,
+    onCrea: ((String) -> Pair<String?, List<String>>)? = null,
 ) {
     // Si lavora su una copia e si conferma alla fine: chiudendo con il tasto
     // indietro il movimento resta con i tag che aveva, che e' quello che ci si
     // aspetta da una schermata che ha un pulsante per confermare.
     var selezione by remember(scelti) { mutableStateOf(scelti) }
     var cerca by remember { mutableStateOf("") }
+    var dialogoNuovo by remember { mutableStateOf(false) }
 
     val visibili = remember(tutti, cerca) {
         if (cerca.isBlank()) tutti else cercando(tutti, cerca) { it.name }
+    }
+
+    if (dialogoNuovo && onCrea != null) {
+        DialogoNuovoTagVeloce(
+            nomeIniziale = cerca,
+            onAnnulla = { dialogoNuovo = false },
+            onCrea = { nome ->
+                val (nuovoId, errs) = onCrea(nome)
+                if (nuovoId != null) {
+                    selezione = selezione + nuovoId
+                    dialogoNuovo = false
+                }
+                errs
+            },
+        )
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -126,20 +146,44 @@ fun SelettoreTag(
             LazyColumn(Modifier.weight(1f)) {
                 item {
                     IntestazioneSelettore("Tag", onChiudi, etichettaChiudi = "Annulla")
-                    if (tutti.size > 8) {
-                        CasellaRicerca(cerca) { cerca = it }
-                        Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (tutti.size > 8) {
+                            Box(Modifier.weight(1f)) {
+                                CasellaRicerca(cerca) { cerca = it }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        if (onCrea != null) {
+                            TextButton(onClick = { dialogoNuovo = true }) {
+                                Text("+ Nuovo tag")
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
 
                 if (tutti.isEmpty()) {
                     item {
                         NessunRisultato(
-                            "Non hai ancora nessun tag. Si creano dalla voce Tag del menu."
+                            "Non hai ancora nessun tag. Puoi crearne uno adesso con il pulsante qui sopra."
                         )
                     }
                 } else if (visibili.isEmpty()) {
-                    item { NessunRisultato("Nessun tag si chiama così.") }
+                    item {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            NessunRisultato("Nessun tag si chiama così.")
+                            if (onCrea != null && cerca.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Button(onClick = { dialogoNuovo = true }) {
+                                    Text("+ Crea tag \"$cerca\"")
+                                }
+                            }
+                        }
+                    }
                 }
 
                 items(visibili, key = { it.id }) { tag ->
@@ -209,3 +253,46 @@ fun riassuntoTag(scelti: Set<String>, tutti: List<TagNode>): String? {
         else -> "${nomi.first()} +${nomi.size - 1}"
     }
 }
+
+/** Dialogo per creare rapidamente un nuovo tag senza uscire dall'editor. */
+@Composable
+private fun DialogoNuovoTagVeloce(
+    nomeIniziale: String,
+    onAnnulla: () -> Unit,
+    onCrea: (String) -> List<String>,
+) {
+    var nome by remember { mutableStateOf(nomeIniziale) }
+    var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Nuovo tag") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it; problemi = emptyList() },
+                    label = { Text("Nome tag") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (problemi.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        problemi.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val errs = onCrea(nome)
+                problemi = errs
+            }) { Text("Aggiungi") }
+        },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+    )
+}
+

@@ -1,4 +1,4 @@
-# MyBudget
+﻿# MyBudget
 
 App di gestione delle spese personali per **Android** e **Windows 11**, con
 accesso Google, sincronizzazione fra dispositivi e import dello storico da
@@ -20,7 +20,16 @@ dati finanziari a terzi non necessari.
 
 ## Stato
 
-Aggiornato al 29 agosto 2026. In una riga: **Android è un'app finita che si usa
+**Aggiornamento del 27 ottobre 2026 (versione 1.3.0).** L'app Windows è stata
+riprogettata da capo per la velocità: il registro intero sta in memoria e ogni
+vista è un calcolo su quella copia, invece di una serie di interrogazioni al
+database; le letture e le scritture lunghe girano fuori dal thread
+dell'interfaccia. Ha tutte le funzioni di prima e ne guadagna alcune (vedi
+`docs/riprogettazione-desktop.md`); la prima versione è archiviata in
+`archivio/desktopApp-1.2.8-vecchia.zip`. Su Android, stessa palette senza viola
+con sfondo grigio e selezione multipla di crediti e movimenti.
+
+Stato al 29 agosto 2026, prima della riprogettazione. In una riga: **Android è un'app finita che si usa
 tutti i giorni, si sincronizza da sola, sa portarsi via i propri dati e sa
 tenere dei budget; Windows adesso fa quasi tutto quello che fa Android —
 home, editor da tastiera, griglia per l'inserimento veloce, gestione di
@@ -40,7 +49,7 @@ anche un risolutore di conflitti.**
 | 03 · Sincronizzazione | **provata sul campo, due difetti veri corretti il 29/8** — conflitti e righe bloccate visibili, sincronizzazione dopo ogni operazione. Il segnalibro è una posizione, non un istante: vedi `SegnalibroTest` |
 | 04 · Consultazione | **fatto su Android** — home, periodi, drill-down, ricerca con filtri, torta, confronto col periodo prima, patrimonio nel tempo |
 | 05 · Crediti verso persone | **fatto su Android** — il rimborso è un'entrata vera |
-| 06 · Export | **fatto** — Excel compatibile e completo, estratto conto (per periodo, conto, tipologia o conti scelti), report analitico ed estratto per debitore in PDF e Excel, tutto senza librerie esterne. Su Windows manca la schermata |
+| 06 · Export | **fatto** — Excel compatibile e completo, estratto conto (per periodo, conto, tipologia o conti scelti), report analitico ed estratto per debitore in PDF e Excel, tutto senza librerie esterne. Fatto anche su Windows |
 | 07 · Comfort | parziale — notifiche e ricorrenti fatti, widget da fare |
 | 08 · Estensioni | **budget e obiettivi fatti su Android**; investimenti e allegati rinviati a una versione dopo |
 | 09 · Condivisione | da fare |
@@ -48,9 +57,11 @@ anche un risolutore di conflitti.**
 **Cosa manca e in che ordine affrontarlo**, per Android e per Windows, sta in
 [`instructions.md`](instructions.md), nella sezione *I prossimi passi*.
 
-Il core è coperto da 423 test che girano su JVM. Le due interfacce non hanno
-test automatici, per scelta: si compila, girano i test del dominio, e l'APK si
-prova sul telefono.
+Il core è coperto da 423 test che girano su JVM. L'app Windows ne ha altri 40
+(regole dell'editor e della griglia, scritture di gestione, confronto della
+fotografia in memoria con il database, colori, e prove che compongono davvero le
+schermate e ci cliccano sopra). L'app Android non ha test automatici, per
+scelta: si compila, girano i test del dominio, e l'APK si prova sul telefono.
 
 ## Requisiti
 
@@ -60,7 +71,7 @@ prova sul telefono.
   `gradle/libs.versions.toml`, ma **non si abbassa da solo**: va abbassato
   insieme al dialetto SQLDelight in `core/build.gradle.kts`, altrimenti
   l'UPSERT esplode a runtime sul telefono vecchio invece che in compilazione.
-- **Windows 11**, tramite installer MSI.
+- **Windows 11**, tramite installer EXE (`gradlew :desktopApp:packageExe`).
 - Un progetto **Firebase** configurato secondo [`docs/firebase.html`](docs/firebase.html).
   Senza, l'app funziona lo stesso: i dati restano sul dispositivo e la
   sincronizzazione si spegne.
@@ -81,10 +92,11 @@ SQLDelight 2.3.2, Gradle 9.7.1. Si compila con il JDK di Android Studio.
 ## Come si costruisce
 
 ```
-gradlew :core:jvmTest              # i test del dominio
-gradlew :androidApp:assembleDebug  # APK di debug
-gradlew :desktopApp:run            # app Windows
-gradlew :desktopApp:packageMsi     # installer Windows
+gradlew :core:jvmTest                  # i test del dominio
+gradlew :androidApp:assembleRelease    # APK di produzione (firmato con release.keystore)
+gradlew :androidApp:assembleDebug      # APK di debug
+gradlew :desktopApp:run                # app Windows (sviluppo)
+gradlew :desktopApp:packageExe         # installer Windows (.exe con procedura guidata)
 ```
 
 Prima serve `local.properties` con `sdk.dir` che punta all'SDK Android;
@@ -143,3 +155,4 @@ E' la scelta coerente con il motivo per cui questo progetto esiste: chiunque
 prenda questo codice e lo offra come servizio deve rendere disponibili le
 proprie modifiche. Un'app che custodisce i conti di qualcuno dovrebbe essere
 ispezionabile da chi la usa.
+

@@ -1,0 +1,106 @@
+﻿package it.mybudget.next.gestione
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import it.mybudget.next.Contenitore
+
+enum class SchedaGestione(val etichetta: String, val icona: ImageVector) {
+    CONTI("Conti", Icons.Rounded.AccountBalance),
+    CATEGORIE("Categorie", Icons.Rounded.Category),
+    TAG("Tag", Icons.Rounded.LocalOffer),
+    PERSONE("Persone", Icons.Rounded.Handshake),
+    ASPETTO("Aspetto", Icons.Rounded.Palette),
+    BACKUP("Backup e dati", Icons.Rounded.Storage),
+}
+
+/**
+ * Gestione di conti, categorie, tag e persone in una schermata sola, con le
+ * schede a sinistra. Conti e saldi vengono dalla fotografia del registro;
+ * il resto (tipi di conto, valute, alberi, tag, persone) si rilegge fuori dal
+ * thread dell'interfaccia dopo ogni scrittura, perché le scritture ricaricano
+ * lo store e la fotografia cambia.
+ */
+@Composable
+fun Gestione(
+    contenitore: Contenitore,
+    preferenze: it.mybudget.next.PreferenzeDesktop,
+    sistema: it.mybudget.next.ui.AspettoSistema,
+    onPreferenzeCambiate: () -> Unit,
+    onSincronizzaComeBase: suspend () -> String?,
+) {
+    var scheda by remember { mutableStateOf(SchedaGestione.CONTI) }
+    val snapshot by contenitore.store.snapshot.collectAsState()
+    val dati by produceState(DatiGestione.Vuoti, snapshot) { value = caricaDatiGestione(contenitore) }
+    val operazioni = remember { OperazioniGestione(contenitore) }
+
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(200.dp).fillMaxHeight().padding(16.dp)) {
+            Text("Gestione", Modifier.padding(start = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            SchedaGestione.entries.forEach { s ->
+                val selezionata = s == scheda
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .background(if (selezionata) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable { scheda = s }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(s.icona, contentDescription = null, Modifier.size(20.dp), tint = if (selezionata) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        s.etichetta, fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selezionata) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            when (scheda) {
+                SchedaGestione.CONTI -> PannelloConti(contenitore, dati, operazioni)
+                SchedaGestione.CATEGORIE -> PannelloCategorie(contenitore, dati, operazioni)
+                SchedaGestione.TAG -> PannelloTag(contenitore, dati, operazioni)
+                SchedaGestione.PERSONE -> PannelloPersone(contenitore, dati, operazioni)
+                SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, sistema, onPreferenzeCambiate)
+                SchedaGestione.BACKUP -> PannelloBackup(contenitore, onSincronizzaComeBase)
+            }
+        }
+    }
+}
+

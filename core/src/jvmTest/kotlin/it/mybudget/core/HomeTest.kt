@@ -200,6 +200,25 @@ class HomeTest {
     }
 
     @Test
+    fun `i movimenti si possono avere gia' divisi per famiglia`() {
+        spesa("2026-08-03", "Spesa Conad", 3_420, "alimentari-spesa-supermercato")
+        spesa("2026-08-12", "Frutta secca", 800, "alimentari-altro-cibo")
+        spesa("2026-08-14", "Caffè", 120, "bar-e-ristoranti-caffetteria")
+
+        val perFamiglia = home.transactionsByFamily(Period.MONTH.range(oggi))
+
+        assertEquals(
+            listOf("Frutta secca", "Spesa Conad"),
+            perFamiglia[Ids.scoped(ledgerId, "alimentari")]!!.map { it.note },
+            "sottocategorie dentro la loro famiglia, dal piu' recente",
+        )
+        assertEquals(
+            listOf("Caffè"),
+            perFamiglia[Ids.scoped(ledgerId, "bar-e-ristoranti")]!!.map { it.note },
+        )
+    }
+
+    @Test
     fun `le righe portano con se' il nome del conto e della categoria`() {
         spesa("2026-08-05", "Spesa Conad", 3_420, "alimentari-spesa-supermercato", conto = "A_BANCA")
 

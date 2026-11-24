@@ -139,6 +139,13 @@ sealed interface ClaimResult {
     data class Invalid(val problems: List<String>) : ClaimResult
 }
 
+/** Una quota da farsi rimborsare da una persona specifica per una spesa. */
+data class DebitoreQuota(
+    val personaId: String,
+    val atteso: Long,
+    val note: String? = null,
+)
+
 /**
  * I crediti verso persone: chi ti deve dei soldi, per cosa, e quanto e'
  * rientrato finora.
@@ -293,6 +300,9 @@ class ClaimService(
 
     fun claimOfLine(lineId: String): ClaimView? = claims().firstOrNull { it.lineId == lineId }
 
+    /** Tutti i crediti associati a una riga (quando una spesa è rimborsata da più debitori). */
+    fun claimsOfLine(lineId: String): List<ClaimView> = claims().filter { it.lineId == lineId }
+
     /**
      * Rimette insieme i crediti chiusi dalla stessa entrata.
      *
@@ -343,11 +353,7 @@ class ClaimService(
     fun totalOutstanding(): Long = claims().filter { it.isOpen }.sumOf { it.remaining }
 
     /**
-     * Marca una riga come "da farsi rimborsare", o aggiorna quella marcatura.
-     *
-     * @param expected quanto ci si aspetta indietro: puo' essere meno di quanto
-     *   e' stato speso, perche' di una cena da sessanta pagata tutta tu ne
-     *   tornano quaranta.
+     * Marca una riga come "da farsi rimborsare", o aggiorna quella marcatura per un singolo debitore.
      */
     fun setClaimOnLine(
         lineId: String,
@@ -357,51 +363,96 @@ class ClaimService(
         currency: String = "EUR",
         notes: String? = null,
     ): ClaimResult {
-        if (expected <= 0) {
-            return ClaimResult.Invalid(listOf("L'importo da farsi rimborsare deve essere positivo."))
+        val errs = setClaimsOnLine(lineId, listOf(DebitoreQuota(personId, expected, notes)), date, currency)
+        if (errs.isNotEmpty()) return ClaimResult.Invalid(errs)
+        val claim = db.claimQueries.selectAllClaims(ledgerId).executeAsList()
+            .firstOrNull { it.txn_line_id == lineId && it.person_id == personId && it.deleted_at == null }
+        return ClaimResult.Saved(claim?.id ?: Ids.new())
+    }
+
+    /**
+     * Salva o aggiorna tutti i crediti associati a una riga, per uno o più debitori contemporaneamente.
+     */
+    fun setClaimsOnLine(
+        lineId: String,
+        quote: List<DebitoreQuota>,
+        date: LocalDate,
+        currency: String = "EUR",
+    ): List<String> {
+        if (quote.isEmpty()) {
+            removeClaimFromLine(lineId)
+            return emptyList()
         }
-        if (db.personQueries.selectPersonById(personId).executeAsOneOrNull() == null) {
-            return ClaimResult.Invalid(listOf("La persona non esiste più."))
+
+        val errori = mutableListOf<String>()
+        val personeEsistenti = db.personQueries.selectEveryPerson(ledgerId).executeAsList().associateBy { it.id }
+
+        quote.forEach { q ->
+            if (q.atteso <= 0) errori += "L'importo da farsi rimborsare deve essere positivo."
+            if (q.personaId !in personeEsistenti) errori += "La persona non esiste più."
         }
+        if (errori.isNotEmpty()) return errori.distinct()
 
         val istante = now()
-        val esistente = db.claimQueries.claimOfLine(lineId).executeAsOneOrNull()
-        if (esistente != null) {
-            db.claimQueries.updateClaim(personId, expected, notes, istante, esistente.id)
-            recomputeStatus(esistente.id)
-            return ClaimResult.Saved(esistente.id)
-        }
+        val esistenti = db.claimQueries.selectAllClaims(ledgerId).executeAsList()
+            .filter { it.txn_line_id == lineId && it.deleted_at == null }
 
-        val id = Ids.new()
-        db.claimQueries.insertClaim(
-            Claim(
-                id = id,
-                ledger_id = ledgerId,
-                txn_line_id = lineId,
-                person_id = personId,
-                expected_amount = expected,
-                currency = currency,
-                status = ClaimStatus.OPEN.code,
-                opened_date = date.toEpochDays().toLong(),
-                closed_date = null,
-                notes = notes,
-                updated_at = istante,
-                deleted_at = null,
-                modified_by = null,
-            )
-        )
-        return ClaimResult.Saved(id)
+        db.transaction {
+            val vecchiPerPersona = esistenti.groupBy { it.person_id }.mapValues { it.value.toMutableList() }
+            val personeNuove = quote.map { it.personaId }.toSet()
+
+            // Elimina i crediti di persone non più incluse
+            esistenti.filter { it.person_id !in personeNuove }.forEach { vecchio ->
+                db.claimQueries.settlementsOfClaim(vecchio.id).executeAsList().forEach {
+                    db.claimQueries.softDeleteSettlement(istante, it.id)
+                }
+                db.claimQueries.softDeleteClaim(istante, vecchio.id)
+            }
+
+            // Aggiorna i crediti esistenti o creane di nuovi
+            quote.forEach { q ->
+                val lista = vecchiPerPersona[q.personaId]
+                val vecchio = lista?.removeFirstOrNull()
+                if (vecchio != null) {
+                    db.claimQueries.updateClaim(q.personaId, q.atteso, q.note, istante, vecchio.id)
+                    recomputeStatus(vecchio.id)
+                } else {
+                    val id = Ids.new()
+                    db.claimQueries.insertClaim(
+                        Claim(
+                            id = id,
+                            ledger_id = ledgerId,
+                            txn_line_id = lineId,
+                            person_id = q.personaId,
+                            expected_amount = q.atteso,
+                            currency = currency,
+                            status = ClaimStatus.OPEN.code,
+                            opened_date = date.toEpochDays().toLong(),
+                            closed_date = null,
+                            notes = q.note,
+                            updated_at = istante,
+                            deleted_at = null,
+                            modified_by = null,
+                        )
+                    )
+                }
+            }
+        }
+        return emptyList()
     }
 
     /** Toglie la marcatura da una riga: la spesa torna una spesa normale. */
     fun removeClaimFromLine(lineId: String) {
-        val esistente = db.claimQueries.claimOfLine(lineId).executeAsOneOrNull() ?: return
+        val esistenti = db.claimQueries.selectAllClaims(ledgerId).executeAsList()
+            .filter { it.txn_line_id == lineId && it.deleted_at == null }
         val istante = now()
         db.transaction {
-            db.claimQueries.settlementsOfClaim(esistente.id).executeAsList().forEach {
-                db.claimQueries.softDeleteSettlement(istante, it.id)
+            esistenti.forEach { esistente ->
+                db.claimQueries.settlementsOfClaim(esistente.id).executeAsList().forEach {
+                    db.claimQueries.softDeleteSettlement(istante, it.id)
+                }
+                db.claimQueries.softDeleteClaim(istante, esistente.id)
             }
-            db.claimQueries.softDeleteClaim(istante, esistente.id)
         }
     }
 

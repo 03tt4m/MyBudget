@@ -1,4 +1,4 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
@@ -110,12 +110,12 @@ private val COLORI_GRAFICO = listOf(
     Color(0xFF10B981), // Smeraldo
     Color(0xFFF59E0B), // Ambra
     Color(0xFFEF4444), // Corallo
-    Color(0xFF8B5CF6), // Viola
+    Color(0xFFA16207), // Bronzo
     Color(0xFFEC4899), // Rosa
     Color(0xFF06B6D4), // Ciano
     Color(0xFF84CC16), // Lime
     Color(0xFFF97316), // Arancio
-    Color(0xFF6366F1), // Indaco
+    Color(0xFF0369A1), // Blu profondo
     Color(0xFF14B8A6), // Turchese
     Color(0xFF64748B), // Ardesia
 )
@@ -1487,3 +1487,5 @@ private fun condividiReport(
     }
     context.startActivity(Intent.createChooser(intent, "Condividi Report MyBudget"))
 }
+
+

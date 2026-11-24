@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -23,8 +23,8 @@ android {
         applicationId = "it.mybudget"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 6
-        versionName = "1.2.3"
+        versionCode = 11
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -68,3 +68,4 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.kotlinx.coroutines.android)
 }
+

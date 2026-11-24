@@ -1,4 +1,4 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,7 +61,7 @@ import it.mybudget.core.cercando
 /** I colori fra cui si sceglie per conti, categorie e tag. */
 internal val COLORI = listOf(
     "#E8544A", "#E88B4A", "#E8C64A", "#7FB84A", "#4AB88F",
-    "#4A9BE8", "#6B5BE8", "#B84AA8", "#8A8F98", "#5A6472",
+    "#4A9BE8", "#2AA198", "#9C6B3F", "#8A8F98", "#5A6472",
 )
 
 /** L'icona di un conto nel suo cerchietto, o un pallino del suo colore. */
@@ -428,3 +428,4 @@ fun SelettoreValuta(
         }
     }
 }
+

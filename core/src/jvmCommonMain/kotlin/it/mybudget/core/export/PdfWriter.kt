@@ -115,15 +115,21 @@ class PdfWriter(
     // --------------------------------------------------------------- il testo
 
     fun titolo(testo: String, dimensione: Float = 18f) {
-        assicura(dimensione * 2)
-        scriviTesto(margine, testo, dimensione, GRASSETTO, GRIGIO_TESTO)
-        cursore += dimensione * 1.4f
+        val righe = aCapo(testo, larghezzaUtile, dimensione)
+        righe.forEach { riga ->
+            assicura(dimensione * 1.5f)
+            scriviTesto(margine, riga, dimensione, GRASSETTO, GRIGIO_TESTO)
+            cursore += dimensione * 1.4f
+        }
     }
 
     fun sottotitolo(testo: String, dimensione: Float = 10f) {
-        assicura(dimensione * 2)
-        scriviTesto(margine, testo, dimensione, NORMALE, GRIGIO_TENUE)
-        cursore += dimensione * 1.5f
+        val righe = aCapo(testo, larghezzaUtile, dimensione)
+        righe.forEach { riga ->
+            assicura(dimensione * 1.5f)
+            scriviTesto(margine, riga, dimensione, NORMALE, GRIGIO_TENUE)
+            cursore += dimensione * 1.5f
+        }
     }
 
     fun paragrafo(testo: String, dimensione: Float = 9.5f) {
@@ -137,9 +143,12 @@ class PdfWriter(
     /** Una riga fatta di "etichetta a sinistra, valore a destra". */
     fun voce(etichetta: String, valore: String, dimensione: Float = 10f, forte: Boolean = false) {
         assicura(dimensione * 2)
-        scriviTesto(margine, etichetta, dimensione, if (forte) GRASSETTO else NORMALE, GRIGIO_TESTO)
+        val wValore = larghezzaCourier(valore, dimensione)
+        val maxLabelWidth = (larghezzaUtile - wValore - 8f).coerceAtLeast(50f)
+        val etichettaTroncata = tronca(etichetta, maxLabelWidth, dimensione)
+        scriviTesto(margine, etichettaTroncata, dimensione, if (forte) GRASSETTO else NORMALE, GRIGIO_TESTO)
         scriviTesto(
-            larghezza - margine - larghezzaCourier(valore, dimensione),
+            larghezza - margine - wValore,
             valore, dimensione, if (forte) COURIER_GRASSETTO else COURIER, GRIGIO_TESTO,
         )
         cursore += dimensione * 1.7f
@@ -173,10 +182,17 @@ class PdfWriter(
         evidenzia: Set<Int> = emptySet(),
     ) {
         val altezzaRiga = dimensione * 1.75f
+        val sommaLarghezze = colonne.sumOf { it.larghezza.toDouble() }.toFloat()
+        val colonneEffettive = if (sommaLarghezze > larghezzaUtile && sommaLarghezze > 0f) {
+            val fattore = larghezzaUtile / sommaLarghezze
+            colonne.map { it.copy(larghezza = it.larghezza * fattore) }
+        } else {
+            colonne
+        }
 
         fun intestazione() {
             var x = margine
-            colonne.forEach { colonna ->
+            colonneEffettive.forEach { colonna ->
                 val larghezzaTesto = larghezzaHelvetica(colonna.titolo, dimensione)
                 scriviTesto(
                     if (colonna.numerica) x + colonna.larghezza - larghezzaTesto else x,
@@ -185,7 +201,7 @@ class PdfWriter(
                 x += colonna.larghezza
             }
             cursore += altezzaRiga * 0.9f
-            linea(margine, margine + colonne.sumOf { it.larghezza.toDouble() }.toFloat())
+            linea(margine, margine + colonneEffettive.sumOf { it.larghezza.toDouble() }.toFloat())
             cursore += 3f
         }
 
@@ -200,13 +216,13 @@ class PdfWriter(
             if (indice in evidenzia) {
                 rettangolo(
                     margine - 3f, cursore - 2f,
-                    colonne.sumOf { it.larghezza.toDouble() }.toFloat() + 6f,
+                    colonneEffettive.sumOf { it.larghezza.toDouble() }.toFloat() + 6f,
                     altezzaRiga, GRIGIO_SFONDO,
                 )
             }
 
             var x = margine
-            colonne.forEachIndexed { c, colonna ->
+            colonneEffettive.forEachIndexed { c, colonna ->
                 val testo = riga.getOrNull(c).orEmpty()
                 if (testo.isNotEmpty()) {
                     if (colonna.numerica) {
@@ -358,8 +374,19 @@ class PdfWriter(
                 } else {
                     riga = StringBuilder(prova)
                 }
+                while (larghezzaHelvetica(riga.toString(), dimensione) > larghezzaMassima) {
+                    var taglio = riga.length - 1
+                    while (taglio > 1 && larghezzaHelvetica(riga.substring(0, taglio), dimensione) > larghezzaMassima) {
+                        taglio--
+                    }
+                    if (taglio <= 0) break
+                    righe += riga.substring(0, taglio)
+                    riga = StringBuilder(riga.substring(taglio))
+                }
             }
-            righe += riga.toString()
+            if (riga.isNotEmpty()) {
+                righe += riga.toString()
+            }
         }
         return righe
     }

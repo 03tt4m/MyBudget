@@ -1,4 +1,4 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import android.os.Bundle
 import android.widget.Toast
@@ -132,6 +132,10 @@ private fun Root(
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
+    // Come si stava guardando la home (sezione, conti, categoria aperta,
+    // posizione): vive qui perché aprendo l'editor la home esce dalla
+    // composizione, e salvando si tornava sempre alle uscite.
+    val statoHome = remember { StatoHome() }
     // La ricerca non e' una sezione del menu ma un compito che si apre sopra la
     // home e si chiude: ci si va per una domanda precisa, e finita quella si
     // torna da dove si era. Nullo vuol dire chiusa; quello che si e' chiesto
@@ -378,6 +382,11 @@ private fun Root(
             revisione = revisione,
             onIndietro = { ricerca = null },
             onApriTransazione = { editor = Editor(it, oggi()) },
+            onEliminaTransazioni = { ids ->
+                ids.forEach { container.transactions.delete(it) }
+                revisione++
+                container.autoSync.segnala()
+            },
         )
         return
     }
@@ -437,6 +446,7 @@ private fun Root(
                     container.autoSync.segnala()
                 },
                 exchangeRates = container.exchangeRates,
+                stato = statoHome,
             )
 
             Destinazione.CONTI -> SchermataConti(
@@ -547,10 +557,32 @@ private fun schemaDa(seed: Color, scuro: Boolean) =
             primaryContainer = lerp(seed, Color.Black, 0.48f),
             onPrimaryContainer = lerp(seed, Color.White, 0.78f),
             secondary = lerp(chiaro, Color.Gray, 0.35f),
+            onSecondary = Color(0xFF1B1B1B),
             secondaryContainer = lerp(seed, Color.Black, 0.58f),
             onSecondaryContainer = lerp(seed, Color.White, 0.74f),
             tertiary = chiaro,
+            onTertiary = Color(0xFF1B1B1B),
+            tertiaryContainer = lerp(seed, Color.Black, 0.58f),
+            onTertiaryContainer = lerp(seed, Color.White, 0.74f),
             inversePrimary = seed,
+            background = Color(0xFF1C1C1C),
+            onBackground = Color(0xFFE6E6E6),
+            surface = Color(0xFF1C1C1C),
+            onSurface = Color(0xFFE6E6E6),
+            surfaceVariant = Color(0xFF2E2E2E),
+            onSurfaceVariant = Color(0xFFC4C4C4),
+            surfaceTint = chiaro,
+            surfaceDim = Color(0xFF161616),
+            surfaceBright = Color(0xFF383838),
+            surfaceContainerLowest = Color(0xFF141414),
+            surfaceContainerLow = Color(0xFF222222),
+            surfaceContainer = Color(0xFF262626),
+            surfaceContainerHigh = Color(0xFF2C2C2C),
+            surfaceContainerHighest = Color(0xFF323232),
+            outline = Color(0xFF8C8C8C),
+            outlineVariant = Color(0xFF464646),
+            inverseSurface = Color(0xFFE6E6E6),
+            inverseOnSurface = Color(0xFF2E2E2E),
         )
     } else {
         lightColorScheme(
@@ -559,12 +591,57 @@ private fun schemaDa(seed: Color, scuro: Boolean) =
             primaryContainer = lerp(seed, Color.White, 0.82f),
             onPrimaryContainer = lerp(seed, Color.Black, 0.55f),
             secondary = lerp(seed, Color.Gray, 0.35f),
+            onSecondary = Color.White,
             secondaryContainer = lerp(seed, Color.White, 0.86f),
             onSecondaryContainer = lerp(seed, Color.Black, 0.6f),
             tertiary = seed,
+            onTertiary = Color.White,
+            tertiaryContainer = lerp(seed, Color.White, 0.86f),
+            onTertiaryContainer = lerp(seed, Color.Black, 0.6f),
             inversePrimary = lerp(seed, Color.White, 0.5f),
+            // Lo sfondo e' un grigio chiaro; le schede, piu' chiare, ci stanno sopra.
+            background = Color(0xFFEDEDED),
+            onBackground = Color(0xFF1C1C1C),
+            surface = Color(0xFFEDEDED),
+            onSurface = Color(0xFF1C1C1C),
+            surfaceVariant = Color(0xFFE0E0E0),
+            onSurfaceVariant = Color(0xFF4A4A4A),
+            surfaceTint = seed,
+            surfaceDim = Color(0xFFD9D9D9),
+            surfaceBright = Color(0xFFF7F7F7),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFF5F5F5),
+            surfaceContainer = Color(0xFFF1F1F1),
+            surfaceContainerHigh = Color(0xFFEAEAEA),
+            surfaceContainerHighest = Color(0xFFF8F8F8),
+            outline = Color(0xFF7A7A7A),
+            outlineVariant = Color(0xFFC8C8C8),
+            inverseSurface = Color(0xFF2E2E2E),
+            inverseOnSurface = Color(0xFFF0F0F0),
         )
     }
+
+/**
+ * Sfondi, schede e bordi grigi neutri sopra uno schema che arriva da fuori.
+ *
+ * Il colore di sistema (Material You) li ricava dallo sfondo del telefono, e con
+ * uno sfondo viola tutta l'app diventava lilla. Qui del colore di sistema resta
+ * solo l'accento; i grigi sono quelli dell'app.
+ */
+private fun conSfondiGrigi(colori: androidx.compose.material3.ColorScheme, scuro: Boolean): androidx.compose.material3.ColorScheme {
+    val g = schemaDa(Color(0xFF3F5BA9), scuro)
+    return colori.copy(
+        background = g.background, onBackground = g.onBackground,
+        surface = g.surface, onSurface = g.onSurface,
+        surfaceVariant = g.surfaceVariant, onSurfaceVariant = g.onSurfaceVariant,
+        surfaceDim = g.surfaceDim, surfaceBright = g.surfaceBright,
+        surfaceContainerLowest = g.surfaceContainerLowest, surfaceContainerLow = g.surfaceContainerLow,
+        surfaceContainer = g.surfaceContainer, surfaceContainerHigh = g.surfaceContainerHigh,
+        surfaceContainerHighest = g.surfaceContainerHighest,
+        outline = g.outline, outlineVariant = g.outlineVariant,
+        inverseSurface = g.inverseSurface, inverseOnSurface = g.inverseOnSurface,
+    )
+}
 
 /**
  * Cosa si sta aprendo, e se lo si sta guardando o cambiando.
@@ -630,3 +707,5 @@ private fun MyBudgetTheme(
 
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+

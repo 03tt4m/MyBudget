@@ -1,4 +1,4 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import android.content.Context
 import it.mybudget.core.home.Period
@@ -42,12 +42,16 @@ class Preferenze(context: Context) {
 
     /** Il colore lo decide il sistema (Material You) invece che una scelta. */
     var coloreDiSistema: Boolean
-        get() = prefs.getBoolean(COLORE_SISTEMA, true)
+        // Spento di partenza: il colore di sistema segue lo sfondo del telefono, e con uno sfondo viola
+        // tingeva di viola tutta l'app. Si accende da Impostazioni, se lo si vuole.
+        get() = prefs.getBoolean(COLORE_SISTEMA, false)
         set(valore) = prefs.edit().putBoolean(COLORE_SISTEMA, valore).apply()
 
     /** Quello scelto a mano, quando non si vuole quello di sistema. */
     var colore: String
-        get() = prefs.getString(COLORE, COLORI.first().hex) ?: COLORI.first().hex
+        get() = (prefs.getString(COLORE, COLORI.first().hex) ?: COLORI.first().hex)
+            // Il viola non c'e' piu' fra i colori: chi lo aveva scelto torna al primo.
+            .takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(valore) = prefs.edit().putString(COLORE, valore).apply()
 
     /**
@@ -214,7 +218,9 @@ class Preferenze(context: Context) {
 
     companion object {
         private const val TEMA = "tema"
-        private const val COLORE_SISTEMA = "colore_di_sistema"
+        // Chiave nuova (v2): quella vecchia partiva da "acceso", e chi non l'aveva mai toccata si ritrovava
+// il colore di sistema senza averlo scelto.
+private const val COLORE_SISTEMA = "colore_di_sistema_v2"
         private const val COLORE = "colore"
         private const val CONTO = "conto_predefinito"
         private const val PERIODO = "periodo"
@@ -246,7 +252,6 @@ class Preferenze(context: Context) {
             ColorePreferito("#2F7A4F", "Verde"),
             ColorePreferito("#B03A47", "Rosso"),
             ColorePreferito("#7A5A3A", "Marrone"),
-            ColorePreferito("#6B4E8F", "Viola"),
             ColorePreferito("#B4762B", "Ambra"),
             ColorePreferito("#2C6E8F", "Petrolio"),
             ColorePreferito("#4A5D75", "Ardesia"),
@@ -303,3 +308,4 @@ data class EsitoSyncAutomatica(
     /** Gia' scritto in italiano: chi lo mostra non deve ricomporlo. */
     val racconto: String,
 )
+

@@ -49,6 +49,9 @@ data class VoceEsportata(
     /** Di quante righe e' fatto il movimento, e quale di quelle e' questa. */
     val voci: Int,
     val voce: Int,
+    /** Per i giroconti: conto di origine e conto di destinazione. */
+    val contoPartenza: String? = null,
+    val contoArrivo: String? = null,
 ) {
     val esce: Boolean get() = importo < 0
 
@@ -255,6 +258,15 @@ data class EstrattoPersona(
     val rientrato: Long get() = righe.filter { it.importo < 0 }.sumOf { -it.importo }
     val dovutoDopo: Long get() = righe.lastOrNull()?.dovutoDopo ?: dovutoPrima
 
+    /** Quanto è rientrato dopo la fine del periodo scelto. */
+    val rientratoSuccessivamente: Long get() = rimborsateSuccessivamente
+        .flatMap { it.settlements }
+        .filter { it.date > periodo.to }
+        .sumOf { it.amount }
+
+    /** Quanto deve ancora oggi, aggiornato alla data attuale di generazione del file. */
+    val deveAncoraOggi: Long get() = (dovutoDopo - rientratoSuccessivamente).coerceAtLeast(0L)
+
     /** Niente da dire: nessun movimento nel periodo e nessun debito che veniva da prima. */
     val vuoto: Boolean get() = righe.isEmpty() && dovutoPrima == 0L
 }
@@ -365,10 +377,19 @@ class ExportRepository(
         val quante = righe.groupingBy { it.txnId }.eachCount()
         val progressivo = mutableMapOf<String, Int>()
 
+        val girocontiInfo = righe.filter { TxnKind.from(it.kind) == TxnKind.TRANSFER }
+            .groupBy { it.txnId }
+            .mapValues { (_, txnRighe) ->
+                val partenza = txnRighe.firstOrNull { it.amount < 0 }?.accountId?.let { contiPerId[it]?.name }
+                val arrivo = txnRighe.firstOrNull { it.amount > 0 }?.accountId?.let { contiPerId[it]?.name }
+                partenza to arrivo
+            }
+
         return righe.map { r ->
             val voce = progressivo.getOrElse(r.txnId) { 0 } + 1
             progressivo[r.txnId] = voce
             val categoria = r.categoryId?.let { categorie[it] }
+            val infoGiro = if (TxnKind.from(r.kind) == TxnKind.TRANSFER) girocontiInfo[r.txnId] else null
             VoceEsportata(
                 txnId = r.txnId,
                 lineId = r.lineId,
@@ -392,6 +413,8 @@ class ExportRepository(
                 tag = tagPerMovimento[r.txnId].orEmpty(),
                 voci = quante[r.txnId] ?: 1,
                 voce = voce,
+                contoPartenza = infoGiro?.first,
+                contoArrivo = infoGiro?.second,
             )
         }
     }
@@ -656,12 +679,10 @@ class ExportRepository(
                     riga.copy(dovutoDopo = dovuto)
                 }
 
-            // Crediti che erano aperti alla fine del periodo ma poi rimborsati
-            // dopo: l'utente vuole sapere "questa cosa che ti dovevo ti e' arrivata?"
+            // Crediti aperti o anticipati fino alla fine del periodo che hanno avuto
+            // saldature successive: l'utente vuole sapere cosa è rientrato in seguito.
             val rimborsateSuccessivamente = suoi.filter { credito ->
-                !credito.isOpen &&
-                    credito.settlements.all { it.date > periodo.to } &&
-                    credito.date <= periodo.to
+                credito.date <= periodo.to && credito.settlements.any { it.date > periodo.to }
             }
 
             EstrattoPersona(
@@ -680,24 +701,32 @@ class ExportRepository(
     /**
      * Come si chiama un movimento in un estratto conto.
      *
+     * Per i giroconti indica sempre sia il conto di partenza che quello di arrivo.
      * La nota per prima, perche' e' quello che l'utente ha scritto e quindi
      * l'unica cosa che glielo fa riconoscere. Senza nota si ripiega sulla
-     * categoria, e senza nemmeno quella sul tipo: una riga senza descrizione
-     * e' una riga che costringe ad aprire l'app per capire cos'era.
+     * categoria, e senza nemmeno quella sul tipo.
      */
     private fun descrizione(voce: VoceEsportata): String {
-        val pezzi = listOfNotNull(
+        val descBase = when (voce.tipo) {
+            TxnKind.TRANSFER -> {
+                if (!voce.contoPartenza.isNullOrBlank() && !voce.contoArrivo.isNullOrBlank()) {
+                    "Giroconto: da ${voce.contoPartenza} a ${voce.contoArrivo}"
+                } else "Giroconto"
+            }
+            TxnKind.ADJUSTMENT -> "Rettifica di cassa"
+            TxnKind.INCOME -> "Entrata"
+            TxnKind.EXPENSE -> "Spesa"
+        }
+        val note = listOfNotNull(
             voce.nota?.takeIf { it.isNotBlank() },
             voce.notaRiga?.takeIf { it.isNotBlank() },
-        )
-        if (pezzi.isNotEmpty()) return pezzi.joinToString(" - ")
-        return voce.categoriaCompleta
-            ?: when (voce.tipo) {
-                TxnKind.TRANSFER -> "Giroconto"
-                TxnKind.ADJUSTMENT -> "Rettifica di cassa"
-                TxnKind.INCOME -> "Entrata"
-                TxnKind.EXPENSE -> "Spesa"
-            }
+        ).distinct()
+
+        if (voce.tipo == TxnKind.TRANSFER) {
+            return if (note.isNotEmpty()) "$descBase - ${note.joinToString(" - ")}" else descBase
+        }
+        if (note.isNotEmpty()) return note.joinToString(" - ")
+        return voce.categoriaCompleta ?: descBase
     }
 
     /** Tutto quello che entra nel report analitico, chiesto in una volta sola. */

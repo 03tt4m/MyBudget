@@ -1,4 +1,4 @@
-pluginManagement {
+﻿pluginManagement {
     repositories {
         gradlePluginPortal()
         google()
@@ -18,3 +18,4 @@ rootProject.name = "MyBudget"
 include(":core")
 include(":androidApp")
 include(":desktopApp")
+

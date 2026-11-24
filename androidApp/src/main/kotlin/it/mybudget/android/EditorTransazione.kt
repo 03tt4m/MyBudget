@@ -23,17 +23,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import it.mybudget.core.claim.DebitoreQuota
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +60,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.mybudget.core.account.AccountView
+import it.mybudget.core.category.CategoryDraft
+import it.mybudget.core.category.CategoryResult
+import it.mybudget.core.category.TagDraft
 import it.mybudget.core.cercando
 import it.mybudget.core.claim.ClaimResult
 import it.mybudget.core.claim.PersonDraft
@@ -64,6 +75,12 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
 import kotlinx.datetime.LocalDate
+
+/** Quota di spesa attribuita a un conto. */
+data class ContoQuota(
+    val contoId: String,
+    val importoManuale: Long? = null,
+)
 
 /**
  * Inserimento e modifica di un movimento.
@@ -105,15 +122,36 @@ fun EditorTransazione(
 
     val gruppiConti = remember { container.accounts.activeAccountGroups() }
     val conti = remember(gruppiConti) { gruppiConti.flatMap { it.accounts } }
-    val categorie = remember(tipo) {
+    var revisioneCategorie by remember { mutableIntStateOf(0) }
+    val categorie = remember(tipo, revisioneCategorie) {
         val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
         container.db.categoryQueries.selectAllCategories(container.ledgerId).executeAsList()
             .filter { it.kind == genere.code }
     }
     val ultimaData = remember { container.suggestions.lastEnteredDate() }
 
+    val rimborsateInizio = remember(esistente) {
+        esistente?.id?.let { container.claims.reimbursedBy(it) }.orEmpty()
+    }
+    val isRimborsoCumulativo = remember(esistente, rimborsateInizio) {
+        esistente?.kind == TxnKind.INCOME && (rimborsateInizio.size > 1 || (rimborsateInizio.isNotEmpty() && (esistente.lines.size > 1)))
+    }
+    val contiDistinti = remember(esistente) {
+        esistente?.lines?.map { it.accountId }?.distinct().orEmpty()
+    }
+    val isSpesaMultiContoEsistente = remember(esistente, contiDistinti) {
+        esistente?.kind == TxnKind.EXPENSE && contiDistinti.size > 1
+    }
+    val totaleIniziale = remember(esistente, isRimborsoCumulativo, isSpesaMultiContoEsistente) {
+        if (isRimborsoCumulativo || isSpesaMultiContoEsistente) {
+            esistente?.lines.orEmpty().sumOf { kotlin.math.abs(it.amount) }
+        } else {
+            esistente?.lines?.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0L
+        }
+    }
+
     val calc = remember(esistente) {
-        Calcolatrice(esistente?.lines?.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0)
+        Calcolatrice(totaleIniziale)
     }
     var versioneCalc by remember { mutableIntStateOf(0) }
     var revisioneCrediti by remember { mutableIntStateOf(0) }
@@ -174,20 +212,35 @@ fun EditorTransazione(
     // quelli gia' messi: un movimento del 2022 taggato "viaggio USA 2022" deve
     // continuare a mostrarlo - e a portarselo dietro al salvataggio - anche
     // dopo che quel tag e' stato messo via.
-    val tutteLeEtichette = remember { container.categories.tags(includeArchived = true) }
+    var revisioneTag by remember { mutableIntStateOf(0) }
+    val tutteLeEtichette = remember(revisioneTag) { container.categories.tags(includeArchived = true) }
     val etichetteVive = remember(tutteLeEtichette) { tutteLeEtichette.filter { !it.archived } }
     var tagScelti by remember(esistente) { mutableStateOf(esistente?.tagIds.orEmpty()) }
     var selettoreTag by remember { mutableStateOf(false) }
 
+    var ripartizioneConti by remember(esistente) {
+        mutableStateOf(
+            if (isSpesaMultiContoEsistente && esistente != null) {
+                esistente.lines.mapIndexed { index, riga ->
+                    ContoQuota(
+                        contoId = riga.accountId,
+                        importoManuale = if (index == esistente.lines.lastIndex) null else kotlin.math.abs(riga.amount),
+                    )
+                }
+            } else {
+                emptyList<ContoQuota>()
+            }
+        )
+    }
+    var quotaInModifica by remember { mutableStateOf<Pair<Int, String>?>(null) }
+
     // Le voci oltre la prima. Quasi sempre vuota - un movimento ha una riga
     // sola - ma non sempre: gli split ricostruiti dall'import ne hanno diverse,
     // e l'entrata di un rimborso nasce con una riga per spesa rimborsata piu'
-    // una per l'eventuale extra. Prima di questa lista l'editor leggeva solo la
-    // prima riga e al salvataggio riscriveva quella: aprire una di quelle
-    // transazioni e premere Salva faceva sparire il resto, e con lui dei soldi.
+    // una per l'eventuale extra.
     var voci by remember(esistente) {
         mutableStateOf(
-            if (esistente?.kind == TxnKind.TRANSFER) emptyList()
+            if (esistente?.kind == TxnKind.TRANSFER || isRimborsoCumulativo || isSpesaMultiContoEsistente) emptyList()
             else esistente?.lines.orEmpty().drop(1)
         )
     }
@@ -201,11 +254,12 @@ fun EditorTransazione(
     // un'altra. Una mappa e non un valore solo perche' uno split puo'
     // toccare conti in monete diverse fra loro.
     var tassiConto by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
-    LaunchedEffect(valuta, data, contoScelto?.currency, arrivoScelto?.currency, voci) {
+    LaunchedEffect(valuta, data, contoScelto?.currency, arrivoScelto?.currency, voci, ripartizioneConti) {
         val serve = buildSet {
             contoScelto?.currency?.let { add(it) }
             if (tipo == TxnKind.TRANSFER) arrivoScelto?.currency?.let { add(it) }
             voci.forEach { v -> conti.firstOrNull { it.id == v.accountId }?.currency?.let { add(it) } }
+            ripartizioneConti.forEach { rq -> conti.firstOrNull { it.id == rq.contoId }?.currency?.let { add(it) } }
         } - valuta
         tassiConto = serve.mapNotNull { destinazione ->
             container.exchangeRates.rate(data, valuta, destinazione)?.let { destinazione to it }
@@ -254,19 +308,24 @@ fun EditorTransazione(
     // I crediti: la marcatura su una spesa, le saldature su un'entrata.
     val persone = remember(revisioneCrediti) { container.claims.people(includeArchived = false) }
     val creditiAperti = remember(revisioneCrediti) { container.claims.claims().filter { it.isOpen } }
-    val creditoEsistente = remember(esistente) {
+    val creditiEsistenti = remember(esistente) {
         esistente?.id?.let { txn ->
             container.db.txnQueries.selectLinesOfTxn(txn).executeAsList().firstOrNull()
-                ?.let { container.claims.claimOfLine(it.id) }
-        }
+                ?.let { container.claims.claimsOfLine(it.id) }
+        }.orEmpty()
     }
     var rimborso by remember(esistente) {
         mutableStateOf(
-            if (creditoEsistente == null) Rimborso()
+            if (creditiEsistenti.isEmpty()) Rimborso()
             else Rimborso(
                 attivo = true,
-                personaId = creditoEsistente.personId,
-                atteso = Money(creditoEsistente.expected, "EUR").format(),
+                debitori = creditiEsistenti.map { c ->
+                    DebitoreVoce(
+                        personaId = c.personId,
+                        valoreTesto = Money(c.expected, "EUR").format(),
+                    )
+                },
+                modalita = ModalitaRipartizione.IMPORTO,
             )
         )
     }
@@ -293,16 +352,17 @@ fun EditorTransazione(
                 calc.value != 0L || voci.isNotEmpty() || tagScelti.isNotEmpty() ||
                 rimborso.attivo || saldature.isNotEmpty() || valutaManuale
         } else {
-            val importoIniziale = esistente.lines.firstOrNull()?.amount?.let { kotlin.math.abs(it) } ?: 0L
+            val importoIniziale = totaleIniziale
             tipo != esistente.kind || data != esistente.date || nota != esistente.note ||
                 contoId != esistente.lines.firstOrNull()?.accountId ||
                 contoDestinazione != esistente.lines.getOrNull(1)?.accountId ||
                 categoriaId != esistente.lines.firstOrNull()?.categoryId ||
                 calc.value != importoIniziale ||
-                voci != esistente.lines.drop(1) ||
+                voci != (if (esistente.kind == TxnKind.TRANSFER || isRimborsoCumulativo || isSpesaMultiContoEsistente) emptyList() else esistente.lines.drop(1)) ||
                 tagScelti != esistente.tagIds ||
-                rimborso.attivo != (creditoEsistente != null) ||
-                saldature.isNotEmpty()
+                rimborso.attivo != creditiEsistenti.isNotEmpty() ||
+                saldature.isNotEmpty() ||
+                ripartizioneConti.isNotEmpty() != isSpesaMultiContoEsistente
         }
     }
 
@@ -376,23 +436,49 @@ fun EditorTransazione(
             }
 
             TxnKind.INCOME -> {
-                val base = baseEffettiva(importo)
-                listOf(
-                    rigaPerConto(
-                        contoId.orEmpty(), categoriaId, 1, importo, base,
-                        tassoApplicato(importo, base), tassoRiferimento,
-                    )
-                ) + vociInValuta()
+                if (isRimborsoCumulativo && esistente != null) {
+                    esistente.lines.map { r ->
+                        LineDraft(
+                            accountId = contoId.orEmpty(),
+                            categoryId = categoriaId ?: r.categoryId,
+                            amount = r.amount,
+                            currency = conti.firstOrNull { it.id == contoId }?.currency ?: r.currency,
+                            note = r.note,
+                        )
+                    }
+                } else {
+                    val base = baseEffettiva(importo)
+                    listOf(
+                        rigaPerConto(
+                            contoId.orEmpty(), categoriaId, 1, importo, base,
+                            tassoApplicato(importo, base), tassoRiferimento,
+                        )
+                    ) + vociInValuta()
+                }
             }
 
             else -> {
-                val base = baseEffettiva(importo)
-                listOf(
-                    rigaPerConto(
-                        contoId.orEmpty(), categoriaId, -1, importo, base,
-                        tassoApplicato(importo, base), tassoRiferimento,
-                    )
-                ) + vociInValuta()
+                if (ripartizioneConti.size > 1) {
+                    val tot = calc.value
+                    val sommaManuali = ripartizioneConti.dropLast(1).sumOf { it.importoManuale ?: 0L }
+                    val residuo = (tot - sommaManuali).coerceAtLeast(0L)
+                    ripartizioneConti.mapIndexed { index, cq ->
+                        val quota = if (index == ripartizioneConti.lastIndex) residuo else (cq.importoManuale ?: 0L)
+                        val base = baseEffettiva(quota)
+                        rigaPerConto(
+                            cq.contoId, categoriaId, -1, quota, base,
+                            tassoApplicato(quota, base), tassoRiferimento,
+                        )
+                    }
+                } else {
+                    val base = baseEffettiva(importo)
+                    listOf(
+                        rigaPerConto(
+                            contoId.orEmpty(), categoriaId, -1, importo, base,
+                            tassoApplicato(importo, base), tassoRiferimento,
+                        )
+                    ) + vociInValuta()
+                }
             }
         }
         return TransactionDraft(
@@ -413,6 +499,7 @@ fun EditorTransazione(
             selettoreData -> selettoreData = false
             confermaCancellazione -> confermaCancellazione = false
             voceAperta != null -> voceAperta = null
+            quotaInModifica != null -> quotaInModifica = null
             modificato -> confermaUscita = true
             else -> onChiudi()
         }
@@ -432,21 +519,30 @@ fun EditorTransazione(
                 selettoreCategorie = false
             },
             onChiudi = { selettoreCategorie = false },
+            onCrea = { nome, parentId ->
+                val genere = if (tipo == TxnKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+                val draft = CategoryDraft(name = nome, kind = genere, parentId = parentId)
+                when (val esito = container.categories.createCategory(draft)) {
+                    is CategoryResult.Saved -> {
+                        revisioneCategorie++
+                        val aperta = voceAperta
+                        if (aperta != null) voceAperta = aperta.copy(categoriaId = esito.id)
+                        else categoriaId = esito.id
+                        selettoreCategorie = false
+                        esito.id to emptyList()
+                    }
+                    is CategoryResult.Invalid -> null to esito.problems
+                }
+            },
         )
         return
     }
 
     val qualeConto = selettoreConti
     if (qualeConto != null) {
+        val indiceRipartizione = if (qualeConto >= 10) qualeConto - 10 else null
         SelettoreConti(
             gruppi = gruppiConti,
-            // Un giroconto sposta dei soldi da un conto a un altro: sullo
-            // stesso non sposta niente, e' una riga che non cambia nessun
-            // saldo. Il conto gia' usato dall'altra parte sparisce dall'elenco
-            // invece di essere rifiutato al salvataggio: un errore che non si
-            // puo' commettere non ha bisogno di un messaggio che lo spieghi.
-            // Le voci di uno split non c'entrano: quelle stanno su un conto
-            // qualunque, anche lo stesso della prima riga.
             escluso = when {
                 voceAperta != null -> null
                 tipo != TxnKind.TRANSFER -> null
@@ -455,10 +551,12 @@ fun EditorTransazione(
             },
             selezionato = when {
                 voceAperta != null -> voceAperta?.contoId
+                indiceRipartizione != null -> ripartizioneConti.getOrNull(indiceRipartizione)?.contoId
                 qualeConto == 0 -> contoId
                 else -> contoDestinazione
             },
             titolo = when {
+                indiceRipartizione != null -> "Conto per la spesa"
                 tipo != TxnKind.TRANSFER -> "Conto"
                 qualeConto == 0 -> "Conto di partenza"
                 else -> "Conto di arrivo"
@@ -467,10 +565,19 @@ fun EditorTransazione(
                 val aperta = voceAperta
                 when {
                     aperta != null -> voceAperta = aperta.copy(contoId = scelta)
+                    indiceRipartizione != null -> {
+                        ripartizioneConti = ripartizioneConti.mapIndexed { idx, cq ->
+                            if (idx == indiceRipartizione) cq.copy(contoId = scelta) else cq
+                        }
+                    }
                     qualeConto == 0 -> {
                         contoId = scelta
+                        val valutaConto = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
                         if (!valutaManuale) {
-                            valuta = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
+                            valuta = valutaConto
+                        }
+                        voci = voci.map { v ->
+                            v.copy(accountId = scelta, currency = valutaConto)
                         }
                     }
                     else -> contoDestinazione = scelta
@@ -488,6 +595,16 @@ fun EditorTransazione(
             scelti = tagScelti,
             onConferma = { tagScelti = it; selettoreTag = false },
             onChiudi = { selettoreTag = false },
+            onCrea = { nome ->
+                val draft = TagDraft(name = nome)
+                when (val esito = container.categories.createTag(draft)) {
+                    is CategoryResult.Saved -> {
+                        revisioneTag++
+                        esito.id to emptyList()
+                    }
+                    is CategoryResult.Invalid -> null to esito.problems
+                }
+            },
         )
         return
     }
@@ -546,7 +663,10 @@ fun EditorTransazione(
             onCrea = { nome ->
                 when (val esito = container.claims.createPerson(PersonDraft(name = nome))) {
                     is ClaimResult.Saved -> {
-                        rimborso = rimborso.copy(personaId = esito.id)
+                        rimborso = rimborso.copy(
+                            debitori = rimborso.debitoriEffettivi + DebitoreVoce(esito.id),
+                            personaId = null,
+                        )
                         nuovaPersona = false
                         revisioneCrediti++
                         emptyList()
@@ -684,7 +804,9 @@ fun EditorTransazione(
                 Text(
                     when {
                         calc.hasPendingOperation -> "operazione in corso"
-                        voci.isNotEmpty() -> "prima voce · in tutto ${importo(totaleVoci)}"
+                        isRimborsoCumulativo -> "rimborso cumulativo · in tutto ${importo(totaleIniziale)}"
+                        ripartizioneConti.size > 1 -> "spesa su ${ripartizioneConti.size} conti · totale ${importo(calc.value)}"
+                        voci.isNotEmpty() -> "voce principale · in tutto ${importo(totaleVoci)}"
                         else -> " "
                     },
                     Modifier.fillMaxWidth(),
@@ -756,13 +878,118 @@ fun EditorTransazione(
                 Spacer(Modifier.height(10.dp))
                 Card(Modifier.fillMaxWidth()) {
                     Column {
-                        RigaScelta(
-                            etichetta = if (tipo == TxnKind.TRANSFER) "Da" else "Conto",
-                            valore = contoScelto?.name,
-                            icona = contoScelto?.icon,
-                            tinta = coloreDaHex(contoScelto?.color),
-                            onClick = { selettoreConti = 0 },
-                        )
+                        if (tipo == TxnKind.EXPENSE && ripartizioneConti.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Spesa su più conti (${ripartizioneConti.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Torna a conto singolo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable {
+                                        contoId = ripartizioneConti.firstOrNull()?.contoId ?: contoId
+                                        ripartizioneConti = emptyList()
+                                    },
+                                )
+                            }
+                            ripartizioneConti.forEachIndexed { idx, item ->
+                                val c = conti.firstOrNull { it.id == item.contoId }
+                                val isResiduo = (idx == ripartizioneConti.lastIndex)
+                                val tot = calc.value
+                                val sommaAltri = ripartizioneConti.filterIndexed { i, _ -> i != idx }
+                                    .sumOf { it.importoManuale ?: 0L }
+                                val quotaCalcolata = if (isResiduo) {
+                                    (tot - sommaAltri).coerceAtLeast(0L)
+                                } else {
+                                    item.importoManuale ?: 0L
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        Modifier.weight(1f).clickable { selettoreConti = 10 + idx },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        PallinoConto(c?.icon, coloreDaHex(c?.color) ?: MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(c?.name ?: "Scegli conto", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text(if (isResiduo) "Restante (calcolato)" else "Importo specifico", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            importo(quotaCalcolata),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable {
+                                                quotaInModifica = idx to importo(quotaCalcolata)
+                                            }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
+                                        IconButton(onClick = {
+                                            val nuova = ripartizioneConti.filterIndexed { i, _ -> i != idx }
+                                            if (nuova.size < 2) {
+                                                contoId = nuova.firstOrNull()?.contoId ?: contoId
+                                                ripartizioneConti = emptyList()
+                                            } else {
+                                                ripartizioneConti = nuova
+                                            }
+                                        }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Rimuovi", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.Start,
+                            ) {
+                                TextButton(onClick = {
+                                    val usato = ripartizioneConti.map { it.contoId }.toSet()
+                                    val nuovo = conti.firstOrNull { it.id !in usato }?.id ?: conti.firstOrNull()?.id.orEmpty()
+                                    ripartizioneConti = ripartizioneConti + ContoQuota(nuovo, null)
+                                }) {
+                                    Text("+ Aggiungi un altro conto", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        } else {
+                            RigaScelta(
+                                etichetta = if (tipo == TxnKind.TRANSFER) "Da" else "Conto",
+                                valore = contoScelto?.name,
+                                icona = contoScelto?.icon,
+                                tinta = coloreDaHex(contoScelto?.color),
+                                onClick = { selettoreConti = 0 },
+                            )
+                            if (tipo == TxnKind.EXPENSE) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    Text(
+                                        "+ Spesa su più conti",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable {
+                                            val c1 = contoId ?: conti.firstOrNull()?.id.orEmpty()
+                                            val c2 = conti.firstOrNull { it.id != c1 }?.id ?: c1
+                                            val tot = calc.value
+                                            val quota1 = if (tot > 0) (tot * 7) / 10 else null
+                                            ripartizioneConti = listOf(
+                                                ContoQuota(c1, quota1),
+                                                ContoQuota(c2, null),
+                                            )
+                                        }.padding(bottom = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         // La valuta segue il conto da sola finche' non la si
                         // tocca: sta qui perche' e' quello con cui si sta
@@ -839,6 +1066,8 @@ fun EditorTransazione(
                             s.categoryId?.let { categoriaId = it }
                             s.accountId?.let {
                                 contoId = it
+                                val valutaConto = conti.firstOrNull { c -> c.id == it }?.currency ?: valuta
+                                voci = voci.map { v -> v.copy(accountId = it, currency = valutaConto) }
                                 // Su un giroconto il conto della volta scorsa
                                 // puo' essere quello che qui e' gia' l'arrivo:
                                 // resterebbero i due estremi uguali, che non e'
@@ -866,7 +1095,9 @@ fun EditorTransazione(
                         voci = voci,
                         entrata = tipo == TxnKind.INCOME,
                         primaVoce = calc.value.also { versioneCalc },
-                        titoloPrimaVoce = categorie.firstOrNull { it.id == categoriaId }?.name,
+                        titoloPrimaVoce = esistente?.lines?.firstOrNull()?.note?.takeIf { it.isNotBlank() }
+                            ?: categorie.firstOrNull { it.id == categoriaId }?.name
+                            ?: "Voce principale",
                         nomeConto = { id -> conti.firstOrNull { it.id == id }?.name },
                         nomeCategoria = { id -> categorie.firstOrNull { it.id == id }?.name },
                         onApri = { indice ->
@@ -899,11 +1130,10 @@ fun EditorTransazione(
                     Spacer(Modifier.height(12.dp))
                     // Il credito nasce da una riga, non dalla transazione, ed e'
                     // il motivo per cui esiste: di una cena divisa si marca solo
-                    // la parte degli altri. Qui pero' si puo' marcare solo la
-                    // prima voce, quindi va detto invece di lasciarlo intuire.
+                    // la parte degli altri.
                     if (voci.isNotEmpty()) {
                         Text(
-                            "Vale per la prima voce, ${importo(calc.value.also { versioneCalc })}.",
+                            "Vale per la voce principale, ${importo(calc.value.also { versioneCalc })}.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -940,18 +1170,19 @@ fun EditorTransazione(
                 if (problemi.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(14.dp),
                     ) {
                         Text(
                             problemi.joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             if (!tastieraAperta) {
@@ -989,6 +1220,22 @@ fun EditorTransazione(
                 Text(if (esistente == null) "Salva" else "Salva modifiche")
             }
             Spacer(Modifier.height(if (tastieraAperta) 8.dp else 20.dp))
+        }
+
+        quotaInModifica?.let { (idx, importoIniziale) ->
+            DialogoImporto(
+                titolo = "Importo per ${conti.firstOrNull { it.id == ripartizioneConti.getOrNull(idx)?.contoId }?.name ?: "conto"}",
+                iniziale = importoIniziale,
+                onAnnulla = { quotaInModifica = null },
+                onConferma = { nuovoTesto ->
+                    val nuovo = leggiImporto(nuovoTesto) ?: 0L
+                    ripartizioneConti = ripartizioneConti.mapIndexed { i, cq ->
+                        if (i == idx) cq.copy(importoManuale = nuovo)
+                        else cq
+                    }
+                    quotaInModifica = null
+                },
+            )
         }
     }
 }
@@ -1145,27 +1392,65 @@ fun SelettoreCategorie(
     selezionata: String?,
     onScegli: (String) -> Unit,
     onChiudi: () -> Unit,
+    onCrea: ((nome: String, parentId: String?) -> Pair<String?, List<String>>)? = null,
 ) {
     var cerca by remember { mutableStateOf("") }
+    var dialogoNuovo by remember { mutableStateOf(false) }
     val famiglie = categorie.filter { it.parent_id == null }
     val perId = remember(categorie) { categorie.associateBy { it.id } }
 
-    // L'ordine - prima quelle che cominciano cosi' - e la tolleranza agli
-    // accenti stanno nel core: qui era scritto a mano, ed era la stessa regola
-    // che serve allo spostamento in blocco e alla schermata delle categorie.
     val trovate = remember(cerca, categorie) { cercando(categorie, cerca) { it.name } }
+
+    if (dialogoNuovo && onCrea != null) {
+        DialogoNuovaCategoriaVeloce(
+            nomeIniziale = cerca,
+            famiglie = famiglie,
+            onAnnulla = { dialogoNuovo = false },
+            onCrea = { nome, parentId ->
+                val (nuovoId, errs) = onCrea(nome, parentId)
+                if (nuovoId != null) {
+                    dialogoNuovo = false
+                }
+                errs
+            },
+        )
+    }
 
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             item {
                 IntestazioneSelettore("Categoria", onChiudi)
-                CasellaRicerca(cerca) { cerca = it }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        CasellaRicerca(cerca) { cerca = it }
+                    }
+                    if (onCrea != null) {
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { dialogoNuovo = true }) {
+                            Text("+ Nuova")
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
             }
 
             if (cerca.isNotBlank()) {
                 if (trovate.isEmpty()) {
-                    item { NessunRisultato("Nessuna categoria si chiama così.") }
+                    item {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            NessunRisultato("Nessuna categoria si chiama così.")
+                            if (onCrea != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Button(onClick = { dialogoNuovo = true }) {
+                                    Text("+ Crea \"$cerca\"")
+                                }
+                            }
+                        }
+                    }
                 }
                 items(trovate, key = { it.id }) { trovata ->
                     val famiglia = trovata.parent_id?.let { perId[it] }
@@ -1365,17 +1650,22 @@ private fun salvaCrediti(
 
     if (tipo == TxnKind.EXPENSE) {
         if (rimborso.attivo) {
-            val persona = rimborso.personaId
-            if (persona == null) {
-                guai += "Hai segnato la spesa da farsi rimborsare ma non hai detto da chi."
+            val debitori = rimborso.debitoriEffettivi
+            if (debitori.isEmpty()) {
+                guai += "Hai segnato la spesa da farsi rimborsare ma non hai specificato chi."
             } else {
-                // Il credito e' in quello che si aspetta indietro: quanto e'
-                // stato scritto sul conto, non quanto costava lo scontrino - i
-                // due possono differire quando si paga in un'altra valuta, ed
-                // e' il conto quello da cui i soldi rientrano davvero.
-                val atteso = leggiImporto(rimborso.atteso) ?: kotlin.math.abs(prima.amount)
-                val esito = container.claims.setClaimOnLine(prima.id, persona, atteso, data, prima.currency)
-                if (esito is ClaimResult.Invalid) guai += esito.problems
+                val importoSpesa = kotlin.math.abs(prima.amount)
+                val quoteMappa = calcolaQuoteRimborsi(importoSpesa, debitori, rimborso.modalita)
+                val quoteDebitori = debitori.mapNotNull { d ->
+                    val atteso = quoteMappa[d.personaId] ?: 0L
+                    if (atteso > 0) DebitoreQuota(d.personaId, atteso) else null
+                }
+                if (quoteDebitori.isEmpty()) {
+                    guai += "Le quote da farsi rimborsare devono essere maggiori di zero."
+                } else {
+                    val errs = container.claims.setClaimsOnLine(prima.id, quoteDebitori, data, prima.currency)
+                    guai += errs
+                }
             }
         } else {
             container.claims.removeClaimFromLine(prima.id)
@@ -1425,3 +1715,87 @@ private fun DialogoPersonaVeloce(onAnnulla: () -> Unit, onCrea: (String) -> List
         dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
     )
 }
+
+/** Aggiungere una categoria senza uscire dall'editor. */
+@Composable
+private fun DialogoNuovaCategoriaVeloce(
+    nomeIniziale: String,
+    famiglie: List<Category>,
+    onAnnulla: () -> Unit,
+    onCrea: (nome: String, parentId: String?) -> List<String>,
+) {
+    var nome by remember { mutableStateOf(nomeIniziale) }
+    var parentId by remember { mutableStateOf<String?>(null) }
+    var menuFamiglie by remember { mutableStateOf(false) }
+    var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Nuova categoria") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = { nome = it; problemi = emptyList() },
+                    label = { Text("Nome categoria") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Famiglia di appartenenza",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box {
+                    val nomeFamiglia = famiglie.firstOrNull { it.id == parentId }?.name ?: "Nessuna (Famiglia principale)"
+                    OutlinedTextField(
+                        value = nomeFamiglia,
+                        onValueChange = {},
+                        readOnly = true,
+                        trailingIcon = {
+                            IconButton(onClick = { menuFamiglie = !menuFamiglie }) {
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Scegli famiglia")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clickable { menuFamiglie = true }
+                    )
+                    DropdownMenu(expanded = menuFamiglie, onDismissRequest = { menuFamiglie = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Nessuna (Famiglia principale)") },
+                            onClick = { parentId = null; menuFamiglie = false },
+                        )
+                        famiglie.forEach { f ->
+                            DropdownMenuItem(
+                                text = { Text(f.name) },
+                                onClick = { parentId = f.id; menuFamiglie = false },
+                            )
+                        }
+                    }
+                }
+                if (problemi.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        problemi.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val errs = onCrea(nome, parentId)
+                problemi = errs
+            }) { Text("Crea") }
+        },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+    )
+}
+

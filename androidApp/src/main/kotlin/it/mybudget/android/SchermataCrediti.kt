@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -800,24 +801,84 @@ private fun SceltaConto(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Box {
-            TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(4.dp)) {
-                Text(nome)
-                Spacer(Modifier.width(6.dp))
-                Text("▾")
-            }
-            DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
-                conti.forEach { conto ->
-                    DropdownMenuItem(
-                        text = { Text(conto.name) },
-                        onClick = { onScegli(conto.id); aperto = false },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text("Senza movimento") },
-                    onClick = { onScegli(null); aperto = false },
-                )
-            }
+        TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(4.dp)) {
+            Text(nome)
+            Spacer(Modifier.width(6.dp))
+            Text("▾")
         }
+    }
+
+    if (aperto) {
+        val gruppi = remember(conti) {
+            conti.groupBy { it.typeId }.map { (id, lista) -> it.mybudget.core.account.AccountGroup(id, lista.first().typeName, lista) }
+        }
+        AlertDialog(
+            onDismissRequest = { aperto = false },
+            title = { Text("Arrivati su") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    item {
+                        Card(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                onScegli(null)
+                                aperto = false
+                            }
+                        ) {
+                            Text(
+                                "Senza movimento",
+                                Modifier.padding(14.dp),
+                                fontWeight = if (scelto == null) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    gruppi.forEach { gruppo ->
+                        item(key = "tipo-${gruppo.typeId}") {
+                            Text(
+                                gruppo.typeName.uppercase(),
+                                Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        items(gruppo.accounts, key = { it.id }) { conto ->
+                            val selezionato = conto.id == scelto
+                            val tinta = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary
+                            Card(
+                                Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                    onScegli(conto.id)
+                                    aperto = false
+                                }
+                            ) {
+                                Row(
+                                    Modifier.padding(12.dp).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        PallinoConto(conto.icon, tinta)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            conto.name,
+                                            fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    }
+                                    Text(
+                                        importo(conto.balance, conto.currency, if (conto.currency == "EUR") "€" else conto.currency),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { aperto = false }) { Text("Chiudi") }
+            },
+        )
     }
 }

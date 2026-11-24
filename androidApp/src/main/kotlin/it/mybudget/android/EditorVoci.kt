@@ -140,7 +140,7 @@ fun SchedaVoci(
             // La prima non si tocca da qui: si modifica in cima, dove c'e' il
             // tastierino. Mostrarla lo stesso serve a far tornare il conto.
             RigaVoce(
-                titolo = titoloPrimaVoce ?: "La prima voce",
+                titolo = titoloPrimaVoce ?: "Voce principale",
                 sotto = "importo e categoria si cambiano qui sopra",
                 valore = primaVoce,
                 entrata = entrata,

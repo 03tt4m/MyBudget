@@ -1,4 +1,4 @@
-package it.mybudget.android
+﻿package it.mybudget.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,6 +85,21 @@ import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
 
 /**
+ * Quello che la home ricorda di come la si stava guardando.
+ *
+ * Sta fuori dalla schermata apposta: aprendo l'editor la home esce dalla
+ * composizione, e uno stato `remember` dentro di lei si perderebbe. Salvando
+ * un'entrata si tornava alle uscite, e da una categoria aperta all'elenco.
+ */
+class StatoHome {
+    var filtro by mutableStateOf<FiltroConti>(FiltroConti.Tutti)
+    var categoriaAperta by mutableStateOf<CategorySlice?>(null)
+    var sezione by mutableStateOf(Sezione.USCITE)
+    var mostraMovimenti by mutableStateOf(false)
+    val scorrimento = LazyListState()
+}
+
+/**
  * La schermata principale.
  *
  * In ordine dall'alto: che periodo si sta guardando, quanto c'e' sui conti che
@@ -111,10 +128,12 @@ fun HomeScreen(
     onRicategorizzate: () -> Unit,
     onEliminaTransazioni: ((Set<String>) -> Unit)? = null,
     exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
+    stato: StatoHome = remember { StatoHome() },
 ) {
-    var filtro by remember { mutableStateOf<FiltroConti>(FiltroConti.Tutti) }
-    var categoriaAperta by remember { mutableStateOf<CategorySlice?>(null) }
-    var sezione by remember { mutableStateOf(Sezione.USCITE) }
+    var filtro by stato::filtro
+    var categoriaAperta by stato::categoriaAperta
+    var sezione by stato::sezione
+    var mostraMovimenti by stato::mostraMovimenti
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
@@ -192,6 +211,36 @@ fun HomeScreen(
         }
     }
 
+    val movimentiPerFamiglia by produceState(
+        initialValue = emptyMap<String?, List<TxnRow>>(),
+        intervallo, filtro, revisione, mostraMovimenti,
+    ) {
+        withContext(Dispatchers.IO) {
+            value = if (mostraMovimenti) home.transactionsByFamily(intervallo, filtro.ids)
+            else emptyMap()
+        }
+    }
+
+    // I movimenti scelti con la pressione lunga nella vista "sotto ogni categoria".
+    var selezioneMovimenti by remember(movimentiPerFamiglia) { mutableStateOf(emptySet<String>()) }
+    var confermaEliminaMovimenti by remember { mutableStateOf(false) }
+    if (confermaEliminaMovimenti && selezioneMovimenti.isNotEmpty()) {
+        val quanti = selezioneMovimenti.size
+        AlertDialog(
+            onDismissRequest = { confermaEliminaMovimenti = false },
+            title = { Text(if (quanti == 1) "Eliminare il movimento?" else "Eliminare i $quanti movimenti selezionati?") },
+            text = { Text("Spariscono dagli elenchi e dai totali. L'operazione non si annulla.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    (onEliminaTransazioni ?: {})(selezioneMovimenti)
+                    selezioneMovimenti = emptySet()
+                    confermaEliminaMovimenti = false
+                }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confermaEliminaMovimenti = false }) { Text("Annulla") } },
+        )
+    }
+
     val aperta = categoriaAperta
     // Dal dettaglio di una categoria il tasto indietro torna al riepilogo.
     // Dalla home invece non si intercetta: uscire e' quello che ci si aspetta.
@@ -251,6 +300,7 @@ fun HomeScreen(
 
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = stato.scorrimento,
                 contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp,
                     top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp,
@@ -342,13 +392,78 @@ fun HomeScreen(
                         item { GraficoTorta(fette, totale) }
                     }
 
-                    itemsIndexed(fette, key = { _, f -> f.categoryId ?: "senza" }) { posto, fetta ->
-                        RigaCategoria(
-                            fetta = fetta,
-                            posizione = posto,
-                            totale = totale,
-                            onClick = { categoriaAperta = fetta },
-                        )
+                    if (fette.isNotEmpty()) {
+                        item(key = "mostra_movimenti") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Mostra i movimenti sotto ogni categoria",
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Switch(
+                                    checked = mostraMovimenti,
+                                    onCheckedChange = { mostraMovimenti = it },
+                                )
+                            }
+                        }
+                    }
+
+                    if (mostraMovimenti && selezioneMovimenti.isNotEmpty()) {
+                        item(key = "barra_selezione") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("${selezioneMovimenti.size} selezionati", fontWeight = FontWeight.Medium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { selezioneMovimenti = emptySet() }) { Text("Annulla") }
+                                    TextButton(onClick = { confermaEliminaMovimenti = true }) {
+                                        Text("Elimina", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    fette.forEachIndexed { posto, fetta ->
+                        val chiave = fetta.categoryId ?: "senza"
+                        item(key = chiave) {
+                            RigaCategoria(
+                                fetta = fetta,
+                                posizione = posto,
+                                totale = totale,
+                                onClick = { categoriaAperta = fetta },
+                            )
+                        }
+                        if (mostraMovimenti) {
+                            // Stesso filtro del dettaglio: una famiglia che ha
+                            // sia uscite sia rimborsi mostra solo il verso della
+                            // sezione in cui ci si trova.
+                            val righe = movimentiPerFamiglia[fetta.categoryId].orEmpty()
+                                .filter { if (entrate) it.amountBase > 0 else it.amountBase < 0 }
+                            items(righe, key = { "mov_${chiave}_${it.txnId}" }) { riga ->
+                                Box(Modifier.padding(start = 14.dp)) {
+                                    RigaMovimento(
+                                        riga = riga,
+                                        scelta = riga.txnId in selezioneMovimenti,
+                                        inSelezione = selezioneMovimenti.isNotEmpty(),
+                                        onClick = {
+                                            if (selezioneMovimenti.isNotEmpty()) {
+                                                selezioneMovimenti =
+                                                    if (riga.txnId in selezioneMovimenti) selezioneMovimenti - riga.txnId
+                                                    else selezioneMovimenti + riga.txnId
+                                            } else onApriTransazione(riga.txnId)
+                                        },
+                                        onLungo = { selezioneMovimenti = selezioneMovimenti + riga.txnId },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1408,3 +1523,4 @@ private fun SelettoreDoveSpostare(
         }
     }
 }
+

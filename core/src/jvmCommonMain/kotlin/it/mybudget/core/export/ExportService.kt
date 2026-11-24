@@ -451,11 +451,11 @@ class ExportService(
                         pdf.paragrafo("Nessun movimento ordinario nel periodo.")
                     } else {
                         val colonne = listOf(
-                            ColonnaPdf("Data", 60f),
-                            ColonnaPdf("Descrizione", 220f),
+                            ColonnaPdf("Data", 55f),
+                            ColonnaPdf("Descrizione", 205f),
                             ColonnaPdf("Categoria", 110f),
-                            ColonnaPdf("Importo", 75f, numerica = true),
-                            ColonnaPdf("Saldo", 75f, numerica = true),
+                            ColonnaPdf("Importo", 72f, numerica = true),
+                            ColonnaPdf("Saldo", 73f, numerica = true),
                         )
                         pdf.tabella(colonne, sottoConto.righe.map { r ->
                             listOf(
@@ -473,7 +473,7 @@ class ExportService(
                         pdf.assicura(70f)
                         pdf.titolo("Giroconti e trasferimenti di ${sottoConto.conto.name}", 11f)
                         val colGiro = listOf(
-                            ColonnaPdf("Data", 60f),
+                            ColonnaPdf("Data", 55f),
                             ColonnaPdf("Descrizione", 270f),
                             ColonnaPdf("Categoria", 110f),
                             ColonnaPdf("Importo", 80f, numerica = true),
@@ -491,9 +491,9 @@ class ExportService(
                     if (sezione.righe.isNotEmpty()) {
                         val colonne = buildList {
                             add(ColonnaPdf("Data", 55f))
-                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 95f))
-                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 130f else 215f))
-                            add(ColonnaPdf("Categoria", 105f))
+                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 85f))
+                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 135f else 215f))
+                            add(ColonnaPdf("Categoria", if (sezione.piuDiUnConto) 100f else 105f))
                             add(ColonnaPdf("Importo", 70f, numerica = true))
                             add(ColonnaPdf("Saldo", 70f, numerica = true))
                         }
@@ -515,8 +515,8 @@ class ExportService(
                         pdf.titolo("Giroconti e trasferimenti tra conti (${sezione.valuta})", 12f)
                         val colGiro = buildList {
                             add(ColonnaPdf("Data", 55f))
-                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 95f))
-                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 190f else 275f))
+                            if (sezione.piuDiUnConto) add(ColonnaPdf("Conto", 85f))
+                            add(ColonnaPdf("Descrizione", if (sezione.piuDiUnConto) 185f else 270f))
                             add(ColonnaPdf("Categoria", 110f))
                             add(ColonnaPdf("Importo", 80f, numerica = true))
                         }
@@ -688,7 +688,12 @@ class ExportService(
         pdf.voce("Doveva gia' prima", soldi(estratto.dovutoPrima, valuta))
         pdf.voce("Anticipato nel periodo", soldi(estratto.anticipato, valuta))
         pdf.voce("Rientrato nel periodo", soldi(-estratto.rientrato, valuta))
-        pdf.voce("Deve ancora", soldi(estratto.dovutoDopo, valuta), forte = true)
+        if (estratto.rientratoSuccessivamente > 0) {
+            pdf.voce("Rientrate successivamente", soldi(-estratto.rientratoSuccessivamente, valuta))
+            pdf.voce("Deve ancora", soldi(estratto.deveAncoraOggi, valuta), forte = true)
+        } else {
+            pdf.voce("Deve ancora", soldi(estratto.dovutoDopo, valuta), forte = true)
+        }
         pdf.separatore()
 
         if (estratto.righe.isEmpty()) {
@@ -817,22 +822,31 @@ class ExportService(
             },
         )
 
+        val haRientriSuccessivi = estratti.any { it.rientratoSuccessivamente > 0 }
+        val colonneRiepilogo = buildList {
+            add("Persona")
+            add("Doveva prima")
+            add("Anticipato")
+            add("Rientrato")
+            if (haRientriSuccessivi) add("Rientrate successivamente")
+            add("Deve ancora")
+            add("Crediti aperti")
+            add("Valuta")
+        }
         val riepilogo = Foglio(
             "Riepilogo", "una riga per persona",
-            listOf(
-                "Persona", "Doveva prima", "Anticipato", "Rientrato", "Deve ancora",
-                "Crediti aperti", "Valuta",
-            ),
+            colonneRiepilogo,
             estratti.map { estratto ->
-                listOf(
-                    Cella.Testo(estratto.persona),
-                    Cella.Soldi(estratto.dovutoPrima),
-                    Cella.Soldi(estratto.anticipato),
-                    Cella.Soldi(estratto.rientrato),
-                    Cella.Soldi(estratto.dovutoDopo),
-                    Cella.Numero(estratto.ancoraAperti.size.toLong()),
-                    Cella.Testo(estratto.valuta),
-                )
+                buildList {
+                    add(Cella.Testo(estratto.persona))
+                    add(Cella.Soldi(estratto.dovutoPrima))
+                    add(Cella.Soldi(estratto.anticipato))
+                    add(Cella.Soldi(estratto.rientrato))
+                    if (haRientriSuccessivi) add(Cella.Soldi(estratto.rientratoSuccessivamente))
+                    add(Cella.Soldi(if (estratto.rientratoSuccessivamente > 0) estratto.deveAncoraOggi else estratto.dovutoDopo))
+                    add(Cella.Numero(estratto.ancoraAperti.size.toLong()))
+                    add(Cella.Testo(estratto.valuta))
+                }
             },
         )
 

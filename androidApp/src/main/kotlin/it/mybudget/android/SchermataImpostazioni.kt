@@ -933,7 +933,7 @@ fun SchermataImpostazioni(
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         SceltaConto(
-                            conti = elenco.active.flatMap { it.accounts },
+                            gruppi = elenco.active,
                             scelto = remember(revisione) { preferenze.contoPredefinito },
                             onScegli = { preferenze.contoPredefinito = it; cambiata() },
                         )
@@ -1494,18 +1494,101 @@ private fun <T> RigaTendina(
 
 /** Il conto proposto sui movimenti nuovi, oppure nessuno. */
 @Composable
-private fun SceltaConto(conti: List<AccountView>, scelto: String?, onScegli: (String?) -> Unit) {
-    RigaTendina(
-        etichetta = "Conto di un movimento nuovo",
-        nota = "Proposto aprendo il +, e si può sempre cambiare; su “Nessuno” lo " +
-            "scegli ogni volta. La categoria resta vuota comunque: quella cambia a " +
-            "ogni spesa, ed è così che nello storico sono finiti sessanta acquisti " +
-            "nella categoria sbagliata.",
-        scelto = conti.firstOrNull { it.id == scelto }?.id,
-        voci = listOf<String?>(null) + conti.map { it.id },
-        nome = { id -> conti.firstOrNull { it.id == id }?.name ?: "Nessuno" },
-        onScegli = onScegli,
-    )
+private fun SceltaConto(gruppi: List<it.mybudget.core.account.AccountGroup>, scelto: String?, onScegli: (String?) -> Unit) {
+    val conti = remember(gruppi) { gruppi.flatMap { it.accounts } }
+    val nome = conti.firstOrNull { it.id == scelto }?.name ?: "Nessuno"
+    var aperto by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier.fillMaxWidth().clickable { aperto = true }.padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Conto di un movimento nuovo", fontWeight = FontWeight.Medium)
+            Text(
+                "Proposto aprendo il +, e si può sempre cambiare; su “Nessuno” lo scegli ogni volta.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(nome, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+            Text("▾", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    if (aperto) {
+        AlertDialog(
+            onDismissRequest = { aperto = false },
+            title = { Text("Conto predefinito") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    item {
+                        Card(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                onScegli(null)
+                                aperto = false
+                            }
+                        ) {
+                            Text(
+                                "Nessuno (scegli ogni volta)",
+                                Modifier.padding(14.dp),
+                                fontWeight = if (scelto == null) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    gruppi.forEach { gruppo ->
+                        item(key = "tipo-${gruppo.typeId}") {
+                            Text(
+                                gruppo.typeName.uppercase(),
+                                Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        items(gruppo.accounts, key = { it.id }) { conto ->
+                            val selezionato = conto.id == scelto
+                            val tinta = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary
+                            Card(
+                                Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                    onScegli(conto.id)
+                                    aperto = false
+                                }
+                            ) {
+                                Row(
+                                    Modifier.padding(12.dp).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        PallinoConto(conto.icon, tinta)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            conto.name,
+                                            fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    }
+                                    Text(
+                                        importo(conto.balance, conto.currency, if (conto.currency == "EUR") "€" else conto.currency),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { aperto = false }) { Text("Chiudi") }
+            },
+        )
+    }
 }
 
 /** Una delle due destinazioni dello svuotamento, dentro il dialogo. */

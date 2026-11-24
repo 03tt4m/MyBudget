@@ -15,14 +15,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,29 +44,90 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.claim.ClaimView
 import it.mybudget.core.claim.PersonNode
+import it.mybudget.core.claim.DebitoreQuota
 
 /**
  * Quello che nell'editor riguarda i crediti.
  *
- * Sta in un file suo perche' l'editor ha gia' abbastanza da fare, e perche'
- * queste due schede compaiono su tipi di movimento diversi: la marcatura sulle
- * spese, il collegamento sulle entrate.
+ * Supporta la ripartizione su più debitori per importo, quote o percentuale.
  */
+
+enum class ModalitaRipartizione(val etichetta: String) {
+    IMPORTO("Per importo"),
+    QUOTE("Per quote"),
+    PERCENTUALE("Per percentuale"),
+}
+
+data class DebitoreVoce(
+    val personaId: String,
+    /** Valore digitato: euro per IMPORTO, numero di quote per QUOTE, percentuale per PERCENTUALE */
+    val valoreTesto: String = "",
+)
 
 /** Cosa si e' deciso su "da farsi rimborsare" per la riga in corso. */
 data class Rimborso(
     val attivo: Boolean = false,
+    val debitori: List<DebitoreVoce> = emptyList(),
+    val modalita: ModalitaRipartizione = ModalitaRipartizione.IMPORTO,
+    /** Per retrocompatibilità con stato singolo. */
     val personaId: String? = null,
-    /** Testo, perche' e' quello che si sta scrivendo. Vuoto = tutto l'importo. */
     val atteso: String = "",
-)
+) {
+    val debitoriEffettivi: List<DebitoreVoce> get() {
+        if (debitori.isNotEmpty()) return debitori
+        if (personaId != null) return listOf(DebitoreVoce(personaId, atteso))
+        return emptyList()
+    }
+}
+
+/** Calcola le quote in centesimi per ciascun debitore. */
+fun calcolaQuoteRimborsi(
+    importoSpesa: Long,
+    debitori: List<DebitoreVoce>,
+    modalita: ModalitaRipartizione,
+): Map<String, Long> {
+    if (debitori.isEmpty()) return emptyMap()
+    return when (modalita) {
+        ModalitaRipartizione.IMPORTO -> {
+            debitori.associate { d ->
+                val quota = if (debitori.size == 1 && d.valoreTesto.isBlank()) importoSpesa
+                else (leggiImporto(d.valoreTesto) ?: 0L).coerceAtLeast(0L)
+                d.personaId to quota
+            }
+        }
+        ModalitaRipartizione.QUOTE -> {
+            val parti = debitori.map { d ->
+                val p = d.valoreTesto.trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+                d.personaId to p
+            }
+            val sommaParti = parti.sumOf { it.second }
+            if (sommaParti <= 0) return debitori.associate { it.personaId to 0L }
+            var assegnati = 0L
+            val res = mutableMapOf<String, Long>()
+            parti.forEachIndexed { i, (pid, p) ->
+                val quota = if (i == parti.lastIndex) {
+                    (importoSpesa - assegnati).coerceAtLeast(0L)
+                } else {
+                    val q = (importoSpesa * p) / sommaParti
+                    assegnati += q
+                    q
+                }
+                res[pid] = quota
+            }
+            res
+        }
+        ModalitaRipartizione.PERCENTUALE -> {
+            debitori.associate { d ->
+                val perc = d.valoreTesto.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                val quota = kotlin.math.round(importoSpesa * (perc / 100.0)).toLong().coerceAtLeast(0L)
+                d.personaId to quota
+            }
+        }
+    }
+}
 
 /**
- * La spunta "da farsi rimborsare" su una spesa.
- *
- * L'importo atteso parte vuoto e vuol dire "tutto": di una spesa fatta per
- * qualcun altro torna quasi sempre tutto. Si scrive solo quando la cena era
- * anche tua.
+ * La scheda "da farsi rimborsare" su una spesa, con supporto a più debitori e ripartizioni.
  */
 @Composable
 fun SchedaRimborso(
@@ -69,9 +137,13 @@ fun SchedaRimborso(
     onCambia: (Rimborso) -> Unit,
     onNuovaPersona: () -> Unit,
 ) {
-    var menuPersone by remember { mutableStateOf(false) }
-    val persona = persone.firstOrNull { it.id == stato.personaId }
-    val atteso = leggiImporto(stato.atteso) ?: importoSpesa
+    var menuAggiungi by remember { mutableStateOf(false) }
+    val debitori = stato.debitoriEffettivi
+    val quoteCalcolate = remember(importoSpesa, debitori, stato.modalita) {
+        calcolaQuoteRimborsi(importoSpesa, debitori, stato.modalita)
+    }
+    val sommaRimborsi = quoteCalcolate.values.sum()
+    val personeMappa = remember(persone) { persone.associateBy { it.id } }
 
     Card(Modifier.fillMaxWidth()) {
         Column {
@@ -79,86 +151,220 @@ fun SchedaRimborso(
                 titolo = "Da farsi rimborsare",
                 nota = "Chi ti deve indietro questa spesa, e quanto.",
                 valore = stato.attivo,
-                onCambia = { onCambia(stato.copy(attivo = it)) },
+                // Nessuna persona preselezionata: la prima dell'elenco
+                // alfabetico non vuol dire niente, e chi non guarda finiva per
+                // far rimborsare la spesa alla persona sbagliata.
+                onCambia = { attivo -> onCambia(stato.copy(attivo = attivo)) },
             )
 
             if (stato.attivo) {
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp))
 
-                Box {
+                // Selettore modalità ripartizione
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(
+                        "Modalità di ripartizione",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Row(
-                        Modifier.fillMaxWidth().clickable { menuPersone = true }
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            "Chi",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            persona?.let {
-                                Box(
-                                    Modifier.size(10.dp).clip(CircleShape).background(
-                                        coloreDaHex(it.color) ?: MaterialTheme.colorScheme.primary
-                                    )
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(
-                                persona?.name ?: "Scegli",
-                                fontWeight = if (persona != null) FontWeight.Medium
-                                else FontWeight.Normal,
-                                color = if (persona != null) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    DropdownMenu(expanded = menuPersone, onDismissRequest = { menuPersone = false }) {
-                        persone.forEach { p ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Box(
-                                        Modifier.size(12.dp).clip(CircleShape).background(
-                                            coloreDaHex(p.color) ?: MaterialTheme.colorScheme.primary
-                                        )
-                                    )
-                                },
-                                text = { Text(p.name) },
-                                onClick = {
-                                    menuPersone = false
-                                    onCambia(stato.copy(personaId = p.id))
-                                },
+                        ModalitaRipartizione.entries.forEach { mod ->
+                            FilterChip(
+                                selected = stato.modalita == mod,
+                                onClick = { onCambia(stato.copy(modalita = mod)) },
+                                label = { Text(mod.etichetta) },
                             )
                         }
-                        if (persone.isNotEmpty()) HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("Aggiungi una persona…") },
-                            onClick = { menuPersone = false; onNuovaPersona() },
-                        )
                     }
                 }
 
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-                Column(Modifier.padding(14.dp)) {
-                    OutlinedTextField(
-                        value = stato.atteso,
-                        onValueChange = { onCambia(stato.copy(atteso = it)) },
-                        label = { Text("Quanto ti torna (€)") },
-                        placeholder = { Text(importo(importoSpesa)) },
-                        supportingText = {
+
+                // Elenco debitori
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    debitori.forEachIndexed { index, deb ->
+                        val p = personeMappa[deb.personaId]
+                        val quotaCent = quoteCalcolate[deb.personaId] ?: 0L
+
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier.size(12.dp).clip(CircleShape).background(
+                                            coloreDaHex(p?.color) ?: MaterialTheme.colorScheme.primary
+                                        )
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        p?.name ?: "Persona",
+                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                if (debitori.size > 1) {
+                                    IconButton(
+                                        onClick = {
+                                            val nuovaLista = debitori.filterIndexed { i, _ -> i != index }
+                                            onCambia(stato.copy(debitori = nuovaLista))
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = "Rimuovi debitore",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = deb.valoreTesto,
+                                    onValueChange = { nuovoTesto ->
+                                        val aggiornati = debitori.mapIndexed { i, item ->
+                                            if (i == index) item.copy(valoreTesto = nuovoTesto) else item
+                                        }
+                                        onCambia(stato.copy(debitori = aggiornati))
+                                    },
+                                    label = {
+                                        Text(
+                                            when (stato.modalita) {
+                                                ModalitaRipartizione.IMPORTO -> "Importo (€)"
+                                                ModalitaRipartizione.QUOTE -> "Quote (parti)"
+                                                ModalitaRipartizione.PERCENTUALE -> "Percentuale (%)"
+                                            }
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            when (stato.modalita) {
+                                                ModalitaRipartizione.IMPORTO -> importo(importoSpesa)
+                                                ModalitaRipartizione.QUOTE -> "1"
+                                                ModalitaRipartizione.PERCENTUALE -> "50"
+                                            }
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                )
+                                Text(
+                                    "= ${importo(quotaCent)}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        if (index < debitori.lastIndex) {
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                        }
+                    }
+
+                    // Pulsante aggiungi persona
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        TextButton(onClick = { menuAggiungi = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(
-                                if (stato.atteso.isBlank()) "Vuoto: tutta la spesa."
-                                else "Il resto (${importo((importoSpesa - atteso).coerceAtLeast(0))}) resta tuo."
+                                if (debitori.isEmpty()) "Scegli chi ti deve il rimborso"
+                                else "+ Aggiungi un'altra persona"
                             )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
+                        }
+                        DropdownMenu(expanded = menuAggiungi, onDismissRequest = { menuAggiungi = false }) {
+                            val giaScelti = debitori.map { it.personaId }.toSet()
+                            val disponibili = persone.filter { it.id !in giaScelti }
+                            disponibili.forEach { p ->
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Box(
+                                            Modifier.size(12.dp).clip(CircleShape).background(
+                                                coloreDaHex(p.color) ?: MaterialTheme.colorScheme.primary
+                                            )
+                                        )
+                                    },
+                                    text = { Text(p.name) },
+                                    onClick = {
+                                        menuAggiungi = false
+                                        onCambia(stato.copy(debitori = debitori + DebitoreVoce(p.id)))
+                                    },
+                                )
+                            }
+                            if (disponibili.isNotEmpty()) HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Nuova persona…") },
+                                onClick = {
+                                    menuAggiungi = false
+                                    onNuovaPersona()
+                                },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+
+                    // Riepilogo quote e carico personale
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "Totale da farsi rimborsare:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                importo(sommaRimborsi),
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        val aTuoCarico = importoSpesa - sommaRimborsi
+                        if (aTuoCarico > 0) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "Resta a tuo carico:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    importo(aTuoCarico),
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (aTuoCarico < 0) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "Attenzione: i rimborsi superano la spesa di ${importo(-aTuoCarico)}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
             }
         }

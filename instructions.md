@@ -1,5 +1,17 @@
 # MyBudget — cosa resta da fare
 
+**Aggiornamento del 27 ottobre 2026 (v1.3.0).** L'app Windows è stata
+riscritta (registro in memoria, I/O fuori dal thread dell'interfaccia) e ha
+sostituito la prima: ora è completa quanto Android, schermata Export compresa,
+con 40 test propri. Palette senza viola e sfondi grigi su entrambe le app;
+selezione multipla di crediti e movimenti (chiudere più debiti, eliminare in
+blocco). Dettagli in `docs/riprogettazione-desktop.md` e
+`docs/sostituzione-desktop.md`. Ancora aperti: i colori viola già salvati nel
+database (conti, categorie, tag) restano finché non si ricolorano, e il
+comportamento su telefono vero (colore di sistema ora spento di default) non è
+stato provato. Le voci qui sotto su Windows sono quelle del 29 agosto e vanno
+rilette con questo in mente.
+
 Stato al 29 agosto 2026. Questo documento elenca il lavoro rimanente, diviso
 fra Android, Windows e la parte condivisa. È pensato per essere aggiornato:
 quando una voce è fatta, si sposta nella sezione "Fatto" in fondo con una riga

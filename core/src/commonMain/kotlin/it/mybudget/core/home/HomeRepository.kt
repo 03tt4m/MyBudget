@@ -190,6 +190,35 @@ class HomeRepository(
     }
 
     /**
+     * Tutti i movimenti del periodo, già divisi per famiglia di categoria.
+     *
+     * Serve alla home quando sotto ogni famiglia si vogliono vedere i movimenti
+     * e non solo il totale: chiedere `transactions` una famiglia alla volta
+     * rileggerebbe il periodo tante volte quante sono le famiglie. La chiave è
+     * l'id della famiglia, nullo per i movimenti senza categoria.
+     *
+     * Una spesa divisa fra due famiglie compare in tutte e due, con dentro solo
+     * le voci che le appartengono: è la stessa regola di `transactions` con una
+     * categoria indicata.
+     */
+    fun transactionsByFamily(
+        range: DateRange,
+        accountIds: Set<String> = emptySet(),
+    ): Map<String?, List<TxnRow>> {
+        val categorie = alberoCategorie()
+        val tagPerMovimento = tagsNelPeriodo(range)
+        return righeNelPeriodo(range, accountIds)
+            .filter { it.kind != TxnKind.TRANSFER }
+            .groupBy { categorie.radiceDi(it.categoryId) }
+            .mapValues { (_, righe) ->
+                righe.groupBy { it.txnId }
+                    .map { (_, voci) -> unisci(voci) }
+                    .map { it.copy(tags = tagPerMovimento[it.txnId].orEmpty()) }
+                    .sortedByDescending { it.date }
+            }
+    }
+
+    /**
      * I tag di tutti i movimenti del periodo, chiesti in una volta sola.
      *
      * Un elenco di duecento righe che chiedesse i propri tag una alla volta
