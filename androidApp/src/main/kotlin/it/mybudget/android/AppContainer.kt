@@ -13,7 +13,6 @@ import it.mybudget.core.config.AppConfig
 import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
-import it.mybudget.core.db.openDatabase
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.notify.NotificationService
@@ -38,7 +37,13 @@ import kotlinx.coroutines.SupervisorJob
  */
 class AppContainer(context: Context) {
 
-    val db: MyBudgetDb = openDatabase(DriverFactory(context))
+    // Lo stesso file di sempre (`mybudget.db`): openDatabase non si usa solo
+    // perche' qui serve anche il driver, per ascoltarne le scritture.
+    private val driver = DriverFactory(context).create(null)
+    val db: MyBudgetDb = MyBudgetDb(driver)
+
+    /** Sale a ogni scrittura, anche quelle della sincronizzazione in sottofondo. */
+    val modifiche = it.mybudget.core.db.Modifiche(driver)
 
     val ledgers = LedgerService(db)
 

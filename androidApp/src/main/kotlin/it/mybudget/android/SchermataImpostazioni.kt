@@ -197,7 +197,9 @@ fun SchermataImpostazioni(
         )
     }
 
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+
+    val revisione = revisioneLocale + LocalVersioneDb.current
     val elenco by produceState(
         initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
         revisione, quantoCiSta,
@@ -215,7 +217,7 @@ fun SchermataImpostazioni(
         }
     }
     fun cambiata() {
-        revisione++
+        revisioneLocale++
         onPreferenzeCambiate()
     }
     val simboli by produceState(
@@ -243,7 +245,7 @@ fun SchermataImpostazioni(
             avvisi.update(nuova)
             if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
             else AvvisiWorker.spegni(contesto)
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -750,7 +752,7 @@ fun SchermataImpostazioni(
                                     "\"Sincronizza adesso\" ogni volta. Segnandone parecchi " +
                                     "uno via l'altro resta comunque un giro solo.",
                                 valore = remember(revisione) { preferenze.syncDopoOgniOperazione },
-                                onCambia = { preferenze.syncDopoOgniOperazione = it; revisione++ },
+                                onCambia = { preferenze.syncDopoOgniOperazione = it; revisioneLocale++ },
                             )
                             SpuntaConNota(
                                 titolo = "Quando chiudi l'app",
@@ -758,7 +760,7 @@ fun SchermataImpostazioni(
                                     "quindi quello in cui c'è davvero qualcosa da mandare. " +
                                     "Un giro solo, non uno per movimento.",
                                 valore = remember(revisione) { preferenze.syncAllaChiusura },
-                                onCambia = { preferenze.syncAllaChiusura = it; revisione++ },
+                                onCambia = { preferenze.syncAllaChiusura = it; revisioneLocale++ },
                             )
                             RigaTendina(
                                 etichetta = "E poi ogni tanto",
@@ -769,7 +771,7 @@ fun SchermataImpostazioni(
                                 onScegli = {
                                     preferenze.cadenzaSync = it
                                     SyncWorker.programma(contesto, preferenze)
-                                    revisione++
+                                    revisioneLocale++
                                 },
                             )
                             if (daSola) {
@@ -782,7 +784,7 @@ fun SchermataImpostazioni(
                                     onCambia = {
                                         preferenze.syncSoloWifi = it
                                         SyncWorker.programma(contesto, preferenze)
-                                        revisione++
+                                        revisioneLocale++
                                     },
                                 )
                             }
@@ -791,7 +793,7 @@ fun SchermataImpostazioni(
                                 nota = "Un giro appena apri l'app, per trovarci già quello " +
                                     "che hai segnato sul computer.",
                                 valore = remember(revisione) { preferenze.syncAllAvvio },
-                                onCambia = { preferenze.syncAllAvvio = it; revisione++ },
+                                onCambia = { preferenze.syncAllAvvio = it; revisioneLocale++ },
                             )
                             if (daSola) {
                                 Text(

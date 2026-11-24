@@ -62,7 +62,8 @@ fun SchermataTag(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<TagDraft?>(null) }
 
     val tag by produceState<List<TagNode>>(
@@ -77,7 +78,7 @@ fun SchermataTag(
     val archiviati = tag.filter { it.archived }
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         onModificato()
     }
 

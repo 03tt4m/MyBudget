@@ -84,7 +84,8 @@ fun SchermataCrediti(
     onApriTransazione: (String) -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var personaInModifica by remember { mutableStateOf<PersonDraft?>(null) }
     var daSaldare by remember { mutableStateOf<ClaimView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -123,7 +124,7 @@ fun SchermataCrediti(
     }
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         problemi = emptyList()
         onModificato()
     }

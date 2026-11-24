@@ -45,6 +45,7 @@ import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.sync.SyncStato
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -86,11 +87,19 @@ class MainActivity : FragmentActivity() {
                         // sotto i piedi quando lo si accende dalle impostazioni.
                         attivoAllAvvio = remember { preferenze.bloccoConImpronta },
                     ) {
-                        Root(
-                            container = app.container,
-                            preferenze = preferenze,
-                            onPreferenzeCambiate = { revisionePreferenze++ },
-                        )
+                        // Le migliaia di scritture di un giro di sincronizzazione
+                        // diventano una rilettura sola.
+                        val versioneDb by remember {
+                            @OptIn(kotlinx.coroutines.FlowPreview::class)
+                            app.container.modifiche.versione.debounce(300)
+                        }.collectAsState(initial = app.container.modifiche.versione.value)
+                        androidx.compose.runtime.CompositionLocalProvider(LocalVersioneDb provides versioneDb.toInt()) {
+                            Root(
+                                container = app.container,
+                                preferenze = preferenze,
+                                onPreferenzeCambiate = { revisionePreferenze++ },
+                            )
+                        }
                     }
                 }
             }
@@ -149,9 +158,12 @@ private fun Root(
     var periodo by remember {
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
-    // Cambiando questo numero le schermate rileggono i dati dopo un
-    // salvataggio: senza, resterebbero ferme sui totali di prima.
-    var revisione by remember { mutableIntStateOf(0) }
+    // Cambiando questo numero le schermate rileggono i dati. Sale da solo a
+    // ogni scrittura nel database (LocalVersioneDb), anche quelle della
+    // sincronizzazione in sottofondo; `revisioneLocale` resta per i casi che
+    // non passano dalle query generate (lo svuotamento, l'uscita).
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
 
     fun accedi() {
         accessoInCorso = true
@@ -198,7 +210,7 @@ private fun Root(
                 syncInCorso = false
                 // Quello che e' arrivato dal server cambia i totali di tutte le
                 // schermate: senza, resterebbero ferme su quelli di prima.
-                revisione++
+                revisioneLocale++
             }
         }
     }
@@ -241,7 +253,7 @@ private fun Root(
             // Tutte le schermate stanno guardando dei dati che non esistono
             // piu': senza questo resterebbero a mostrare i saldi di prima, e
             // toccarne uno aprirebbe un movimento cancellato.
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -268,7 +280,7 @@ private fun Root(
             preferenze.esitoSyncAutomatica = null
             svuotamentoInCorso = false
             destinazione = Destinazione.HOME
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -295,7 +307,7 @@ private fun Root(
                 }
             }
             ripulituraInCorso = false
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -352,7 +364,7 @@ private fun Root(
                     // dettaglio se si stava guardando quel movimento, fuori se
                     // lo si stava creando adesso.
                     onChiudi = {
-                        revisione++
+                        revisioneLocale++
                         editor =
                             if (daModificare == null) null
                             else apertura.copy(inModifica = false)
@@ -363,7 +375,7 @@ private fun Root(
                 DettaglioTransazione(
                     container = container,
                     txnId = daModificare,
-                    onIndietro = { editor = null; revisione++ },
+                    onIndietro = { editor = null; revisioneLocale++ },
                     onModifica = { editor = apertura.copy(inModifica = true) },
                     onApriAltro = { editor = Editor(it, apertura.data) },
                 )
@@ -383,7 +395,7 @@ private fun Root(
             onApriTransazione = { editor = Editor(it, oggi()) },
             onEliminaTransazioni = { ids ->
                 ids.forEach { container.transactions.delete(it) }
-                revisione++
+                revisioneLocale++
                 container.autoSync.segnala()
             },
         )
@@ -438,10 +450,10 @@ private fun Root(
                 onCerca = { ricerca = StatoRicerca() },
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onRicategorizzate = { revisione++; container.autoSync.segnala() },
+                onRicategorizzate = { revisioneLocale++; container.autoSync.segnala() },
                 onEliminaTransazioni = { ids ->
                     ids.forEach { container.transactions.delete(it) }
-                    revisione++
+                    revisioneLocale++
                     container.autoSync.segnala()
                 },
                 exchangeRates = container.exchangeRates,
@@ -451,19 +463,19 @@ private fun Root(
             Destinazione.CONTI -> SchermataConti(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.TAG -> SchermataTag(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.CREDITI -> SchermataCrediti(
@@ -471,19 +483,19 @@ private fun Root(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.RICORRENTI -> SchermataRicorrenti(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.BUDGET -> SchermataBudget(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = { revisioneLocale++; container.autoSync.segnala() },
             )
 
             Destinazione.EXPORT -> SchermataExport(
@@ -514,10 +526,10 @@ private fun Root(
                 esitoSync = esitoSync,
                 onSincronizza = { sincronizza() },
                 righeBloccate = righeBloccate,
-                onScartaBloccata = { id -> container.sync.scartaBloccata(id); revisione++ },
-                onSbloccaTutte = { container.sync.sbloccaTutte(); revisione++ },
+                onScartaBloccata = { id -> container.sync.scartaBloccata(id); revisioneLocale++ },
+                onSbloccaTutte = { container.sync.sbloccaTutte(); revisioneLocale++ },
                 conflitti = conflitti,
-                onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisione++ },
+                onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisioneLocale++ },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
                 backup = container.backup,

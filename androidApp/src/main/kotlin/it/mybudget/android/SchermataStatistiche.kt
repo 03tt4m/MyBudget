@@ -140,7 +140,8 @@ fun SchermataStatistiche(
     var includiGiroconti by remember { mutableStateOf(false) }
 
     var sezioneScelta by remember { mutableStateOf(SezioneStats.CATEGORIE) }
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
 
     val intervalli = remember(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi) {
         calcolaIntervallo(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi)

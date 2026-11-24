@@ -69,7 +69,8 @@ fun SchermataCategorie(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var genere by remember { mutableStateOf(CategoryKind.EXPENSE) }
     var mostraArchiviate by remember { mutableStateOf(false) }
     var inModifica by remember { mutableStateOf<CategoryDraft?>(null) }
@@ -96,7 +97,7 @@ fun SchermataCategorie(
     }
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         onModificato()
     }
 

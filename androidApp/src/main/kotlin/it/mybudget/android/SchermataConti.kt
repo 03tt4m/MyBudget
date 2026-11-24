@@ -85,7 +85,8 @@ fun SchermataConti(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var apertoId by remember { mutableStateOf<String?>(null) }
     var nuovoConto by remember { mutableStateOf(false) }
 
@@ -137,7 +138,7 @@ fun SchermataConti(
     )
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         onModificato()
     }
 

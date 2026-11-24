@@ -83,7 +83,8 @@ fun SchermataRicorrenti(
     onModificato: () -> Unit,
 ) {
     val ricorrenti = container.recurrences
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<RecurrenceDraft?>(null) }
     var daConfermare by remember { mutableStateOf<RecurrenceView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -99,7 +100,7 @@ fun SchermataRicorrenti(
     }
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         problemi = emptyList()
         onModificato()
     }

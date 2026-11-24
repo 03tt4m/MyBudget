@@ -92,7 +92,8 @@ fun SchermataBudget(
     onModificato: () -> Unit,
 ) {
     val budget = container.budget
-    var revisione by remember { mutableIntStateOf(0) }
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<BudgetDraft?>(null) }
     var obiettivoInModifica by remember { mutableStateOf<GoalDraft?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -116,7 +117,7 @@ fun SchermataBudget(
     }
 
     fun aggiornato() {
-        revisione++
+        revisioneLocale++
         problemi = emptyList()
         onModificato()
     }
