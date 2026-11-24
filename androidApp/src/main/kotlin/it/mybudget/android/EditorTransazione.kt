@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package it.mybudget.android
 
 import it.mybudget.ui.*
@@ -28,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -346,6 +349,14 @@ fun EditorTransazione(
     // confronta con quello che c'era. Serve a decidere se indietro deve
     // chiedere conferma o puo' chiudere senza fare domande.
     var confermaUscita by remember { mutableStateOf(false) }
+    // I modelli: solo su un movimento nuovo, dove servono a non riscrivere
+    // "Affitto" tutti i mesi.
+    var revisioneModelli by remember { mutableIntStateOf(0) }
+    val modelli = remember(revisioneModelli) {
+        if (esistente == null) container.modelli.modelli() else emptyList()
+    }
+    var dialogoModello by remember { mutableStateOf(false) }
+    var modelloDaEliminare by remember { mutableStateOf<it.mybudget.core.txn.Modello?>(null) }
     val modificato = remember(
         tipo, data, nota, contoId, contoDestinazione, categoriaId, voci, tagScelti,
         rimborso, saldature, versioneCalc, valuta, valutaManuale, baseManuale, arrivoManuale,
@@ -736,6 +747,57 @@ fun EditorTransazione(
 
     val categoriaScelta = categorie.firstOrNull { it.id == categoriaId }
 
+    if (dialogoModello) {
+        var nome by remember { mutableStateOf(nota) }
+        AlertDialog(
+            onDismissRequest = { dialogoModello = false },
+            title = { Text("Salva come modello") },
+            text = {
+                Column {
+                    Text(
+                        "Tipo, conto, categoria, nota e importo di adesso. Lascia l'importo a zero " +
+                            "se cambia ogni volta.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = nome, onValueChange = { nome = it }, label = { Text("Nome") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(enabled = nome.isNotBlank(), onClick = {
+                    container.modelli.salva(
+                        it.mybudget.core.txn.TemplateDraft(
+                            name = nome, kind = tipo, note = nota, accountId = contoId,
+                            toAccountId = contoDestinazione, categoryId = categoriaId,
+                            amount = calc.value.takeIf { it > 0 },
+                        )
+                    )
+                    container.autoSync.segnala()
+                    revisioneModelli++
+                    dialogoModello = false
+                }) { Text("Salva") }
+            },
+            dismissButton = { TextButton(onClick = { dialogoModello = false }) { Text("Annulla") } },
+        )
+    }
+    modelloDaEliminare?.let { m ->
+        AlertDialog(
+            onDismissRequest = { modelloDaEliminare = null },
+            title = { Text("Eliminare il modello \"${m.name}\"?") },
+            text = { Text("I movimenti già fatti con questo modello restano.") },
+            confirmButton = {
+                Button(onClick = {
+                    container.modelli.elimina(m.id)
+                    container.autoSync.segnala()
+                    revisioneModelli++
+                    modelloDaEliminare = null
+                }) { Text("Elimina") }
+            },
+            dismissButton = { TextButton(onClick = { modelloDaEliminare = null }) { Text("Annulla") } },
+        )
+    }
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
 
@@ -752,7 +814,7 @@ fun EditorTransazione(
                 if (esistente != null) {
                     TextButton(onClick = { confermaCancellazione = true }) { Text("Elimina") }
                 } else {
-                    Spacer(Modifier.size(72.dp))
+                    TextButton(onClick = { dialogoModello = true }) { Text("Salva modello") }
                 }
             }
 
@@ -782,6 +844,44 @@ fun EditorTransazione(
                             label = { Text(etichetta) },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+
+                if (modelli.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        modelli.forEach { m ->
+                            Box(
+                                Modifier.combinedClickable(
+                                    onClick = {
+                                        tipo = m.kind
+                                        nota = m.note.orEmpty()
+                                        m.accountId?.let { contoId = it }
+                                        contoDestinazione = m.toAccountId
+                                        categoriaId = m.categoryId
+                                        m.amount?.let { centesimi ->
+                                            calc.clear()
+                                            centesimi.toString().forEach { calc.digit(it.digitToInt()) }
+                                            versioneCalc++
+                                        }
+                                        container.modelli.usa(m.id)
+                                    },
+                                    onLongClick = { modelloDaEliminare = m },
+                                )
+                            ) {
+                                androidx.compose.material3.AssistChip(
+                                    onClick = {},
+                                    enabled = false,
+                                    label = { Text(m.name, maxLines = 1) },
+                                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                )
+                            }
+                        }
                     }
                 }
 

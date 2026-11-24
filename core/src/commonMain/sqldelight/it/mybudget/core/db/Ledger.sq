@@ -190,6 +190,9 @@ DELETE FROM notification_setting;
 svuotaImportBatch:
 DELETE FROM import_batch;
 
+svuotaTxnTemplate:
+DELETE FROM txn_template;
+
 svuotaAccount:
 DELETE FROM account;
 

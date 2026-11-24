@@ -35,7 +35,7 @@ class Modifiche(driver: SqlDriver, tabelle: Array<String> = TABELLE) {
             "account", "account_type", "attachment", "budget", "category", "claim", "claim_settlement",
             "currency", "device", "exchange_rate", "import_batch", "ledger", "ledger_member",
             "notification_setting", "person", "recurrence", "savings_goal", "sync_ack", "sync_conflict",
-            "sync_deferred", "sync_outbox", "sync_state", "tag", "txn", "txn_line", "txn_tag", "valuation",
+            "sync_deferred", "sync_outbox", "sync_state", "tag", "txn", "txn_line", "txn_tag", "txn_template", "valuation",
         )
     }
 }

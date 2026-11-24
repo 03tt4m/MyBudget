@@ -8,7 +8,7 @@ import io, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
-ROOT = r"C:\Users\matte\Desktop\MyBudget"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "core", "src", "commonMain", "sqldelight", "it", "mybudget", "core", "db")
 schema = io.open(os.path.join(ROOT, "docs", "schema.sql"), encoding='utf-8').read()
 
@@ -48,6 +48,7 @@ GROUPS = [
     ("Valuation",    ["valuation"]),
     ("Recurrence",   ["recurrence"]),
     ("Budget",       ["budget", "savings_goal"]),
+    ("Template",     ["txn_template"]),
     ("Notification", ["notification_setting"]),
     ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "sync_deferred", "device"]),
     ("Views",        ["v_account_balance", "v_person_balance"]),
@@ -75,6 +76,21 @@ for b in blocks:
 
 # --- query di base, cosi' il modulo nasce con un'API utilizzabile ---
 QUERIES = {
+    "Template": """
+selectTemplates:
+SELECT * FROM txn_template
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY use_count DESC, name COLLATE NOCASE;
+
+insertTemplate:
+INSERT INTO txn_template VALUES ?;
+
+softDeleteTemplate:
+UPDATE txn_template SET deleted_at = :now, updated_at = :now WHERE id = :id;
+
+useTemplate:
+UPDATE txn_template SET use_count = use_count + 1, updated_at = :now WHERE id = :id;
+""",
     "Account": """
 selectAllAccounts:
 SELECT * FROM account
@@ -369,6 +385,20 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
   AND t.deleted_at IS NULL AND l.deleted_at IS NULL
 ORDER BY t.created_at DESC
 LIMIT 1;
+
+-- Le categorie usate piu' spesso da una data in poi, per proporle in cima al
+-- selettore.
+mostUsedCategories:
+SELECT l.category_id AS categoryId, COUNT(*) AS uses
+FROM txn t
+JOIN txn_line l ON l.txn_id = t.id
+WHERE t.ledger_id = :ledgerId AND t.kind = :kind
+  AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+  AND l.category_id IS NOT NULL
+  AND t.txn_date >= :fromDay
+GROUP BY l.category_id
+ORDER BY uses DESC
+LIMIT :limit;
 
 -- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".
 -- L'ordine e' per created_at e non per txn_date: "l'ultima" e' quella che si

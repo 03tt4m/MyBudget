@@ -30,7 +30,7 @@ ORDINE = [
     "txn_tag", "attachment", "txn_line", "txn",
     # Quello che punta a conti e categorie.
     "valuation", "budget", "savings_goal", "recurrence", "notification_setting",
-    "import_batch",
+    "import_batch", "txn_template",
     "account", "account_type",
     "category", "tag", "person",
     "exchange_rate",

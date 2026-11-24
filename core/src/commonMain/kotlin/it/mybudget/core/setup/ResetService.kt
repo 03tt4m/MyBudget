@@ -105,6 +105,7 @@ class ResetService(
             db.ledgerQueries.svuotaRecurrence()
             db.ledgerQueries.svuotaNotificationSetting()
             db.ledgerQueries.svuotaImportBatch()
+            db.ledgerQueries.svuotaTxnTemplate()
 
             db.ledgerQueries.svuotaAccount()
             db.ledgerQueries.svuotaAccountType()

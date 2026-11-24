@@ -11,6 +11,7 @@ import it.mybudget.core.db.Claim_settlement
 import it.mybudget.core.db.Recurrence
 import it.mybudget.core.db.Budget
 import it.mybudget.core.db.Savings_goal
+import it.mybudget.core.db.Txn_template
 import it.mybudget.core.db.Notification_setting
 
 /**
@@ -671,6 +672,74 @@ class AdattatoreObiettivi(
     )
 }
 
+/** Il tipo di dato `txn_template`, come documenti `template`. */
+class AdattatoreModelli(
+    private val db: MyBudgetDb,
+    private val ledgerId: String,
+) : SyncAdapter {
+
+    override val entity = SyncEntity.TEMPLATE
+
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedTxnTemplate(ledgerId, dopo.quando, dopo.quale, limite.toLong())
+            .executeAsList().map { comeRecord(it) }
+
+    override fun quandoLocale(id: String): Long? =
+        db.syncQueries.syncTxnTemplateById(id).executeAsOneOrNull()?.updated_at
+
+    override fun leggi(id: String): SyncRecord? =
+        db.syncQueries.syncTxnTemplateById(id).executeAsOneOrNull()?.let { comeRecord(it) }
+
+    override fun scrivi(record: SyncRecord): Boolean {
+        val campi = record.fields
+        val rawConto = campi.testo("account_id")
+        val contoId = rawConto?.takeIf { a -> db.accountQueries.selectAccountById(a).executeAsOneOrNull() != null }
+        if (rawConto != null && contoId == null) return false
+        val rawArrivo = campi.testo("to_account_id")
+        val arrivoId = rawArrivo?.takeIf { a -> db.accountQueries.selectAccountById(a).executeAsOneOrNull() != null }
+        if (rawArrivo != null && arrivoId == null) return false
+        val rawCat = campi.testo("category_id")
+        val catId = rawCat?.takeIf { c -> db.categoryQueries.selectCategoryById(c).executeAsOneOrNull() != null }
+        if (rawCat != null && catId == null) return false
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+        db.syncQueries.syncUpsertTxnTemplate(
+            id = record.id,
+            ledger_id = ledgerId,
+            name = campi.testo("name") ?: "",
+            kind = campi.testo("kind") ?: "",
+            note = campi.testo("note"),
+            account_id = contoId,
+            to_account_id = arrivoId,
+            category_id = catId,
+            amount = campi.numero("amount"),
+            use_count = campi.numero("use_count") ?: 0L,
+            created_at = campi.numero("created_at") ?: 0L,
+            updated_at = record.updatedAt,
+            deleted_at = deletedAt,
+        )
+        return true
+    }
+
+    private fun comeRecord(riga: Txn_template) = SyncRecord(
+        entity = entity,
+        id = riga.id,
+        updatedAt = riga.updated_at,
+        deleted = riga.deleted_at != null,
+        fields = mapOf(
+            "name" to SyncValue.Testo(riga.name),
+            "kind" to SyncValue.Testo(riga.kind),
+            "note" to SyncValue.di(riga.note),
+            "account_id" to SyncValue.di(riga.account_id),
+            "to_account_id" to SyncValue.di(riga.to_account_id),
+            "category_id" to SyncValue.di(riga.category_id),
+            "amount" to SyncValue.di(riga.amount),
+            "use_count" to SyncValue.Numero(riga.use_count),
+            "created_at" to SyncValue.Numero(riga.created_at),
+            "deleted_at" to SyncValue.di(riga.deleted_at),
+        ),
+    )
+}
+
 /** Il tipo di dato `notification_setting`, come documenti `notification setting`. */
 class AdattatoreAvvisi(
     private val db: MyBudgetDb,
@@ -752,5 +821,6 @@ fun adattatoriGenerati(db: MyBudgetDb, ledgerId: String): List<SyncAdapter> = li
     AdattatoreRicorrenti(db, ledgerId),
     AdattatoreBudget(db, ledgerId),
     AdattatoreObiettivi(db, ledgerId),
+    AdattatoreModelli(db, ledgerId),
     AdattatoreAvvisi(db, ledgerId),
 )

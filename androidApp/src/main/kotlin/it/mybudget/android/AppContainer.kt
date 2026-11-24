@@ -68,6 +68,7 @@ class AppContainer(context: Context) {
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }
     val suggestions: SuggestionService by lazy { SuggestionService(db, ledgerId) }
+    val modelli: it.mybudget.core.txn.TemplateService by lazy { it.mybudget.core.txn.TemplateService(db, ledgerId) }
     val avvisi: NotificationService by lazy { NotificationService(db, ledgerId) }
     val recurrences: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val search: SearchService by lazy { SearchService(db, ledgerId) }

@@ -422,6 +422,30 @@ CREATE TABLE savings_goal (
 );
 
 -- -----------------------------------------------------------------------------
+-- Modelli di movimento: "Affitto", "Caffe' al bar", gia' compilati e riusati con
+-- un tocco. Viaggiano nella collezione `templates` (aggiunta il 2026-11-24, solo
+-- additiva: niente di quello che c'era su Firestore cambia).
+-- use_count serve a mettere in cima i piu' usati; usarlo alza updated_at, cosi'
+-- telefono e computer restano d'accordo anche sull'ordine.
+CREATE TABLE txn_template (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    name           TEXT    NOT NULL,
+    kind           TEXT    NOT NULL,               -- expense | income | transfer
+    note           TEXT,
+    account_id     TEXT    REFERENCES account(id),
+    to_account_id  TEXT    REFERENCES account(id), -- solo giroconti
+    category_id    TEXT    REFERENCES category(id),
+    amount         INTEGER,                        -- centesimi, positivo; nullo = da scrivere ogni volta
+    use_count      INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER
+);
+
+CREATE INDEX idx_template_ledger ON txn_template(ledger_id, deleted_at);
+
+-- -----------------------------------------------------------------------------
 -- Notifiche: tutte implementate, tutte spegnibili e regolabili una per una
 -- dalle impostazioni. La riga esiste anche quando la notifica e' spenta, cosi'
 -- le preferenze si sincronizzano fra telefono e PC invece di ripartire da capo.

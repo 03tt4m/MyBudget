@@ -39,6 +39,8 @@ enum class SyncEntity(
     RECURRENCE("recurrence", "recurrences"),
     BUDGET("budget", "budgets"),
     SAVINGS_GOAL("savings_goal", "savingsGoals"),
+    /** Aggiunta il 2026-11-24: collezione nuova, niente di quello che c'era cambia. */
+    TEMPLATE("txn_template", "templates"),
     NOTIFICATION_SETTING("notification_setting", "notificationSettings");
 
     companion object {

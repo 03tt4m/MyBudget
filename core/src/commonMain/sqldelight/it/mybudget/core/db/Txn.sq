@@ -212,7 +212,7 @@ ORDER BY t.created_at DESC
 LIMIT 1;
 
 -- Le categorie usate piu' spesso da una data in poi, per proporle in cima al
--- selettore. Solo lettura: niente cambia nello schema.
+-- selettore.
 mostUsedCategories:
 SELECT l.category_id AS categoryId, COUNT(*) AS uses
 FROM txn t
