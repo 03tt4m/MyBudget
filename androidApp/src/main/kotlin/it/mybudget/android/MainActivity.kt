@@ -595,6 +595,7 @@ private fun Root(
                 onRipulisciCloud = { ripulisciCloud() },
                 ripulituraInCorso = ripulituraInCorso,
                 esitoRipulitura = esitoRipulitura,
+                onVerifica = if (container.sync.configurata) ({ container.sync.verifica() }) else null,
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)

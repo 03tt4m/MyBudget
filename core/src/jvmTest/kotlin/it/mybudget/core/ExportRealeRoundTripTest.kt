@@ -87,6 +87,17 @@ class ExportRealeRoundTripTest {
             }
         }
         assertTrue(confrontati > 0 || attesi.values.all { it.isEmpty() })
+
+        // La verifica, con l'export a fare da server: dopo un giro completo il
+        // registro locale deve risultare identico, collezione per collezione.
+        val server = FintoServer(attesi.values.flatten())
+        val rapporto = kotlinx.coroutines.runBlocking {
+            it.mybudget.core.sync.VerificaAllineamento(server, adattatori, ledgerId).verifica()
+        }
+        val esito = (rapporto as it.mybudget.core.sync.SyncCall.Ok).value
+        esito.collezioni.filterNot { it.allineata }.forEach {
+            fail("$ledgerId/${it.collezione}: mancano qui ${it.mancantiInLocale.take(3)}, mancano la' ${it.mancantiSulServer.take(3)}, diversi ${it.diversi.take(3)}")
+        }
     }
 
     private fun record(entity: it.mybudget.core.sync.SyncEntity, id: String, doc: JsonObject): SyncRecord {

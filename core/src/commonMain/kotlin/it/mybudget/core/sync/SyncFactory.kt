@@ -65,6 +65,15 @@ class SyncFactory(
         return SyncEngine(db, id, client, tuttiGliAdattatori(db, id), wipedAt, now)
     }
 
+    /**
+     * Confronta la copia locale con quella su Firestore, senza scrivere niente
+     * da nessuna parte (vedi [VerificaAllineamento]).
+     */
+    suspend fun verifica(): SyncCall<RapportoVerifica> {
+        val id = ledgerId()
+        return VerificaAllineamento(client, tuttiGliAdattatori(db, id), id).verifica()
+    }
+
     /** Se ha senso anche solo provarci: senza accesso non si va da nessuna parte. */
     val configurata: Boolean
         get() = AppConfig.isConfigured && auth.currentSession != null
