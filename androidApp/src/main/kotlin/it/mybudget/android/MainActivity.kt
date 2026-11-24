@@ -12,6 +12,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -403,12 +408,19 @@ private fun Root(
     }
 
     var ultimoIndietro by remember { mutableStateOf(0L) }
+    // La griglia di "Altro" e' aperta: non e' una Destinazione, e' il menu delle altre.
+    var inAltro by remember { mutableStateOf(false) }
 
     // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
     // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
         if (drawer.isOpen) {
             scope.launch { drawer.close() }
+        } else if (inAltro) {
+            inAltro = false; destinazione = Destinazione.HOME
+        } else if (destinazione.scheda() == Scheda.ALTRO) {
+            // Da una sezione di "Altro" si torna ad "Altro", da dove ci si e' arrivati.
+            inAltro = true
         } else if (destinazione != Destinazione.HOME) {
             destinazione = Destinazione.HOME
         } else {
@@ -429,6 +441,7 @@ private fun Root(
                 corrente = destinazione,
                 onScegli = {
                     destinazione = it
+                    inAltro = false
                     scope.launch { drawer.close() }
                 },
             )
@@ -436,7 +449,14 @@ private fun Root(
     ) {
         val apriMenu: () -> Unit = { scope.launch { drawer.open() } }
 
-        when (destinazione) {
+        Column(Modifier.fillMaxSize()) {
+        // La barra in basso si prende lei lo spazio della barra di sistema: le
+        // schermate qui sopra non devono lasciarne un altro.
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+        if (inAltro) SchermataAltro(
+            onApriMenu = apriMenu,
+            onScegli = { destinazione = it; inAltro = false },
+        ) else when (destinazione) {
             Destinazione.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
@@ -500,7 +520,7 @@ private fun Root(
 
             Destinazione.EXPORT -> SchermataExport(
                 container = container,
-                onIndietro = { destinazione = Destinazione.HOME },
+                onIndietro = { inAltro = true },
             )
 
             Destinazione.GRAFICI -> SchermataStatistiche(
@@ -543,6 +563,26 @@ private fun Root(
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)
+        }
+        }
+        BarraNavigazione(
+            corrente = if (inAltro) Scheda.ALTRO else destinazione.scheda(),
+            onScheda = { scheda ->
+                when (scheda) {
+                    Scheda.ALTRO -> inAltro = true
+                    Scheda.HOME -> { inAltro = false; destinazione = Destinazione.HOME }
+                    Scheda.GRAFICI -> { inAltro = false; destinazione = Destinazione.GRAFICI }
+                    Scheda.CONTI -> { inAltro = false; destinazione = Destinazione.CONTI }
+                }
+            },
+            onNuovo = {
+                // Dalla home vale quello che si sta guardando (periodo e sezione);
+                // altrove si propone oggi, una spesa.
+                editor = if (destinazione == Destinazione.HOME && !inAltro)
+                    Editor(null, periodo.suggestedDate(oggi()), statoHome.sezione.tipo)
+                else Editor(null, oggi())
+            },
+        )
         }
     }
 }

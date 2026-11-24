@@ -39,7 +39,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -272,17 +271,8 @@ fun HomeScreen(
         return
     }
 
-    Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onNuovaTransazione(periodo.suggestedDate(dataOggi), sezione.tipo) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Nuovo movimento", Modifier.size(28.dp))
-            }
-        },
-    ) { padding ->
+    // Il + sta nella barra in basso (BarraNavigazione), comune a tutte le schede.
+    Scaffold { padding ->
         Column(Modifier.fillMaxSize()) {
             BarraSuperiore(
                 titolo = "MyBudget",
@@ -305,7 +295,7 @@ fun HomeScreen(
                 state = stato.scorrimento,
                 contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp,
-                    top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp,
+                    top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
