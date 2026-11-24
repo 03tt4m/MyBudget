@@ -63,9 +63,21 @@ import kotlinx.datetime.LocalDate
  */
 class MainActivity : FragmentActivity() {
 
+    /** Il movimento nuovo chiesto dal widget, finche' Root non apre l'editor. */
+    private var richiestaNuovo by mutableStateOf<TxnKind?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        WidgetRapido.tipoRichiesto(intent)?.let { richiestaNuovo = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Solo al primo avvio: dopo una rotazione l'intent e' ancora quello del
+        // widget, e riaprirebbe un modulo gia' chiuso.
+        if (savedInstanceState == null) richiestaNuovo = WidgetRapido.tipoRichiesto(intent)
 
         val app = application as MyBudgetApp
         app.container.auth.restore()
@@ -103,6 +115,8 @@ class MainActivity : FragmentActivity() {
                                 container = app.container,
                                 preferenze = preferenze,
                                 onPreferenzeCambiate = { revisionePreferenze++ },
+                                richiestaNuovo = richiestaNuovo,
+                                onRichiestaGestita = { richiestaNuovo = null },
                             )
                         }
                     }
@@ -125,6 +139,8 @@ private fun Root(
     container: AppContainer,
     preferenze: Preferenze,
     onPreferenzeCambiate: () -> Unit,
+    richiestaNuovo: TxnKind? = null,
+    onRichiestaGestita: () -> Unit = {},
 ) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -145,6 +161,11 @@ private fun Root(
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
+    // Dal widget: si apre subito il modulo, oggi, del tipo chiesto.
+    LaunchedEffect(richiestaNuovo) {
+        richiestaNuovo?.let { editor = Editor(null, oggi(), it) }
+        if (richiestaNuovo != null) onRichiestaGestita()
+    }
     // Come si stava guardando la home (sezione, conti, categoria aperta,
     // posizione): vive qui perché aprendo l'editor la home esce dalla
     // composizione, e salvando si tornava sempre alle uscite.

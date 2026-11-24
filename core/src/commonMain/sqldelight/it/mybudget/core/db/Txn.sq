@@ -211,6 +211,20 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
 ORDER BY t.created_at DESC
 LIMIT 1;
 
+-- Le categorie usate piu' spesso da una data in poi, per proporle in cima al
+-- selettore. Solo lettura: niente cambia nello schema.
+mostUsedCategories:
+SELECT l.category_id AS categoryId, COUNT(*) AS uses
+FROM txn t
+JOIN txn_line l ON l.txn_id = t.id
+WHERE t.ledger_id = :ledgerId AND t.kind = :kind
+  AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+  AND l.category_id IS NOT NULL
+  AND t.txn_date >= :fromDay
+GROUP BY l.category_id
+ORDER BY uses DESC
+LIMIT :limit;
+
 -- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".
 -- L'ordine e' per created_at e non per txn_date: "l'ultima" e' quella che si
 -- e' appena scritta, anche se era datata il mese scorso.

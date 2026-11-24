@@ -77,6 +77,7 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
 import kotlinx.datetime.LocalDate
+import it.mybudget.core.home.oggi
 
 /** Quota di spesa attribuita a un conto. */
 data class ContoQuota(
@@ -513,6 +514,7 @@ fun EditorTransazione(
     if (selettoreCategorie) {
         SelettoreCategorie(
             categorie = categorie,
+            piuUsate = remember(tipo) { container.suggestions.categoriePiuUsate(tipo, oggi()) },
             selezionata = voceAperta?.categoriaId ?: categoriaId,
             onScegli = { scelta ->
                 val aperta = voceAperta
@@ -1392,6 +1394,8 @@ private fun Tastierino(
 fun SelettoreCategorie(
     categorie: List<Category>,
     selezionata: String?,
+    /** Le categorie da proporre in cima, gia' in ordine: le piu' usate di recente. */
+    piuUsate: List<String> = emptyList(),
     onScegli: (String) -> Unit,
     onChiudi: () -> Unit,
     onCrea: ((nome: String, parentId: String?) -> Pair<String?, List<String>>)? = null,
@@ -1438,6 +1442,37 @@ fun SelettoreCategorie(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+            }
+
+            // Le piu' usate: un tocco, senza cercare ne' scorrere. Si sceglie
+            // comunque a mano, non si preseleziona niente.
+            val usate = piuUsate.mapNotNull { perId[it] }
+            if (cerca.isBlank() && usate.isNotEmpty()) {
+                item {
+                    Text(
+                        "Più usate",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                    )
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    ) {
+                        usate.forEach { c ->
+                            val famiglia = c.parent_id?.let { perId[it] }
+                            val tinta = coloreDaHex(c.color ?: famiglia?.color) ?: MaterialTheme.colorScheme.primary
+                            androidx.compose.material3.FilterChip(
+                                selected = c.id == selezionata,
+                                onClick = { onScegli(c.id) },
+                                label = { Text(c.name, maxLines = 1) },
+                                leadingIcon = { IconaCategoria(c.icon ?: famiglia?.icon, tinta, dimensione = 22) },
+                            )
+                        }
+                    }
+                }
             }
 
             if (cerca.isNotBlank()) {
