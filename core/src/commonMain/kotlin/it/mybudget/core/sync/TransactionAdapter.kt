@@ -113,6 +113,13 @@ class TransactionAdapter(
             return false
         }
 
+        // Stessa regola per categoria, persona e tag: sono facoltativi, ma se il
+        // documento ne porta uno che qui non c'e' ancora, azzerarlo vorrebbe
+        // dire perderlo - e alla prima modifica fatta su questo dispositivo il
+        // movimento tornerebbe sul server senza. Non si cancellano mai davvero,
+        // quindi prima o poi arrivano: si aspetta.
+        if (!record.deleted && mancaUnRiferimento(campi)) return false
+
         // Tutto o niente: un movimento scritto a meta' - la testa senza le
         // righe - sarebbe un saldo sbagliato che sembra a posto.
         db.transaction {
@@ -127,6 +134,23 @@ class TransactionAdapter(
             }
         }
         return true
+    }
+
+    private fun mancaUnRiferimento(campi: Map<String, SyncValue>): Boolean {
+        val categoriaMancante = campi.elenco("lines").any { linea ->
+            linea.testo("category_id")?.let { id ->
+                db.categoryQueries.selectCategoryById(id).executeAsOneOrNull() == null
+            } ?: false
+        }
+        val personaMancante = campi.testo("person_id")?.let { id ->
+            db.personQueries.selectPersonById(id).executeAsOneOrNull() == null
+        } ?: false
+        val tagRichiesti = campi.elenco("tags").mapNotNull { it.testo("tag_id") }
+        val tagMancante = tagRichiesti.isNotEmpty() && run {
+            val esistenti = db.categoryQueries.selectAllTags(ledgerId).executeAsList().map { it.id }.toSet()
+            tagRichiesti.any { it !in esistenti }
+        }
+        return categoriaMancante || personaMancante || tagMancante
     }
 
     private fun scriviTesta(record: SyncRecord, campi: Map<String, SyncValue>) {

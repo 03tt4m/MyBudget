@@ -12,6 +12,7 @@ import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.AdattatoreCategorie
 import it.mybudget.core.sync.AdattatoreCrediti
 import it.mybudget.core.sync.AdattatoreSaldature
 import it.mybudget.core.sync.SyncEntity
@@ -217,5 +218,36 @@ class AdattatoriTest {
         assertTrue(scritto)
         val riga = db.txnQueries.selectLinesOfTxn("txn-3").executeAsList().singleOrNull()
         assertEquals(esitoConto.id, riga?.account_id)
+    }
+
+    private fun categoriaRecord(id: String, parentId: String?) = SyncRecord(
+        entity = SyncEntity.CATEGORY,
+        id = id,
+        updatedAt = now,
+        deleted = false,
+        fields = mapOf(
+            "parent_id" to SyncValue.di(parentId),
+            "name" to SyncValue.Testo(id),
+            "kind" to SyncValue.Testo("expense"),
+            "archived" to SyncValue.Numero(0),
+            "sort_order" to SyncValue.Numero(0),
+        ),
+    )
+
+    /**
+     * Una sottocategoria che arriva prima della madre - succede quando la madre
+     * e' stata modificata dopo: il server le ordina per ultimo aggiornamento.
+     * Prima di questa correzione il `parent_id` veniva azzerato in silenzio.
+     */
+    @Test
+    fun sottocategoriaPrimaDellaMadreAspettaInveceDiPerdereLaMadre() {
+        val adattatore = AdattatoreCategorie(db, ledgerId)
+
+        assertFalse(adattatore.scrivi(categoriaRecord("figlia-test", "madre-test")))
+        assertTrue(adattatore.scrivi(categoriaRecord("madre-test", null)))
+        assertTrue(adattatore.scrivi(categoriaRecord("figlia-test", "madre-test")))
+
+        val letta = adattatore.leggi("figlia-test")
+        assertEquals(SyncValue.Testo("madre-test"), letta?.fields?.get("parent_id"))
     }
 }

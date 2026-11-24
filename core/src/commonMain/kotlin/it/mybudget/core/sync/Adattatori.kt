@@ -116,6 +116,7 @@ class AdattatoreCategorie(
         val parentValido = rawParent?.takeIf { p ->
             db.categoryQueries.selectCategoryById(p).executeAsOneOrNull() != null
         }
+        if (rawParent != null && parentValido == null) return false
         val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
         db.syncQueries.syncUpsertCategory(
             id = record.id,
@@ -442,6 +443,7 @@ class AdattatoreSaldature(
 
         val rawTxn = campi.testo("txn_id")
         val txnValido = rawTxn?.takeIf { t -> db.txnQueries.selectTxnById(t).executeAsOneOrNull() != null }
+        if (rawTxn != null && txnValido == null) return false
         val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
 
         db.syncQueries.syncUpsertClaimSettlement(
@@ -563,6 +565,7 @@ class AdattatoreBudget(
         val campi = record.fields
         val rawCat = campi.testo("category_id")
         val catId = rawCat?.takeIf { c -> db.categoryQueries.selectCategoryById(c).executeAsOneOrNull() != null }
+        if (rawCat != null && catId == null) return false
         val rawCurr = campi.testo("currency") ?: "EUR"
         val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
         val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
@@ -629,6 +632,7 @@ class AdattatoreObiettivi(
         val campi = record.fields
         val rawAcc = campi.testo("account_id")
         val accId = rawAcc?.takeIf { a -> db.accountQueries.selectAccountById(a).executeAsOneOrNull() != null }
+        if (rawAcc != null && accId == null) return false
         val rawCurr = campi.testo("currency") ?: "EUR"
         val currValida = if (db.currencyQueries.selectCurrencyByCode(rawCurr).executeAsOneOrNull() != null) rawCurr else "EUR"
         val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")

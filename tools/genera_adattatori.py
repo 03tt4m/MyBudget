@@ -54,7 +54,14 @@ def obbligatorio(colonna, var, ok, controllo):
 
 
 def opzionale(colonna, raw, risultato, parametro, controllo, stile="linea"):
-    """Riferimento nullable: si azzera se non e' (ancora) valido in locale."""
+    """Riferimento nullable.
+
+    Nullo sul server -> nullo in locale. Valorizzato ma non ancora arrivato in
+    locale -> `scrivi()` = false, e il motore ritenta piu' avanti. Azzerarlo
+    invece voleva dire perdere il riferimento: una sottocategoria arrivata
+    prima della madre restava orfana, e alla prima modifica su quel
+    dispositivo l'orfana tornava sul server senza `parent_id`.
+    """
     return {
         "colonna": colonna, "raw": raw, "risultato": risultato,
         "parametro": parametro, "controllo": controllo, "stile": stile,
@@ -255,6 +262,7 @@ def blocco_convalide(tabella):
         else:
             righe.append("        val %s = %s?.takeIf { %s -> %s }" % (
                 o["risultato"], o["raw"], o["parametro"], o["controllo"]))
+        righe.append("        if (%s != null && %s == null) return false" % (o["raw"], o["risultato"]))
         sostituzioni[o["colonna"]] = o["risultato"]
 
     if valuta:
