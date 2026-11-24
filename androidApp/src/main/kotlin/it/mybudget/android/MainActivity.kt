@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -14,10 +16,8 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
@@ -537,113 +536,6 @@ private fun Root(
 }
 
 /**
- * Una tavolozza costruita attorno al colore scelto.
- *
- * Impostare il solo `primary` non basta: Material tiene una dozzina di ruoli -
- * i contenitori, i secondari - e quelli rimasti al valore di partenza sarebbero
- * viola accanto a un verde scelto apposta. Qui si ricavano tutti dallo stesso
- * colore schiarendolo o scurendolo, che non e' la tavolozza tonale completa di
- * Material You ma tiene insieme quello che si vede.
- *
- * Sullo scuro il colore va schiarito prima di usarlo: un blu che sul bianco si
- * legge benissimo, sul nero diventa una macchia.
- */
-private fun schemaDa(seed: Color, scuro: Boolean) =
-    if (scuro) {
-        val chiaro = lerp(seed, Color.White, 0.38f)
-        darkColorScheme(
-            primary = chiaro,
-            onPrimary = lerp(seed, Color.Black, 0.72f),
-            primaryContainer = lerp(seed, Color.Black, 0.48f),
-            onPrimaryContainer = lerp(seed, Color.White, 0.78f),
-            secondary = lerp(chiaro, Color.Gray, 0.35f),
-            onSecondary = Color(0xFF1B1B1B),
-            secondaryContainer = lerp(seed, Color.Black, 0.58f),
-            onSecondaryContainer = lerp(seed, Color.White, 0.74f),
-            tertiary = chiaro,
-            onTertiary = Color(0xFF1B1B1B),
-            tertiaryContainer = lerp(seed, Color.Black, 0.58f),
-            onTertiaryContainer = lerp(seed, Color.White, 0.74f),
-            inversePrimary = seed,
-            background = Color(0xFF1C1C1C),
-            onBackground = Color(0xFFE6E6E6),
-            surface = Color(0xFF1C1C1C),
-            onSurface = Color(0xFFE6E6E6),
-            surfaceVariant = Color(0xFF2E2E2E),
-            onSurfaceVariant = Color(0xFFC4C4C4),
-            surfaceTint = chiaro,
-            surfaceDim = Color(0xFF161616),
-            surfaceBright = Color(0xFF383838),
-            surfaceContainerLowest = Color(0xFF141414),
-            surfaceContainerLow = Color(0xFF222222),
-            surfaceContainer = Color(0xFF262626),
-            surfaceContainerHigh = Color(0xFF2C2C2C),
-            surfaceContainerHighest = Color(0xFF323232),
-            outline = Color(0xFF8C8C8C),
-            outlineVariant = Color(0xFF464646),
-            inverseSurface = Color(0xFFE6E6E6),
-            inverseOnSurface = Color(0xFF2E2E2E),
-        )
-    } else {
-        lightColorScheme(
-            primary = seed,
-            onPrimary = Color.White,
-            primaryContainer = lerp(seed, Color.White, 0.82f),
-            onPrimaryContainer = lerp(seed, Color.Black, 0.55f),
-            secondary = lerp(seed, Color.Gray, 0.35f),
-            onSecondary = Color.White,
-            secondaryContainer = lerp(seed, Color.White, 0.86f),
-            onSecondaryContainer = lerp(seed, Color.Black, 0.6f),
-            tertiary = seed,
-            onTertiary = Color.White,
-            tertiaryContainer = lerp(seed, Color.White, 0.86f),
-            onTertiaryContainer = lerp(seed, Color.Black, 0.6f),
-            inversePrimary = lerp(seed, Color.White, 0.5f),
-            // Lo sfondo e' un grigio chiaro; le schede, piu' chiare, ci stanno sopra.
-            background = Color(0xFFEDEDED),
-            onBackground = Color(0xFF1C1C1C),
-            surface = Color(0xFFEDEDED),
-            onSurface = Color(0xFF1C1C1C),
-            surfaceVariant = Color(0xFFE0E0E0),
-            onSurfaceVariant = Color(0xFF4A4A4A),
-            surfaceTint = seed,
-            surfaceDim = Color(0xFFD9D9D9),
-            surfaceBright = Color(0xFFF7F7F7),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F5F5),
-            surfaceContainer = Color(0xFFF1F1F1),
-            surfaceContainerHigh = Color(0xFFEAEAEA),
-            surfaceContainerHighest = Color(0xFFF8F8F8),
-            outline = Color(0xFF7A7A7A),
-            outlineVariant = Color(0xFFC8C8C8),
-            inverseSurface = Color(0xFF2E2E2E),
-            inverseOnSurface = Color(0xFFF0F0F0),
-        )
-    }
-
-/**
- * Sfondi, schede e bordi grigi neutri sopra uno schema che arriva da fuori.
- *
- * Il colore di sistema (Material You) li ricava dallo sfondo del telefono, e con
- * uno sfondo viola tutta l'app diventava lilla. Qui del colore di sistema resta
- * solo l'accento; i grigi sono quelli dell'app.
- */
-private fun conSfondiGrigi(colori: androidx.compose.material3.ColorScheme, scuro: Boolean): androidx.compose.material3.ColorScheme {
-    val g = schemaDa(Color(0xFF3F5BA9), scuro)
-    return colori.copy(
-        background = g.background, onBackground = g.onBackground,
-        surface = g.surface, onSurface = g.onSurface,
-        surfaceVariant = g.surfaceVariant, onSurfaceVariant = g.onSurfaceVariant,
-        surfaceDim = g.surfaceDim, surfaceBright = g.surfaceBright,
-        surfaceContainerLowest = g.surfaceContainerLowest, surfaceContainerLow = g.surfaceContainerLow,
-        surfaceContainer = g.surfaceContainer, surfaceContainerHigh = g.surfaceContainerHigh,
-        surfaceContainerHighest = g.surfaceContainerHighest,
-        outline = g.outline, outlineVariant = g.outlineVariant,
-        inverseSurface = g.inverseSurface, inverseOnSurface = g.inverseOnSurface,
-    )
-}
-
-/**
  * Cosa si sta aprendo, e se lo si sta guardando o cambiando.
  *
  * [data] e' quella proposta per un movimento nuovo: guardando agosto a
@@ -691,21 +583,18 @@ private fun MyBudgetTheme(
         Tema.CHIARO -> false
         else -> true
     }
-    var colors = when {
-        coloreDiSistema && scuro -> dynamicDarkColorScheme(context)
-        coloreDiSistema -> dynamicLightColorScheme(context)
-        scuro -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = true)
-        else -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = false)
+    val schemaDiSistema = when {
+        !coloreDiSistema -> null
+        scuro -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
     }
-
-    // AMOLED: solo lo sfondo va a nero pieno. Le schede restano il grigio
-    // scuro che erano, altrimenti sparirebbero dentro la pagina e non si
-    // capirebbe piu' dove finisce una e comincia l'altra.
-    if (tema == Tema.AMOLED) {
-        colors = colors.copy(background = Color.Black, surface = Color.Black)
-    }
-
-    MaterialTheme(colorScheme = colors, content = content)
+    TemaBase(
+        scuro = scuro,
+        seme = coloreDaHex(colore) ?: SEME_PREDEFINITO,
+        amoled = tema == Tema.AMOLED,
+        schemaDiSistema = schemaDiSistema,
+        content = content,
+    )
 }
 
 

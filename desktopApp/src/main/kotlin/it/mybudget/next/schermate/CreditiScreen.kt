@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 
@@ -140,7 +142,7 @@ fun CreditiScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981),
+                        color = MaterialTheme.soldi.entrata,
                     )
                 }
             }
@@ -230,7 +232,7 @@ fun CreditiScreen(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF10B981),
+                                        color = MaterialTheme.soldi.entrata,
                                     )
                                 }
                             }
@@ -283,8 +285,8 @@ fun CreditiScreen(
                                             Spacer(Modifier.width(10.dp))
                                             val badgeColor = when (c.status) {
                                                 ClaimStatus.OPEN -> Color(0xFF3B82F6)
-                                                ClaimStatus.PARTIAL -> Color(0xFFF59E0B)
-                                                ClaimStatus.SETTLED -> Color(0xFF10B981)
+                                                ClaimStatus.PARTIAL -> MaterialTheme.soldi.avviso
+                                                ClaimStatus.SETTLED -> MaterialTheme.soldi.entrata
                                                 ClaimStatus.WAIVED -> MaterialTheme.colorScheme.surfaceVariant
                                             }
                                             Box(Modifier.clip(RoundedCornerShape(4.dp)).background(badgeColor).padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -309,7 +311,7 @@ fun CreditiScreen(
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (c.remaining > 0) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurface,
+                                                color = if (c.remaining > 0) MaterialTheme.soldi.entrata else MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
 

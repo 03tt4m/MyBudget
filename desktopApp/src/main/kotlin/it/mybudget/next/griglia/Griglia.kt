@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.griglia
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -72,8 +74,8 @@ import it.mybudget.next.ui.DialogoConfermaUscita
 import it.mybudget.next.ui.SelettoreCategoria
 import it.mybudget.next.ui.SelettoreConto
 import it.mybudget.next.ui.SelettoreValuta
-import it.mybudget.next.ui.dataDigitata
-import it.mybudget.next.ui.leggiData
+import it.mybudget.ui.dataDigitata
+import it.mybudget.ui.leggiData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -284,7 +286,7 @@ fun Griglia(
     // grigio scuro che cambia col tema di Windows toglie contrasto dove serve di più.
     // Lo schema chiaro è quello dell'app (grigi neutri e il colore scelto): `lightColorScheme()`
     // da solo avrebbe riportato il viola predefinito di Material in tutta la griglia.
-    androidx.compose.material3.MaterialTheme(colorScheme = it.mybudget.next.ui.schemaDa(it.mybudget.next.ui.LocalSemeColore.current, scuro = false)) {
+    androidx.compose.material3.MaterialTheme(colorScheme = it.mybudget.ui.schemaDa(it.mybudget.next.ui.LocalSemeColore.current, scuro = false)) {
         Surface(Modifier.fillMaxSize(), color = Color(0xFFEDEDED), contentColor = Color(0xFF1A1A1A)) {
             Column(Modifier.fillMaxSize()) {
                 BarraGriglia(

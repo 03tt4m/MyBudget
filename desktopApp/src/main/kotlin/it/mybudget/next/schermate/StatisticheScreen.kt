@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 
@@ -673,12 +675,12 @@ fun StatisticheScreen(
                                         ) {
                                             Text(t.label, fontWeight = FontWeight.Medium, modifier = Modifier.width(120.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                                Text("+${importo(t.income)}", color = Color(0xFF10B981), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                                                Text("-${importo(t.expense)}", color = Color(0xFFEF4444), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                                Text("+${importo(t.income)}", color = MaterialTheme.soldi.entrata, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                                Text("-${importo(t.expense)}", color = MaterialTheme.soldi.uscita, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                                                 val diff = t.income - t.expense
                                                 Text(
                                                     importoConSegno(diff),
-                                                    color = if (diff >= 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                                    color = if (diff >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier.width(100.dp),
@@ -764,14 +766,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                         titolo = "Entrate Totali",
                         valore = importo(kpis.totalIncome),
                         variazionePercentuale = kpis.incomeVariationPercent,
-                        coloreValore = Color(0xFF10B981),
+                        coloreValore = MaterialTheme.soldi.entrata,
                         modifier = Modifier.weight(1f),
                     )
                     CardKpiDesktop(
                         titolo = "Uscite Totali",
                         valore = importo(kpis.totalExpense),
                         variazionePercentuale = kpis.expenseVariationPercent,
-                        coloreValore = Color(0xFFEF4444),
+                        coloreValore = MaterialTheme.soldi.uscita,
                         inversioneColoreVariazione = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -781,7 +783,7 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                         titolo = "Risparmio Netto",
                         valore = importoConSegno(kpis.netSavings),
                         sottotitolo = "Tasso di risparmio: ${kpis.savingsRate.roundToInt()}%",
-                        coloreValore = if (kpis.netSavings >= 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                        coloreValore = if (kpis.netSavings >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                         modifier = Modifier.weight(1f),
                     )
                     CardKpiDesktop(
@@ -802,14 +804,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                     titolo = "Entrate Totali",
                     valore = importo(kpis.totalIncome),
                     variazionePercentuale = kpis.incomeVariationPercent,
-                    coloreValore = Color(0xFF10B981),
+                    coloreValore = MaterialTheme.soldi.entrata,
                     modifier = Modifier.weight(1f),
                 )
                 CardKpiDesktop(
                     titolo = "Uscite Totali",
                     valore = importo(kpis.totalExpense),
                     variazionePercentuale = kpis.expenseVariationPercent,
-                    coloreValore = Color(0xFFEF4444),
+                    coloreValore = MaterialTheme.soldi.uscita,
                     inversioneColoreVariazione = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -817,7 +819,7 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                     titolo = "Risparmio Netto",
                     valore = importoConSegno(kpis.netSavings),
                     sottotitolo = "Tasso di risparmio: ${kpis.savingsRate.roundToInt()}%",
-                    coloreValore = if (kpis.netSavings >= 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                    coloreValore = if (kpis.netSavings >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                     modifier = Modifier.weight(1f),
                 )
                 CardKpiDesktop(
@@ -862,7 +864,7 @@ private fun CardKpiDesktop(
                 )
                 if (variazionePercentuale != null) {
                     val isPositive = if (inversioneColoreVariazione) variazionePercentuale <= 0 else variazionePercentuale >= 0
-                    val color = if (isPositive) Color(0xFF10B981) else Color(0xFFEF4444)
+                    val color = if (isPositive) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita
                     val sign = if (variazionePercentuale > 0) "+" else ""
                     Text(
                         "$sign${variazionePercentuale.roundToInt()}%",
@@ -995,7 +997,7 @@ private fun RigaConfrontoDesktop(
 
             if (variazionePercentuale != null) {
                 val isPositive = if (inversioneColore) variazionePercentuale <= 0 else variazionePercentuale >= 0
-                val color = if (isPositive) Color(0xFF10B981) else Color(0xFFEF4444)
+                val color = if (isPositive) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita
                 val sign = if (variazionePercentuale > 0) "+" else ""
                 Box(
                     Modifier.width(80.dp).clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.12f)).padding(vertical = 4.dp),
@@ -1068,8 +1070,8 @@ private fun GraficoBarreDesktop(trends: List<MonthlyTrendPoint>) {
                 modifier = Modifier.weight(1f),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.width(12.dp).height(incH.dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(Color(0xFF10B981)))
-                    Box(Modifier.width(12.dp).height(expH.dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(Color(0xFFEF4444)))
+                    Box(Modifier.width(12.dp).height(incH.dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(MaterialTheme.soldi.entrata))
+                    Box(Modifier.width(12.dp).height(expH.dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(MaterialTheme.soldi.uscita))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(t.label.take(3), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

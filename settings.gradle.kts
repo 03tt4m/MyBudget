@@ -16,6 +16,7 @@ dependencyResolutionManagement {
 rootProject.name = "MyBudget"
 
 include(":core")
+include(":ui")
 include(":androidApp")
 include(":desktopApp")
 

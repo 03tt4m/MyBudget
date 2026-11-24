@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next
 
+import it.mybudget.ui.*
+
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText

@@ -1,5 +1,7 @@
 package it.mybudget.next.griglia
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,8 +65,8 @@ import it.mybudget.next.ui.SelettoreCategoria
 import it.mybudget.next.ui.SelettoreConto
 import it.mybudget.next.ui.SelettoreTag
 import it.mybudget.next.ui.SelettoreValuta
-import it.mybudget.next.ui.dataDigitata
-import it.mybudget.next.ui.importo
+import it.mybudget.ui.dataDigitata
+import it.mybudget.ui.importo
 
 private val BORDO = Color(0xFFE0E0E0)
 private val TESTO = Color(0xFF1A1A1A)

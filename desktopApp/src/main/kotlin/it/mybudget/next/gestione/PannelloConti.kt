@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.gestione
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,17 +52,17 @@ import it.mybudget.core.home.oggi
 import it.mybudget.core.txn.valutaEspressione
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.DialogoConfermaUscita
-import it.mybudget.next.ui.ICONE_CONTO
+import it.mybudget.ui.ICONE_CONTO
 import it.mybudget.next.ui.SelettoreValuta
-import it.mybudget.next.ui.coloreDaHex
-import it.mybudget.next.ui.dataDigitata
-import it.mybudget.next.ui.dataEstesa
-import it.mybudget.next.ui.glifoIcona
-import it.mybudget.next.ui.importo
-import it.mybudget.next.ui.importoConSegno
-import it.mybudget.next.ui.leggiData
-import it.mybudget.next.ui.leggiImporto
-import it.mybudget.next.ui.verde
+import it.mybudget.ui.coloreDaHex
+import it.mybudget.ui.dataDigitata
+import it.mybudget.ui.dataEstesa
+import it.mybudget.ui.glifoIcona
+import it.mybudget.ui.importo
+import it.mybudget.ui.importoConSegno
+import it.mybudget.ui.leggiData
+import it.mybudget.ui.leggiImporto
+import it.mybudget.ui.verde
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

@@ -1,5 +1,7 @@
 package it.mybudget.next.editor
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,8 +70,8 @@ import it.mybudget.next.ui.SelettoreCategoria
 import it.mybudget.next.ui.SelettoreConto
 import it.mybudget.next.ui.SelettoreTag
 import it.mybudget.next.ui.SelettoreValuta
-import it.mybudget.next.ui.dataEstesa
-import it.mybudget.next.ui.importo
+import it.mybudget.ui.dataEstesa
+import it.mybudget.ui.importo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

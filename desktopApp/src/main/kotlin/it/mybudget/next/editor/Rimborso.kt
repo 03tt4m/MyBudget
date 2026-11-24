@@ -1,6 +1,8 @@
 package it.mybudget.next.editor
 
-import it.mybudget.next.ui.leggiImporto
+import it.mybudget.ui.*
+
+import it.mybudget.ui.leggiImporto
 
 /** Come si divide una spesa fra chi deve rimborsarla. */
 enum class ModalitaRipartizione(val etichetta: String) {

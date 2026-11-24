@@ -1,5 +1,7 @@
 package it.mybudget.next.ui
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,7 +175,7 @@ fun DettaglioCategoria(
                                     importoConSegno(subtotale),
                                     style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (subtotale > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    color = if (subtotale > 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                 )
                             }
                         }

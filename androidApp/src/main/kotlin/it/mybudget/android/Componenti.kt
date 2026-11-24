@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,11 +60,6 @@ import it.mybudget.core.cercando
  * di rompere l'aspetto dell'app.
  */
 
-/** I colori fra cui si sceglie per conti, categorie e tag. */
-internal val COLORI = listOf(
-    "#E8544A", "#E88B4A", "#E8C64A", "#7FB84A", "#4AB88F",
-    "#4A9BE8", "#2AA198", "#9C6B3F", "#8A8F98", "#5A6472",
-)
 
 /** L'icona di un conto nel suo cerchietto, o un pallino del suo colore. */
 @Composable
