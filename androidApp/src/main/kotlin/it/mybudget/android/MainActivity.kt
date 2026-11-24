@@ -502,6 +502,7 @@ private fun Root(
                 onApriMenu = apriMenu,
                 onCerca = { ricerca = StatoRicerca() },
                 onCalendario = { calendario = true },
+                budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onRicategorizzate = { revisioneLocale++; container.autoSync.segnala() },

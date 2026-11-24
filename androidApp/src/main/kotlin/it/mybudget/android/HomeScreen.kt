@@ -126,6 +126,8 @@ fun HomeScreen(
     onApriMenu: () -> Unit,
     onCerca: () -> Unit,
     onCalendario: () -> Unit = {},
+    /** Per le barre dei budget sulle categorie; nullo per non mostrarle. */
+    budget: it.mybudget.core.budget.BudgetService? = null,
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
@@ -175,6 +177,13 @@ fun HomeScreen(
         }
     }
 
+    // I budget attivi, ciascuno sul proprio periodo corrente.
+    val budgetAttivi by produceState(emptyList<it.mybudget.core.budget.BudgetView>(), revisione) {
+        value = withContext(Dispatchers.IO) { budget?.budgets(dataOggi, includeInactive = false).orEmpty() }
+    }
+    val budgetPerCategoria = remember(budgetAttivi) {
+        budgetAttivi.filter { it.categoryId != null }.associateBy { it.categoryId }
+    }
     val precedente = remember(periodo) { periodo.previous(dataOggi) }
     val riepilogoPrima by produceState<HomeSummary?>(
         initialValue = null,
@@ -431,6 +440,23 @@ fun HomeScreen(
                         }
                     }
 
+                    // Il tetto su tutte le uscite, se c'e', sopra le categorie.
+                    val complessivo = budgetAttivi.firstOrNull { it.categoryId == null }
+                    if (!entrate && complessivo != null) {
+                        item(key = "budget_totale") {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(complessivo.name, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(8.dp))
+                                    BarraBudget(complessivo)
+                                }
+                            }
+                        }
+                    }
+
                     fette.forEachIndexed { posto, fetta ->
                         val chiave = fetta.categoryId ?: "senza"
                         item(key = chiave) {
@@ -438,6 +464,7 @@ fun HomeScreen(
                                 fetta = fetta,
                                 posizione = posto,
                                 totale = totale,
+                                budget = if (entrate) null else budgetPerCategoria[fetta.categoryId],
                                 onClick = { categoriaAperta = fetta },
                             )
                         }
@@ -1155,6 +1182,8 @@ private fun RigaCategoria(
     /** Il posto che occupa nell'elenco: da li' esce il colore, quando non ne ha uno. */
     posizione: Int,
     totale: Long,
+    /** Il budget di questa categoria, se ne ha uno: aggiunge la sua barra sotto. */
+    budget: it.mybudget.core.budget.BudgetView? = null,
     onClick: () -> Unit,
 ) {
     val quota by animateFloatAsState(fetta.share(totale), label = "quota")
@@ -1197,6 +1226,10 @@ private fun RigaCategoria(
                     Modifier.fillMaxWidth(quota).height(4.dp)
                         .clip(RoundedCornerShape(2.dp)).background(tinta)
                 )
+            }
+            if (budget != null) {
+                Spacer(Modifier.height(10.dp))
+                BarraBudget(budget)
             }
         }
     }
