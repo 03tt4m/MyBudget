@@ -74,7 +74,7 @@ class AppContainer(context: Context) {
     val search: SearchService by lazy { SearchService(db, ledgerId) }
     val sync: SyncFactory by lazy { SyncFactory(db, auth, piattaforma = "android") }
     val backup: it.mybudget.core.export.BackupService by lazy { it.mybudget.core.export.BackupService(db, ledgerId) }
-    val stats: it.mybudget.core.stats.StatsService by lazy { it.mybudget.core.stats.StatsService(db, ledgerId, exchangeRates) }
+    val stats: it.mybudget.core.stats.StatsService by lazy { it.mybudget.core.stats.StatsService(db, ledgerId) }
 
     private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

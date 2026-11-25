@@ -12,6 +12,31 @@ minore per funzionalità nuove o un giro di correzioni, patch per un
 aggiustamento singolo e piccolo.
 
 ---
+## v2.0.0 — in lavorazione
+
+Integrità dei dati prima di tutto: su Firestore solo campi e collezioni
+facoltativi e additivi; ogni passo deve passare la prova di round-trip
+sull'export reale (`ExportRealeRoundTripTest`, variabile `MYBUDGET_EXPORT`),
+che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.txt`.
+
+- **Cambio valuta, una regola sola** (Android e Windows). I movimenti tengono
+  il controvalore fissato quando sono stati scritti (`amount_base`): le
+  statistiche non lo ricalcolano più con il tasso che il dispositivo ha in
+  cache. I saldi si convertono al tasso del giorno. Un tasso vale al massimo
+  5 giorni (fine settimana e festivi BCE); prima la cache restituiva un tasso
+  qualunque e non si riscaricava più, per cui ogni dispositivo restava con il
+  primo tasso visto. Il grafico del patrimonio scarica i tassi di fine mese
+  che mancano. `TassiInCache` (lettura e conversione) è separato da
+  `ExchangeRateService` (rete).
+- **Niente più dollari sommati come euro**: una riga in valuta estera senza
+  controvalore lo prende dal tasso del giorno; se non c'è nessun tasso noto il
+  movimento non si salva (prima si scriveva l'importo estero come base). La
+  griglia di Windows non scrive più l'importo digitato nel conto estero
+  quando manca il tasso. Export, avvisi e budget convertono i saldi esteri.
+  Nei dati reali c'è una sola riga storica non convertita (un giroconto di
+  1,56 USD del 12/8/2022, escluso dai totali): non viene toccata.
+
+---
 ## v1.2.7 — 2026-09-10
 
 Aggiornamento completo con risoluzione di tutti i punti in `DaRisolvere_MyBudget.txt`:

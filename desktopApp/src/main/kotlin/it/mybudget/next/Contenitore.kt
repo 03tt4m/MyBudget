@@ -73,7 +73,7 @@ class Contenitore(
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val esportazione: ExportService by lazy { ExportService(db, ledgerId) }
     val backup: BackupService by lazy { BackupService(db, ledgerId) }
-    val statistiche: StatsService by lazy { StatsService(db, ledgerId, tassi) }
+    val statistiche: StatsService by lazy { StatsService(db, ledgerId) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val ricerca: SearchService by lazy { SearchService(db, ledgerId) }
     val ricorrenze: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }

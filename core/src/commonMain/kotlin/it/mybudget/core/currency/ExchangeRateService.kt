@@ -31,6 +31,10 @@ private data class FrankfurterResponse(
  * scriva a mano nella valuta base - e' il caso che [it.mybudget.core.txn.LineDraft]
  * gia' prevede, perche' `amountBase` e' indipendente da `amount` fin
  * dall'inizio.
+ *
+ * Qui c'e' solo cio' che va in rete; leggere e convertire con i tassi gia'
+ * scaricati e' compito di [TassiInCache], che non ha bisogno di un client HTTP
+ * e si puo' dare a chiunque scriva movimenti.
  */
 class ExchangeRateService(
     private val db: MyBudgetDb,
@@ -38,94 +42,41 @@ class ExchangeRateService(
     private val now: () -> Long = ::oraDiSistema,
 ) {
 
-    /** Il decimali con cui si scrive una valuta: 0 per lo yen, 2 per quasi tutte le altre. */
-    fun decimalsOf(currency: String): Int =
-        db.currencyQueries.selectCurrencyByCode(currency).executeAsOneOrNull()?.decimals?.toInt() ?: 2
+    /** La cache, che si legge senza rete: e' cio' che usano saldi e movimenti. */
+    val cache = TassiInCache(db)
 
-    /** Il tasso gia' in cache non oltre [date], senza toccare la rete. Supporta tassi inversi e fallback al più recente. */
-    fun cached(date: LocalDate, from: String, to: String): Double? {
-        if (from == to) return 1.0
-        val epochDays = date.toEpochDays().toLong()
-        val diretto = db.currencyQueries.rateOn(epochDays, from, to).executeAsOneOrNull()?.rate
-        if (diretto != null && diretto > 0.0) return diretto
-        val inverso = db.currencyQueries.rateOn(epochDays, to, from).executeAsOneOrNull()?.rate
-        if (inverso != null && inverso > 0.0) return 1.0 / inverso
+    fun decimalsOf(currency: String): Int = cache.decimalsOf(currency)
 
-        // Fallback: tasso più recente disponibile nel database
-        val ultimoDiretto = db.currencyQueries.rateOn(Long.MAX_VALUE, from, to).executeAsOneOrNull()?.rate
-        if (ultimoDiretto != null && ultimoDiretto > 0.0) return ultimoDiretto
-        val ultimoInverso = db.currencyQueries.rateOn(Long.MAX_VALUE, to, from).executeAsOneOrNull()?.rate
-        if (ultimoInverso != null && ultimoInverso > 0.0) return 1.0 / ultimoInverso
+    /** Vedi [TassiInCache.cached]. */
+    fun cached(date: LocalDate, from: String, to: String): Double? = cache.cached(date, from, to)
 
-        return null
-    }
+    /** Vedi [TassiInCache.valido]. */
+    fun valido(date: LocalDate, from: String, to: String): Double? = cache.valido(date, from, to)
 
     /**
-     * Il tasso alla data indicata: dalla cache se c'e' gia', scaricato e messo
-     * in cache altrimenti. Nullo se manca la cache e non si riesce a
-     * scaricarlo - offline, o perche' la BCE non pubblica quella valuta.
+     * Il tasso alla data indicata: dalla cache se e' [valido], scaricato e
+     * messo in cache altrimenti. Offline, o per una valuta che la BCE non
+     * pubblica, ripiega sull'ultimo tasso visto; nullo se non ce n'e' nessuno.
      */
     suspend fun rate(date: LocalDate, from: String, to: String): Double? {
-        cached(date, from, to)?.let { return it }
-
-        var scaricato = runCatching { scarica(date, from, to) }.getOrNull()
-        if (scaricato != null) {
-            db.currencyQueries.upsertRate(
-                Exchange_rate(
-                    rate_date = date.toEpochDays().toLong(),
-                    from_currency = from,
-                    to_currency = to,
-                    rate = scaricato,
-                    source = "ECB",
-                    fetched_at = now(),
-                )
-            )
-            return scaricato
-        }
-
-        // Prova l'inverso via API se Frankfurter supporta la valuta base inversa
-        val scaricatoInverso = runCatching { scarica(date, to, from) }.getOrNull()
-        if (scaricatoInverso != null && scaricatoInverso > 0.0) {
-            db.currencyQueries.upsertRate(
-                Exchange_rate(
-                    rate_date = date.toEpochDays().toLong(),
-                    from_currency = to,
-                    to_currency = from,
-                    rate = scaricatoInverso,
-                    source = "ECB",
-                    fetched_at = now(),
-                )
-            )
-            return 1.0 / scaricatoInverso
-        }
-
-        return null
+        valido(date, from, to)?.let { return it }
+        runCatching { scarica(date, from, to) }.getOrNull()?.let { return it }
+        // Frankfurter non conosce tutte le basi: si prova la direzione opposta.
+        runCatching { scarica(date, to, from) }.getOrNull()?.takeIf { it > 0.0 }?.let { return 1.0 / it }
+        return cache.ultimoNoto(from, to)
     }
 
-    /**
-     * Scarica e memorizza in cache i tassi attuali per un insieme di valute estere verso la valuta base.
-     */
-    suspend fun aggiornaTassiValute(valute: Set<String>, base: String = "EUR", data: LocalDate = it.mybudget.core.home.oggi()) {
-        for (v in valute) {
-            if (v != base) {
-                runCatching { rate(data, v, base) }
-            }
-        }
+    /** Si assicura che per ogni data e valuta ci sia un tasso valido verso [base]. */
+    suspend fun assicura(date: Collection<LocalDate>, valute: Set<String>, base: String) {
+        for (d in date) for (v in valute) if (v != base) runCatching { rate(d, v, base) }
     }
 
-    /**
-     * Converte un importo, in unita' minime, da una valuta all'altra.
-     *
-     * Le due valute possono avere un numero diverso di decimali - lo yen non
-     * ne ha, l'euro ne ha due - quindi non basta moltiplicare i minor: si
-     * passa dall'unita' intera della valuta di partenza.
-     */
-    fun convert(amountMinor: Long, rate: Double, from: String, to: String): Long {
-        if (from == to) return amountMinor
-        val maggiore = amountMinor.toDouble() / potenzaDieci(decimalsOf(from))
-        val convertito = maggiore * rate
-        return kotlin.math.round(convertito * potenzaDieci(decimalsOf(to))).toLong()
-    }
+    /** I tassi di oggi (o di [data]) per le valute estere verso [base]. */
+    suspend fun aggiornaTassiValute(valute: Set<String>, base: String = "EUR", data: LocalDate = it.mybudget.core.home.oggi()) =
+        assicura(listOf(data), valute, base)
+
+    fun convert(amountMinor: Long, rate: Double, from: String, to: String): Long =
+        cache.convert(amountMinor, rate, from, to)
 
     private suspend fun scarica(date: LocalDate, from: String, to: String): Double? {
         val response = http.get("$BASE/$date") {
@@ -134,13 +85,21 @@ class ExchangeRateService(
         }
         if (response.status.value !in 200..299) return null
         val body: FrankfurterResponse = response.body()
-        return body.rates[to]
-    }
-
-    private fun potenzaDieci(decimali: Int): Double {
-        var p = 1.0
-        repeat(decimali) { p *= 10 }
-        return p
+        val tasso = body.rates[to]?.takeIf { it > 0.0 } ?: return null
+        // Si salva con la data a cui la BCE l'ha pubblicato, non con quella
+        // chiesta: di sabato arriva il tasso del venerdi', e vale da venerdi'.
+        val pubblicato = runCatching { LocalDate.parse(body.date) }.getOrNull()?.takeIf { it <= date } ?: date
+        db.currencyQueries.upsertRate(
+            Exchange_rate(
+                rate_date = pubblicato.toEpochDays().toLong(),
+                from_currency = from,
+                to_currency = to,
+                rate = tasso,
+                source = "ECB",
+                fetched_at = now(),
+            )
+        )
+        return tasso
     }
 
     private companion object {

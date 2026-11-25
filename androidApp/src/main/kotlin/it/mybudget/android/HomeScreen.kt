@@ -223,9 +223,15 @@ fun HomeScreen(
         intervallo, revisione, sezione,
     ) {
         withContext(Dispatchers.IO) {
-            value = if (sezione == Sezione.PATRIMONIO)
-                conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
-            else emptyList<PatrimonioPunto>()
+            if (sezione != Sezione.PATRIMONIO) {
+                value = emptyList()
+                return@withContext
+            }
+            val fino = minOf(intervallo.to, dataOggi)
+            // Prima con i tassi che ci sono, poi con quelli scaricati: offline
+            // il grafico c'e' subito, e non aspetta una rete che non risponde.
+            value = conti.andamento(fino, mesi = 12)
+            value = conti.andamentoConTassi(fino, mesi = 12)
         }
     }
 
