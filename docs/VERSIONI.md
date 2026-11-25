@@ -47,6 +47,18 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   sezioni (Movimenti, Calendario). Windows: "Griglia" e "Cerca" diventano
   Movimenti (Tabella/Cerca); "Gestione" si divide in Conti, Categorie, Tag e
   persone, Impostazioni (con Rimborsi storici).
+- **Sincronizzazione in sottofondo** (`CoordinatoreSync` nel core): un solo
+  punto da cui parte ogni giro, uno alla volta. Prima pulsante, giro dopo le
+  scritture e lavoro periodico potevano girare insieme sullo stesso database.
+  Un giro chiesto mentre un altro è in corso aspetta quello; una scrittura
+  nuova rimanda solo l'attesa, mai un giro già partito.
+- **Indicatore discreto in alto** con stato e ora dell'ultimo giro riuscito
+  (tocco = sincronizza). Niente più schermata finale: su Windows la X chiude
+  subito la finestra e, se c'è da sincronizzare, MyBudget resta nell'area di
+  notifica finché il giro finisce (al massimo 3 minuti); su Android il
+  pulsante avvia un lavoro di sistema accelerato che continua anche ad app
+  chiusa. Un giro interrotto riprende al successivo: coda in uscita e
+  segnalibri di lettura stanno nel database e avanzano un lotto alla volta.
 
 ---
 ## v1.2.7 — 2026-09-10

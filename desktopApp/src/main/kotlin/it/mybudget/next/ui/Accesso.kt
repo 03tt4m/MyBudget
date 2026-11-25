@@ -117,22 +117,7 @@ fun PannelloAccount(
         Spacer(Modifier.height(8.dp))
         if (email != null) {
             Text(email, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            TextButton(onClick = { sync.sincronizza() }, enabled = !sync.inCorso) {
-                if (sync.inCorso) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                else Text("Sincronizza", style = MaterialTheme.typography.labelMedium)
-            }
-            sync.esito?.let { esito ->
-                val errore = esito.errore
-                Text(
-                    when {
-                        errore != null -> "Sync non riuscita"
-                        !esito.qualcosaEFatto -> "Allineato"
-                        else -> "↑${esito.spedite} ↓${esito.ricevute}" + if (esito.inCoda > 0) " · ${esito.inCoda} in coda" else ""
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (errore != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // L'indicatore discreto con stato e ora sta in alto (Guscio).
             if (sync.bloccate.isNotEmpty()) {
                 Text(
                     "${sync.bloccate.size} ferme", Modifier.clickable { mostraBloccate = true },
@@ -156,8 +141,11 @@ fun PannelloAccount(
 /** L'esito della sincronizzazione, per esteso, quando c'è qualcosa da dire. */
 @Composable
 fun MessaggioSync(sync: StatoSync, onForzaComeBase: () -> Unit) {
+    // Solo il caso su cui c'è qualcosa da decidere: gli altri errori li dice
+    // l'indicatore in alto, senza un riquadro che copre la schermata.
     val errore = sync.esito?.errore ?: return
     val conflittoArchivio = errore.contains("Questo account usa già un altro archivio")
+    if (!conflittoArchivio) return
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)).padding(12.dp),

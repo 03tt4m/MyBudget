@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -36,8 +37,12 @@ import it.mybudget.next.ui.TemaMyBudget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TITOLO_FINESTRA = "MyBudget"
+
+/** Quanto si aspetta, a finestra chiusa, che la sincronizzazione finisca. */
+private const val MASSIMA_ATTESA_CHIUSURA = 3 * 60 * 1000L
 
 fun main() = application {
     // La finestra si apre subito; il database e lo store si preparano fuori
@@ -55,9 +60,10 @@ fun main() = application {
     // la X della finestra deve chiederlo, non chiudere e basta.
     var contenutoNonSalvato by remember { mutableStateOf(false) }
     var confermaChiusura by remember { mutableStateOf(false) }
-    // Vero mentre si sincronizza prima di uscire: il computer resta acceso
-    // finché non si chiude la finestra, ed è il momento buono per non
-    // lasciare niente indietro in coda.
+    // Vero dopo la X: la finestra sparisce subito e, se c'è da sincronizzare,
+    // il processo resta vivo nell'area di notifica finché il giro non finisce.
+    // Prima si restava davanti a una schermata "Sincronizzazione prima di
+    // uscire…" ad aspettare.
     var chiudendo by remember { mutableStateOf(false) }
     val scopeChiusura = rememberCoroutineScope()
 
@@ -70,7 +76,10 @@ fun main() = application {
                 withContext(Dispatchers.IO) {
                     c.salvaSnapshot()
                     if (c.sync.configurata) {
-                        runCatching { c.sync.sincronizza(deviceId = c.idDispositivo, etichetta = c.etichettaDispositivo) }
+                        // Se un giro è già in corso si aspetta quello. Un limite
+                        // comunque: la rete appesa non deve tenere il processo
+                        // vivo per sempre, e quello che resta riparte al prossimo avvio.
+                        withTimeoutOrNull(MASSIMA_ATTESA_CHIUSURA) { runCatching { c.coordinatoreSync.sincronizza() } }
                     }
                 }
             }
@@ -78,7 +87,12 @@ fun main() = application {
         }
     }
 
+    if (chiudendo) {
+        Tray(icon = painterResource("icon.png"), tooltip = "MyBudget: sincronizzazione in corso…")
+    }
+
     Window(
+        visible = !chiudendo,
         onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
         state = rememberWindowState(width = 1360.dp, height = 860.dp),
         title = TITOLO_FINESTRA,
@@ -93,7 +107,6 @@ fun main() = application {
             Surface(Modifier.fillMaxSize()) {
                 val pronto = contenitore
                 when {
-                    chiudendo -> Attesa("Sincronizzazione prima di uscire…")
                     pronto == null -> Attesa(null)
                     else -> Radice(
                         c = pronto, preferenze = preferenze, sistema = sistema,
@@ -146,12 +159,6 @@ private fun Radice(
 
     // Un giro all'accesso: lo storico importato da qui deve arrivare sul telefono.
     LaunchedEffect(sessione != null) { if (sessione != null) sync.sincronizza() }
-    // I giri automatici dopo ogni scrittura riferiscono il loro esito qui.
-    LaunchedEffect(Unit) {
-        c.reportSyncFlow.collect { report ->
-            if (report != null) { sync.esito = report; sync.aggiorna() }
-        }
-    }
 
     fun accedi() {
         accessoInCorso = true

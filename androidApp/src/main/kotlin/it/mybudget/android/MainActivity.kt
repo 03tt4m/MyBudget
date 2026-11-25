@@ -195,7 +195,7 @@ private fun Root(
 
     // Dopo una scrittura fatta dall'utente: le schermate si aggiornano da sole,
     // resta da far partire la sincronizzazione.
-    fun dopoScrittura() = container.autoSync.segnala()
+    fun dopoScrittura() = container.dopoScrittura()
     fun eliminaTransazioni(ids: Set<String>) {
         ids.forEach { container.transactions.delete(it) }
         dopoScrittura()
@@ -224,33 +224,16 @@ private fun Root(
         }
     }
 
-    // La sincronizzazione: un compito lungo che si lancia da una schermata ma
-    // vive qui, come l'accesso. Il risultato resta visibile finche' non se ne
-    // fa un altro: "riuscita" che sparisce dopo un secondo non la legge nessuno.
-    var syncInCorso by remember { mutableStateOf(false) }
-    var esitoSync by remember { mutableStateOf<SyncReport?>(null) }
+    // La sincronizzazione vive nel coordinatore dell'app e gira come lavoro
+    // di sistema: chiudere l'app a meta' giro non la interrompe. Qui si
+    // guarda soltanto com'e' messa, per l'indicatore in alto.
+    val indicatoreSync by container.coordinatoreSync.stato.collectAsState()
+    val syncInCorso = indicatoreSync.inCorso
+    val esitoSync = indicatoreSync.ultimoEsito
+    // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
+    LaunchedEffect(esitoSync) { if (esitoSync != null) revisioneLocale++ }
 
-    fun sincronizza() {
-        if (syncInCorso) return
-        syncInCorso = true
-        scope.launch {
-            try {
-                esitoSync = container.sync.sincronizza(
-                    deviceId = preferenze.idDispositivo,
-                    etichetta = android.os.Build.MODEL,
-                )
-                // Anche il giro chiesto a mano fa da freno a quelli automatici:
-                // sincronizzare e chiudere subito l'app non deve valere due giri.
-                preferenze.ultimoGiro = System.currentTimeMillis()
-            } catch (e: Exception) {
-                esitoSync = SyncReport(errore = e.message ?: "Errore sincronizzazione")
-            } finally {
-                syncInCorso = false
-                // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
-                revisioneLocale++
-            }
-        }
-    }
+    fun sincronizza() = SyncWorker.adesso(contesto)
 
     // Il giro all'apertura, quando lo si e' chiesto.
     LaunchedEffect(container.sync.configurata) {
@@ -455,7 +438,7 @@ private fun Root(
                 revisione = revisione,
                 periodo = periodo,
                 onPeriodoCambia = { periodo = it },
-                syncInCorso = syncInCorso,
+                sync = indicatoreSync.takeIf { container.sync.configurata },
                 onSincronizza = { sincronizza() },
                 onCerca = { posizione = posizione.vai(SezioneMenu.MOVIMENTI) },
                 onCalendario = { posizione = posizione.vai(SezioneMenu.CALENDARIO) },

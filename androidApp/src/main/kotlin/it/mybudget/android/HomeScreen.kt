@@ -123,7 +123,7 @@ fun HomeScreen(
     revisione: Int,
     periodo: PeriodSelection,
     onPeriodoCambia: (PeriodSelection) -> Unit,
-    syncInCorso: Boolean = false,
+    sync: it.mybudget.core.sync.IndicatoreSync? = null,
     onSincronizza: (() -> Unit)? = null,
     onCerca: () -> Unit,
     onCalendario: () -> Unit = {},
@@ -308,7 +308,7 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize()) {
             BarraSuperiore(
                 titolo = "MyBudget",
-                syncInCorso = syncInCorso,
+                sync = sync,
                 onSincronizza = onSincronizza,
                 azioni = {
                     IconButton(onClick = onCalendario) {

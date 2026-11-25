@@ -46,27 +46,30 @@ class SyncWorker(
         val app = applicationContext as? MyBudgetApp ?: return Result.success()
         val preferenze = Preferenze(applicationContext)
         val allaChiusura = inputData.getBoolean(PERCHE_CHIUSURA, false)
+        val chiestoAMano = inputData.getBoolean(PERCHE_A_MANO, false)
 
         // La ragione puo' essere stata spenta mentre il lavoro era in coda:
         // spegnere annulla quello periodico, ma uno gia' partito arriva fin
         // qui lo stesso, e un giro di rete non chiesto e' esattamente cio' che
         // si e' appena chiesto di non fare.
-        val chiesto =
-            if (allaChiusura) preferenze.syncAllaChiusura else preferenze.cadenzaSync.attiva
+        val chiesto = when {
+            chiestoAMano -> true
+            allaChiusura -> preferenze.syncAllaChiusura
+            else -> preferenze.cadenzaSync.attiva
+        }
         if (!chiesto) return Result.success()
         if (!app.container.sync.configurata) return Result.success()
 
         // Il freno. Chi apre e chiude l'app dieci volte in un quarto d'ora ha
         // fatto una cosa sola: dieci giri per portarla via sono nove sprecati,
         // e nove volte due scritture di servizio che non portano niente.
+        // Chi preme il pulsante invece lo vuole adesso.
         val adesso = System.currentTimeMillis()
-        if (adesso - preferenze.ultimoGiro < MINIMO_FRA_I_GIRI) return Result.success()
+        if (!chiestoAMano && adesso - preferenze.ultimoGiro < MINIMO_FRA_I_GIRI) return Result.success()
 
-        val esito = app.container.sync.sincronizza(
-            deviceId = preferenze.idDispositivo,
-            etichetta = android.os.Build.MODEL,
-        )
-        preferenze.ultimoGiro = System.currentTimeMillis()
+        // Dal coordinatore: se un giro e' gia' in corso nell'app si aspetta
+        // quello, invece di farne partire un secondo sullo stesso database.
+        val esito = app.container.coordinatoreSync.sincronizza()
         preferenze.esitoSyncAutomatica = EsitoSyncAutomatica(
             quando = System.currentTimeMillis(),
             riuscita = esito.riuscita,
@@ -82,6 +85,8 @@ class SyncWorker(
         private const val LAVORO = "sincronizzazione"
         private const val LAVORO_CHIUSURA = "sincronizzazione-chiusura"
         private const val PERCHE_CHIUSURA = "alla_chiusura"
+        private const val PERCHE_A_MANO = "a_mano"
+        private const val LAVORO_ORA = "sincronizzazione-ora"
 
         /** Cinque minuti: sotto, due giri di seguito non hanno niente di nuovo da dirsi. */
         private const val MINIMO_FRA_I_GIRI = 5 * 60 * 1000L
@@ -155,6 +160,23 @@ class SyncWorker(
             WorkManager.getInstance(context).enqueueUniqueWork(
                 LAVORO_CHIUSURA, ExistingWorkPolicy.REPLACE, richiesta,
             )
+        }
+
+        /**
+         * Un giro adesso, chiesto con il pulsante o all'apertura.
+         *
+         * Un lavoro di sistema e non una coroutine della schermata: se l'app
+         * si chiude a meta' giro, il giro continua finche' non ha finito.
+         * Accelerato, cosi' parte subito; `KEEP` perche' due tocchi di fila
+         * sono una richiesta sola.
+         */
+        fun adesso(context: Context) {
+            val richiesta = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInputData(workDataOf(PERCHE_A_MANO to true))
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(LAVORO_ORA, ExistingWorkPolicy.KEEP, richiesta)
         }
 
         /**

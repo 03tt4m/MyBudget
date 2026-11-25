@@ -1,7 +1,6 @@
 package it.mybudget.android
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.mybudget.core.sync.IndicatoreSync
+import it.mybudget.ui.IndicatoreSincronizzazione
 import it.mybudget.ui.SezioneMenu
 
 /**
@@ -64,7 +64,8 @@ data class Posizione(
 fun BarraSuperiore(
     titolo: String,
     onIndietro: (() -> Unit)? = null,
-    syncInCorso: Boolean = false,
+    /** Lo stato della sincronizzazione, per l'indicatore discreto a destra del titolo. */
+    sync: IndicatoreSync? = null,
     onSincronizza: (() -> Unit)? = null,
     azioni: @Composable () -> Unit = {},
 ) {
@@ -88,21 +89,7 @@ fun BarraSuperiore(
             fontWeight = FontWeight.Bold,
         )
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (onSincronizza != null) {
-                if (syncInCorso) {
-                    Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp)
-                    }
-                } else {
-                    IconButton(onClick = onSincronizza, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            Icons.Rounded.Sync,
-                            contentDescription = "Sincronizza adesso",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
+            if (sync != null && onSincronizza != null) IndicatoreSincronizzazione(sync, onSincronizza)
             azioni()
         }
     }

@@ -190,7 +190,7 @@ class Preferenze(context: Context) {
      * Acceso di partenza: e' quello che si aspetta chi ha appena segnato una
      * spesa e vuole vederla sull'altro dispositivo senza premere niente. Non
      * parte all'istante ma dopo qualche secondo di quiete - vedi
-     * `AutoSyncTrigger` nel core - cosi' otto spese segnate una via l'altra
+     * `CoordinatoreSync.segnala` nel core - cosi' otto spese segnate una via l'altra
      * restano un giro solo e non otto.
      */
     var syncDopoOgniOperazione: Boolean
@@ -205,6 +205,11 @@ class Preferenze(context: Context) {
      * dieci volte in un quarto d'ora ha fatto una cosa sola, e dieci giri di
      * rete per portarla via sono nove sprecati.
      */
+    /** Fine dell'ultimo giro riuscito: l'ora che l'indicatore in alto mostra. */
+    var ultimaSyncRiuscita: Long?
+        get() = prefs.getLong(SYNC_ULTIMA_RIUSCITA, 0L).takeIf { it > 0L }
+        set(valore) = prefs.edit().putLong(SYNC_ULTIMA_RIUSCITA, valore ?: 0L).apply()
+
     var ultimoGiro: Long
         get() = prefs.getLong(SYNC_ULTIMO_GIRO, 0L)
         set(valore) = prefs.edit().putLong(SYNC_ULTIMO_GIRO, valore).apply()
@@ -254,6 +259,7 @@ private const val COLORE_SISTEMA = "colore_di_sistema_v2"
         private const val SYNC_CHIUSURA = "sync_alla_chiusura"
         private const val SYNC_DOPO_OPERAZIONE = "sync_dopo_operazione"
         private const val SYNC_ULTIMO_GIRO = "sync_ultimo_giro"
+        private const val SYNC_ULTIMA_RIUSCITA = "sync_ultima_riuscita"
         private const val SYNC_ULTIMO = "sync_ultimo_automatico"
         private const val SYNC_ULTIMO_OK = "sync_ultimo_automatico_ok"
         private const val SYNC_ULTIMO_TESTO = "sync_ultimo_automatico_testo"

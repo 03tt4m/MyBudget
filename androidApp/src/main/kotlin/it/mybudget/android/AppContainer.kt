@@ -18,7 +18,7 @@ import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.search.SearchService
-import it.mybudget.core.sync.AutoSyncTrigger
+import it.mybudget.core.sync.CoordinatoreSync
 import it.mybudget.core.sync.SyncFactory
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.txn.SuggestionService
@@ -35,7 +35,7 @@ import kotlinx.coroutines.SupervisorJob
  * Niente libreria di iniezione: gli oggetti da tenere insieme sono cinque, e
  * un contenitore scritto a mano si legge in trenta secondi.
  */
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     // Lo stesso file di sempre (`mybudget.db`): openDatabase non si usa solo
     // perche' qui serve anche il driver, per ascoltarne le scritture.
@@ -79,17 +79,33 @@ class AppContainer(context: Context) {
     private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
+     * L'unico punto da cui parte una sincronizzazione: pulsante, scritture,
+     * lavoro periodico e chiusura passano tutti da qui, un giro alla volta.
+     * Vive nello scope dell'app, non in quello di una schermata.
+     */
+    val coordinatoreSync: CoordinatoreSync by lazy {
+        val preferenze = Preferenze(context)
+        CoordinatoreSync(
+            scope = scopeSync,
+            ultimaRiuscita = preferenze.ultimaSyncRiuscita,
+            ricordaRiuscita = { preferenze.ultimaSyncRiuscita = it },
+        ) { forza ->
+            if (!sync.configurata) SyncReport(errore = "Accedi con Google per sincronizzare.")
+            else sync.sincronizza(
+                deviceId = preferenze.idDispositivo,
+                etichetta = android.os.Build.MODEL,
+                forzaLocaleComeBase = forza,
+            ).also { preferenze.ultimoGiro = System.currentTimeMillis() }
+        }
+    }
+
+    /**
      * Chiamato dopo ogni salvataggio che conta - un movimento, un conto, una
      * categoria - per far partire da sola la sincronizzazione poco dopo,
      * invece di aspettare il pulsante o il lavoro periodico.
      */
-    val autoSync: AutoSyncTrigger by lazy {
-        val preferenze = Preferenze(context)
-        AutoSyncTrigger(scopeSync) {
-            if (preferenze.syncDopoOgniOperazione && sync.configurata) {
-                sync.sincronizza(deviceId = preferenze.idDispositivo, etichetta = android.os.Build.MODEL)
-            } else SyncReport()
-        }
+    fun dopoScrittura() {
+        if (Preferenze(context).syncDopoOgniOperazione && sync.configurata) coordinatoreSync.segnala()
     }
 
     /**

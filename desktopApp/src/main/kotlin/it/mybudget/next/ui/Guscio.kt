@@ -113,6 +113,9 @@ fun Guscio(
         }
 
         Column(Modifier.fillMaxSize()) {
+            if (email != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                it.mybudget.ui.IndicatoreSincronizzazione(sync.indicatore, onSincronizza = { sync.sincronizza() })
+            }
             MessaggioSync(sync, onForzaComeBase = { sync.sincronizza(forzaLocaleComeBase = true) })
             Box(Modifier.fillMaxSize()) {
                 val apriMovimento = { id: String -> editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) }
