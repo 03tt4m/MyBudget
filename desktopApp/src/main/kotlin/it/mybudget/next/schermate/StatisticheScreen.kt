@@ -201,239 +201,64 @@ fun StatisticheScreen(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // Header Superiore Responsivo
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 14.dp)) {
-                val compatto = maxWidth < 1120.dp
-                if (compatto) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Spacer(Modifier.width(1.dp))
-                            Button(onClick = ::copiaReportNegliAppunti) {
-                                Text("Copia report", maxLines = 1, softWrap = false)
-                            }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TipoPeriodoStats.entries.forEach { p ->
-                                FilterChip(
-                                    selected = p == tipoPeriodo,
-                                    onClick = { tipoPeriodo = p; messaggioCopia = null },
-                                    label = { Text(p.etichetta, maxLines = 1, softWrap = false) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                )
-                            }
-                            FilterChip(
-                                selected = includiGiroconti,
-                                onClick = { includiGiroconti = !includiGiroconti; messaggioCopia = null },
-                                label = { Text(if (includiGiroconti) "Giroconti inclusi" else "Giroconti esclusi", maxLines = 1, softWrap = false) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ),
-                            )
+            // Intestazione: il periodo grande con le frecce, a destra come sceglierlo.
+            Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val navigabile = tipoPeriodo == TipoPeriodoStats.MESE || tipoPeriodo == TipoPeriodoStats.ANNO
+                    val inCorso = when (tipoPeriodo) {
+                        TipoPeriodoStats.MESE -> meseSelezionato == dataOggi.month.ordinal + 1 && annoSelezionato == dataOggi.year
+                        TipoPeriodoStats.ANNO -> annoInteroSelezionato == dataOggi.year
+                        else -> true
+                    }
+                    fun sposta(verso: Int) {
+                        if (tipoPeriodo == TipoPeriodoStats.ANNO) annoInteroSelezionato += verso
+                        else {
+                            val indice = annoSelezionato * 12 + (meseSelezionato - 1) + verso
+                            annoSelezionato = indice / 12
+                            meseSelezionato = indice % 12 + 1
                         }
                     }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Spacer(Modifier.width(1.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TipoPeriodoStats.entries.forEach { p ->
-                                FilterChip(
-                                    selected = p == tipoPeriodo,
-                                    onClick = { tipoPeriodo = p; messaggioCopia = null },
-                                    label = { Text(p.etichetta, maxLines = 1, softWrap = false) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                )
-                            }
-
-                            FilterChip(
-                                selected = includiGiroconti,
-                                onClick = { includiGiroconti = !includiGiroconti; messaggioCopia = null },
-                                label = { Text(if (includiGiroconti) "Giroconti inclusi" else "Giroconti esclusi", maxLines = 1, softWrap = false) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ),
-                            )
-
-                            Spacer(Modifier.width(12.dp))
-                            Button(onClick = ::copiaReportNegliAppunti) {
-                                Text("Copia report", maxLines = 1, softWrap = false)
-                            }
-                        }
-                    }
+                    it.mybudget.next.ui.NavigazionePeriodo(
+                        nome = etichettaPeriodo,
+                        indietro = if (navigabile) ({ sposta(-1) }) else null,
+                        avanti = if (navigabile && !inCorso) ({ sposta(1) }) else null,
+                        oggi = if (navigabile && !inCorso) ({
+                            meseSelezionato = dataOggi.month.ordinal + 1
+                            annoSelezionato = dataOggi.year
+                            annoInteroSelezionato = dataOggi.year
+                        }) else null,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.OutlinedButton(onClick = ::copiaReportNegliAppunti) { Text("Copia report") }
                 }
-            }
-
-            // Sottobarra interattiva per Mese / Anno / Personalizzato
-            if (tipoPeriodo == TipoPeriodoStats.MESE || tipoPeriodo == TipoPeriodoStats.ANNO || tipoPeriodo == TipoPeriodoStats.PERSONALIZZATO) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)),
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when (tipoPeriodo) {
-                            TipoPeriodoStats.MESE -> {
-                                val nomeMese = Period.mese(meseSelezionato).replaceFirstChar { it.uppercase() }
-                                val eMeseCorrente = (meseSelezionato == dataOggi.month.ordinal + 1 && annoSelezionato == dataOggi.year)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(
-                                        onClick = {
-                                            if (meseSelezionato == 1) {
-                                                if (annoSelezionato > 2015) {
-                                                    annoSelezionato--
-                                                    meseSelezionato = 12
-                                                }
-                                            } else {
-                                                meseSelezionato--
-                                            }
-                                        }
-                                    ) { Text("‹", style = MaterialTheme.typography.titleLarge) }
-
-                                    SelettoreDropdown(
-                                        valore = nomeMese,
-                                        etichetta = "Mese",
-                                        aperto = menuMese,
-                                        onApri = { menuMese = true },
-                                        onChiudi = { menuMese = false },
-                                        modifier = Modifier.width(180.dp),
-                                    ) {
-                                        (1..12).forEach { m ->
-                                            DropdownMenuItem(
-                                                text = { Text(Period.mese(m).replaceFirstChar { it.uppercase() }) },
-                                                onClick = {
-                                                    meseSelezionato = m
-                                                    menuMese = false
-                                                },
-                                            )
-                                        }
-                                    }
-
-                                    SelettoreDropdown(
-                                        valore = annoSelezionato.toString(),
-                                        etichetta = "Anno",
-                                        aperto = menuAnno,
-                                        onApri = { menuAnno = true },
-                                        onChiudi = { menuAnno = false },
-                                        modifier = Modifier.width(110.dp),
-                                    ) {
-                                        (dataOggi.year downTo 2015).forEach { y ->
-                                            DropdownMenuItem(
-                                                text = { Text(y.toString()) },
-                                                onClick = {
-                                                    annoSelezionato = y
-                                                    menuAnno = false
-                                                },
-                                            )
-                                        }
-                                    }
-
-                                    TextButton(
-                                        onClick = {
-                                            if (meseSelezionato == 12) {
-                                                annoSelezionato++
-                                                meseSelezionato = 1
-                                            } else {
-                                                meseSelezionato++
-                                            }
-                                        }
-                                    ) { Text("›", style = MaterialTheme.typography.titleLarge) }
-
-                                    if (!eMeseCorrente) {
-                                        TextButton(onClick = {
-                                            meseSelezionato = dataOggi.month.ordinal + 1
-                                            annoSelezionato = dataOggi.year
-                                        }) {
-                                            Text("Torna a questo mese")
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    "${dataItaliana(range.from)} – ${dataItaliana(range.to)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            TipoPeriodoStats.ANNO -> {
-                                val eAnnoCorrente = (annoInteroSelezionato == dataOggi.year)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(
-                                        onClick = { if (annoInteroSelezionato > 2015) annoInteroSelezionato-- }
-                                    ) { Text("‹", style = MaterialTheme.typography.titleLarge) }
-
-                                    SelettoreDropdown(
-                                        valore = annoInteroSelezionato.toString(),
-                                        etichetta = "Anno",
-                                        aperto = menuAnnoIntero,
-                                        onApri = { menuAnnoIntero = true },
-                                        onChiudi = { menuAnnoIntero = false },
-                                        modifier = Modifier.width(130.dp),
-                                    ) {
-                                        (dataOggi.year downTo 2015).forEach { y ->
-                                            DropdownMenuItem(
-                                                text = { Text(y.toString()) },
-                                                onClick = {
-                                                    annoInteroSelezionato = y
-                                                    menuAnnoIntero = false
-                                                },
-                                            )
-                                        }
-                                    }
-
-                                    TextButton(
-                                        onClick = { annoInteroSelezionato++ }
-                                    ) { Text("›", style = MaterialTheme.typography.titleLarge) }
-
-                                    if (!eAnnoCorrente) {
-                                        TextButton(onClick = { annoInteroSelezionato = dataOggi.year }) {
-                                            Text("Torna a quest'anno")
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    "${dataItaliana(range.from)} – ${dataItaliana(range.to)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            TipoPeriodoStats.PERSONALIZZATO -> {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = { mostraDialogoIntervallo = true }) {
-                                        Text("Scegli le date…")
-                                    }
-                                    Text(
-                                        "${dataItaliana(range.from)} – ${dataItaliana(range.to)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
-                            else -> {}
-                        }
+                    TipoPeriodoStats.entries.forEach { p ->
+                        FilterChip(
+                            selected = p == tipoPeriodo,
+                            onClick = {
+                                tipoPeriodo = p; messaggioCopia = null
+                                if (p == TipoPeriodoStats.PERSONALIZZATO) mostraDialogoIntervallo = true
+                            },
+                            label = { Text(p.etichetta, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = includiGiroconti,
+                        onClick = { includiGiroconti = !includiGiroconti; messaggioCopia = null },
+                        label = { Text("Includi i giroconti", maxLines = 1, softWrap = false) },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "${dataItaliana(range.from)} – ${dataItaliana(range.to)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (tipoPeriodo == TipoPeriodoStats.PERSONALIZZATO) {
+                        TextButton(onClick = { mostraDialogoIntervallo = true }) { Text("Cambia le date") }
                     }
                 }
             }
@@ -545,7 +370,7 @@ fun StatisticheScreen(
                                                         }
                                                         Text(
                                                             "${importo(c.amount)} (${c.percentage.roundToInt()}%)",
-                                                            fontFamily = FontFamily.Monospace,
+
                                                             fontWeight = FontWeight.SemiBold,
                                                         )
                                                     }
@@ -595,7 +420,7 @@ fun StatisticheScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 importo(cat.amount),
-                                                fontFamily = FontFamily.Monospace,
+
                                                 fontWeight = FontWeight.Bold,
                                             )
                                             Spacer(Modifier.width(16.dp))
@@ -660,13 +485,13 @@ fun StatisticheScreen(
                                         ) {
                                             Text(t.label, fontWeight = FontWeight.Medium, modifier = Modifier.width(120.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                                Text("+${importo(t.income)}", color = MaterialTheme.soldi.entrata, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                                                Text("-${importo(t.expense)}", color = MaterialTheme.soldi.uscita, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                                Text("+${importo(t.income)}", color = MaterialTheme.soldi.entrata, fontWeight = FontWeight.SemiBold)
+                                                Text("-${importo(t.expense)}", color = MaterialTheme.soldi.uscita, fontWeight = FontWeight.SemiBold)
                                                 val diff = t.income - t.expense
                                                 Text(
                                                     importoConSegno(diff),
                                                     color = if (diff >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
-                                                    fontFamily = FontFamily.Monospace,
+
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier.width(100.dp),
                                                     textAlign = TextAlign.End,
@@ -720,7 +545,7 @@ fun StatisticheScreen(
                                                 Text(
                                                     importo(tx.amount),
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    fontFamily = FontFamily.Monospace,
+
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
@@ -865,7 +690,7 @@ private fun CardKpiDesktop(
             Text(
                 valore,
                 style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Monospace,
+
                 fontWeight = FontWeight.Bold,
                 color = coloreValore,
                 maxLines = 1,
@@ -972,12 +797,12 @@ private fun RigaConfrontoDesktop(
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(horizontalAlignment = Alignment.End) {
                 Text("Periodo Corrente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                Text(valoreAttuale, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                Text(valoreAttuale, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
             }
 
             Column(horizontalAlignment = Alignment.End) {
                 Text("Periodo Precedente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                Text(valorePrecedente, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                Text(valorePrecedente, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
 
             if (variazionePercentuale != null) {
@@ -1031,7 +856,7 @@ private fun GraficoDonutDesktop(categorie: List<CategoryStat>, totale: Long) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Totale", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(importo(totale), fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text(importo(totale), fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }
