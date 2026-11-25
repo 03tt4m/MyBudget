@@ -12,6 +12,7 @@ val generateAppConfig = tasks.register<GenerateAppConfig>("generateAppConfig") {
     secretsFile.set(rootProject.layout.projectDirectory.file("secrets.properties"))
     googleServicesFile.set(rootProject.layout.projectDirectory.file("androidApp/google-services.json"))
     packageName.set("it.mybudget.core.config")
+    versione.set(versioneApp())
     outputDir.set(layout.buildDirectory.dir("generated/appconfig"))
 }
 

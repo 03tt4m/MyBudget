@@ -110,6 +110,7 @@ enum class PaginaImpostazioni(val titolo: String, val descrizione: String) {
     MOVIMENTI("Movimenti e home", "Da cosa si parte, conto predefinito, saldo della home"),
     DATI("Dati e backup", "Backup e ripristino JSON, snapshot automatici"),
     AVANZATE("Avanzate", "Verifica con il cloud, ripulitura, svuota tutto"),
+    INFORMAZIONI("Informazioni", "Versione installata"),
 }
 
 @Composable
@@ -1187,6 +1188,10 @@ fun SchermataImpostazioni(
                         }
                     }
                 }
+                PaginaImpostazioni.INFORMAZIONI -> {
+                    item { SchedaInformazioni(piattaforma = "Android") }
+                }
+
                 PaginaImpostazioni.AVANZATE -> {
                     item {
                         Sezione("Avanzate")

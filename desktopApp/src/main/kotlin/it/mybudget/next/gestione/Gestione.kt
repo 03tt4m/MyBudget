@@ -1,5 +1,6 @@
 ﻿package it.mybudget.next.gestione
 
+import it.mybudget.ui.SchedaInformazioni
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +50,7 @@ enum class SchedaGestione(val etichetta: String, val icona: ImageVector) {
     PERSONE("Persone", Icons.Rounded.Handshake),
     ASPETTO("Aspetto", Icons.Rounded.Palette),
     BACKUP("Backup e dati", Icons.Rounded.Storage),
+    INFORMAZIONI("Informazioni", Icons.Rounded.Info),
 }
 
 /**
@@ -99,6 +103,7 @@ fun Gestione(
                 SchedaGestione.PERSONE -> PannelloPersone(contenitore, dati, operazioni)
                 SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, sistema, onPreferenzeCambiate)
                 SchedaGestione.BACKUP -> PannelloBackup(contenitore, onSincronizzaComeBase)
+                SchedaGestione.INFORMAZIONI -> SchedaInformazioni("Windows", Modifier.padding(24.dp).widthIn(max = 480.dp))
             }
         }
     }
