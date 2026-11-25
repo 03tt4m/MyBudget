@@ -53,7 +53,7 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
         }
 
     var coloreDiSistema: Boolean
-        get() = props.getProperty("colore_sistema", "true").toBoolean()
+        get() = props.getProperty("colore_sistema", "false").toBoolean()
         set(v) {
             props.setProperty("colore_sistema", v.toString())
             salva()
@@ -108,6 +108,7 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
 
     companion object {
         val COLORI = listOf(
+            ColorePreferitoDesktop("#7BE0B0", "Menta"),
             ColorePreferitoDesktop("#0078D4", "Blu Windows"),
             ColorePreferitoDesktop("#107C41", "Verde Foresta"),
             ColorePreferitoDesktop("#2F7A4F", "Smeraldo"),

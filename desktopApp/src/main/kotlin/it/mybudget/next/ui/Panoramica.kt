@@ -50,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.mybudget.core.account.PatrimonioPunto
 import it.mybudget.core.home.CategorySlice
 import it.mybudget.core.home.DateRange
@@ -194,7 +195,7 @@ fun Panoramica(
 
     @Composable
     fun riquadro(r: RiquadroPanoramica, modifier: Modifier) = when (r) {
-        RiquadroPanoramica.INDICATORI -> Indicatori(dati, snapshot, simbolo, modifier)
+        RiquadroPanoramica.INDICATORI -> Indicatori(dati, snapshot, simbolo, inCorso = dataOggi in intervallo, modifier)
         RiquadroPanoramica.ENTRATE_USCITE -> Scheda(r.titolo, modifier) { GraficoMesi(dati.mesi, simbolo) }
         RiquadroPanoramica.CATEGORIE -> Scheda(r.titolo, modifier, azione = "Dettaglio" to onVaiACategorie) {
             BarreCategorie(dati.periodo.expenseByCategory, dati.periodo.expense, simbolo)
@@ -224,11 +225,15 @@ fun Panoramica(
     ) {
         BarraPeriodo(
             nome = dati.nomePeriodo,
+            scelto = selezione.period,
+            onScegli = { selezione = PeriodSelection.Calendar(it) },
             indietro = if (selezione.supportsNavigation) ({ selezione = selezione.shifted(-1, dataOggi) }) else null,
             avanti = if (selezione.canGoForward(dataOggi)) ({ selezione = selezione.shifted(1, dataOggi) }) else null,
             oggi = if (selezione.offset != 0) ({ selezione = selezione.copy(offset = 0) }) else null,
         )
-        val (pieni, affiancati) = riquadri.partition { it == RiquadroPanoramica.INDICATORI }
+        // Gli obiettivi si vedono solo se ce n'e' almeno uno: una scheda vuota in prima pagina non dice niente.
+        val visibili = riquadri.filter { it != RiquadroPanoramica.OBIETTIVI || obiettivi.isNotEmpty() }
+        val (pieni, affiancati) = visibili.partition { it == RiquadroPanoramica.INDICATORI }
         pieni.forEach { riquadro(it, Modifier.fillMaxWidth()) }
         affiancati.chunked(2).forEach { coppia ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -241,45 +246,105 @@ fun Panoramica(
 
 // --------------------------------------------------------------- riquadri
 
-/** Il nome del periodo guardato, grande, con le frecce per spostarsi. */
+/** Il nome del periodo guardato, grande, con le frecce per spostarsi e i periodi a destra. */
 @Composable
-private fun BarraPeriodo(nome: String, indietro: (() -> Unit)?, avanti: (() -> Unit)?, oggi: (() -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.IconButton(onClick = { indietro?.invoke() }, enabled = indietro != null) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo precedente")
+private fun BarraPeriodo(
+    nome: String,
+    scelto: Period,
+    onScegli: (Period) -> Unit,
+    indietro: (() -> Unit)?,
+    avanti: (() -> Unit)?,
+    oggi: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedIconButton(onClick = { indietro?.invoke() }, enabled = indietro != null) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo precedente")
+            }
+            Text(nome, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+            androidx.compose.material3.OutlinedIconButton(onClick = { avanti?.invoke() }, enabled = avanti != null) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo successivo")
+            }
+            if (oggi != null) TextButton(onClick = oggi) { Text("Torna a oggi") }
         }
-        Text(nome, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        androidx.compose.material3.IconButton(onClick = { avanti?.invoke() }, enabled = avanti != null) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo successivo")
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR).forEach { p ->
+                    val attivo = p == scelto
+                    Surface(
+                        onClick = { onScegli(p) },
+                        shape = MaterialTheme.shapes.small,
+                        color = if (attivo) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                    ) {
+                        Text(
+                            p.label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (attivo) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (attivo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
-        if (oggi != null) TextButton(onClick = oggi) { Text("Torna a oggi") }
     }
 }
 
 @Composable
-private fun Indicatori(dati: DatiPanoramica, snapshot: Snapshot, simbolo: String, modifier: Modifier) {
-    val mese = dati.periodo
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun Indicatori(dati: DatiPanoramica, snapshot: Snapshot, simbolo: String, inCorso: Boolean, modifier: Modifier) {
+    val p = dati.periodo
+    val soldi = MaterialTheme.soldi
+    Row(modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Il numero che conta, grande: quanto resta delle entrate del periodo.
+        Surface(Modifier.weight(2f).fillMaxHeight(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                EtichettaRiquadro(
+                    when {
+                        p.balance < 0 -> "Hai speso più di quanto è entrato"
+                        inCorso -> "Ti restano nel periodo"
+                        else -> "Messo da parte nel periodo"
+                    }
+                )
+                Text(
+                    importoConSegno(p.balance, simbolo = simbolo).removePrefix("+"),
+                    style = MaterialTheme.typography.displayMedium.merge(NUMERI),
+                    color = if (p.balance >= 0) MaterialTheme.colorScheme.primary else soldi.uscita, maxLines = 1,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Coppia("Entrate", importo(p.income, simbolo = simbolo), soldi.entrata)
+                    Coppia("Uscite", importo(p.expense, simbolo = simbolo), soldi.uscita)
+                    Coppia("Risparmio", dati.tassoRisparmio?.let { "$it%" } ?: "—", MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
         Indicatore(
             "Liquidità", importo(snapshot.panoramica?.liquidity ?: 0, simbolo = simbolo),
             nota = snapshot.panoramica?.let { "Patrimonio " + importo(it.netWorth, simbolo = simbolo) },
-            Modifier.weight(1f),
+            Modifier.weight(1f).fillMaxHeight(),
         )
+        val v = dati.variazioneUscite
         Indicatore(
-            "Entrate", importo(mese.income, simbolo = simbolo),
-            nota = confronto(dati.variazioneEntrate, dati.nomePrima, piuEBene = true),
-            Modifier.weight(1f), colore = MaterialTheme.soldi.entrata,
+            "Uscite rispetto a prima",
+            when { dati.nomePrima == null -> "—"; v == null -> "nuove"; v > 0 -> "+$v%"; else -> "$v%" },
+            nota = dati.nomePrima?.let { (if (inCorso) "Allo stesso punto di " else "Rispetto a ") + it.replaceFirstChar { c -> c.lowercase() } },
+            Modifier.weight(1f).fillMaxHeight(),
+            colore = when { v == null -> MaterialTheme.colorScheme.onSurface; v > 0 -> soldi.uscita; else -> soldi.entrata },
         )
-        Indicatore(
-            "Uscite", importo(mese.expense, simbolo = simbolo),
-            nota = confronto(dati.variazioneUscite, dati.nomePrima, piuEBene = false),
-            Modifier.weight(1f), colore = MaterialTheme.soldi.uscita,
-        )
-        Indicatore(
-            "Risparmio", importoConSegno(mese.balance, simbolo = simbolo),
-            nota = dati.tassoRisparmio?.let { "$it% delle entrate" } ?: "Nessuna entrata nel periodo",
-            Modifier.weight(1f), colore = if (mese.balance >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
-        )
+    }
+}
+
+@Composable
+private fun EtichettaRiquadro(testo: String) {
+    Text(
+        testo.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun Coppia(nome: String, valore: String, colore: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(nome, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(valore, style = MaterialTheme.typography.bodyLarge.merge(NUMERI), fontWeight = FontWeight.SemiBold, color = colore)
     }
 }
 
@@ -292,11 +357,11 @@ private fun confronto(percento: Int?, mesePrima: String?, piuEBene: Boolean): St
 
 @Composable
 private fun Indicatore(etichetta: String, valore: String, nota: String?, modifier: Modifier, colore: Color = MaterialTheme.colorScheme.onSurface) {
-    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-            Text(etichetta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
-            Text(valore, style = MaterialTheme.typography.headlineSmall.merge(NUMERI), fontWeight = FontWeight.SemiBold, color = colore, maxLines = 1)
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(24.dp)) {
+            EtichettaRiquadro(etichetta)
+            Spacer(Modifier.height(10.dp))
+            Text(valore, style = MaterialTheme.typography.headlineLarge.merge(NUMERI), color = colore, maxLines = 1)
             if (nota != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(nota, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -307,10 +372,10 @@ private fun Indicatore(etichetta: String, valore: String, nota: String?, modifie
 
 @Composable
 private fun Scheda(titolo: String, modifier: Modifier, azione: Pair<String, () -> Unit>? = null, contenuto: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(18.dp)) {
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(24.dp)) {
             Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(titolo, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 azione?.let { (testo, fai) ->
                     TextButton(onClick = fai, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text(testo) }
                 }
