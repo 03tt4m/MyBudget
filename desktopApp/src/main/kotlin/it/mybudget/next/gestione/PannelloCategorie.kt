@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.CardDefaults
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -113,6 +115,11 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
         )
     }
 
+    var selezionata by remember(genere) { mutableStateOf<String?>(null) }
+    val snapshot by c.store.snapshot.collectAsState()
+    ElencoConDettaglio(elenco = { largo ->
+    fun apri(nodo: CategoryNode) { if (largo) selezionata = nodo.id else aperta = CategoriaAperta.Esistente(nodo) }
+    val scelta = if (largo) selezionata ?: albero.firstOrNull()?.id else null
     Column(Modifier.fillMaxSize().padding(24.dp)) {
         Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row {
@@ -125,7 +132,10 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(albero, key = { it.id }) { famiglia ->
                 Column(Modifier.widthIn(max = 720.dp)) {
-                    Card(Modifier.fillMaxWidth().clickable { aperta = CategoriaAperta.Esistente(famiglia) }) {
+                    Card(
+                        Modifier.fillMaxWidth().clickable { apri(famiglia) },
+                        colors = if (famiglia.id == scelta) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
+                    ) {
                         Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(10.dp).clip(CircleShape).background(coloreDaHex(famiglia.color) ?: MaterialTheme.colorScheme.primary))
@@ -144,7 +154,9 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
                     }
                     famiglia.children.forEach { figlia ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { aperta = CategoriaAperta.Esistente(figlia) }.padding(start = 28.dp, top = 8.dp, bottom = 8.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(if (figlia.id == scelta) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable { apri(figlia) }.padding(start = 28.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -158,6 +170,30 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
             }
         }
     }
+    }, dettaglio = {
+        val tutte = albero.flatMap { listOf(it) + it.children }
+        val nodo = tutte.firstOrNull { it.id == selezionata } ?: albero.firstOrNull()
+        if (nodo == null) DettaglioVuoto("Nessuna categoria.")
+        else {
+            val righe = remember(snapshot, nodo.id) {
+                snapshot.righe.filter { it.categoryId == nodo.id || snapshot.famigliaDi(it.categoryId) == nodo.id }
+            }
+            val base = snapshot.panoramica?.baseCurrency ?: "EUR"
+            val famiglia = albero.firstOrNull { f -> f.children.any { it.id == nodo.id } }
+            SchedaDettaglio(
+                titolo = nodo.name,
+                colore = coloreDaHex(nodo.color ?: famiglia?.color) ?: MaterialTheme.colorScheme.primary,
+                sottotitolo = listOfNotNull(
+                    famiglia?.let { "In ${it.name}" } ?: if (nodo.children.isNotEmpty()) "Famiglia con ${nodo.children.size} sottocategorie" else "Famiglia",
+                    if (nodo.archived) "archiviata" else null,
+                ).joinToString(" · "),
+                cifre = cifreDiPeriodo(righe, base),
+                righe = righe,
+                snapshot = snapshot,
+                onModifica = { aperta = CategoriaAperta.Esistente(nodo) },
+            )
+        }
+    })
 }
 
 /**

@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.CardDefaults
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -72,6 +74,10 @@ fun PannelloTag(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGestio
         )
     }
 
+    var selezionato by remember { mutableStateOf<String?>(null) }
+    val snapshot by c.store.snapshot.collectAsState()
+    ElencoConDettaglio(elenco = { largo ->
+    val scelto = if (largo) selezionato ?: dati.tag.firstOrNull()?.id else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +87,10 @@ fun PannelloTag(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGestio
             Spacer(Modifier.height(12.dp))
         }
         items(dati.tag, key = { it.id }) { t ->
-            Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable { modifica = t }) {
+            Card(
+                Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable { if (largo) selezionato = t.id else modifica = t },
+                colors = if (t.id == scelto) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
+            ) {
                 Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(coloreDaHex(t.color) ?: MaterialTheme.colorScheme.primary))
@@ -93,6 +102,24 @@ fun PannelloTag(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGestio
             }
         }
     }
+    }, dettaglio = {
+        val tag = dati.tag.firstOrNull { it.id == selezionato } ?: dati.tag.firstOrNull()
+        if (tag == null) DettaglioVuoto("Nessun tag.")
+        else {
+            val righe = remember(snapshot, tag.id) {
+                snapshot.righe.filter { r -> snapshot.tagPerTxn[r.txnId]?.any { it.id == tag.id } == true }
+            }
+            SchedaDettaglio(
+                titolo = tag.name,
+                colore = coloreDaHex(tag.color) ?: MaterialTheme.colorScheme.primary,
+                sottotitolo = if (tag.archived) "Archiviato" else null,
+                cifre = cifreDiPeriodo(righe, snapshot.panoramica?.baseCurrency ?: "EUR"),
+                righe = righe,
+                snapshot = snapshot,
+                onModifica = { modifica = tag },
+            )
+        }
+    })
 }
 
 @Composable
