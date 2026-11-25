@@ -42,6 +42,26 @@ class Preferenze(context: Context) {
         get() = Tema.da(prefs.getString(TEMA, null))
         set(valore) = prefs.edit().putString(TEMA, valore.name).apply()
 
+    /** L'interruttore generale degli avvisi: spento, non parte niente. */
+    var notificheAttive: Boolean
+        get() = prefs.getBoolean("notifiche_attive", true)
+        set(valore) = prefs.edit().putBoolean("notifiche_attive", valore).apply()
+
+    /** Importi coperti da "•••" nelle notifiche e nel widget. */
+    var nascondiImporti: Boolean
+        get() = prefs.getBoolean("nascondi_importi", false)
+        set(valore) = prefs.edit().putBoolean("nascondi_importi", valore).apply()
+
+    /** Niente anteprima nelle app recenti e niente screenshot. */
+    var schermoProtetto: Boolean
+        get() = prefs.getBoolean("schermo_protetto", false)
+        set(valore) = prefs.edit().putBoolean("schermo_protetto", valore).apply()
+
+    /** Secondi in secondo piano prima che il blocco chieda di nuovo lo sblocco. */
+    var graziaBlocco: Int
+        get() = prefs.getInt("grazia_blocco", 0)
+        set(valore) = prefs.edit().putInt("grazia_blocco", valore).apply()
+
     /** Il colore lo decide il sistema (Material You) invece che una scelta. */
     var coloreDiSistema: Boolean
         // Spento di partenza: il colore di sistema segue lo sfondo del telefono, e con uno sfondo viola

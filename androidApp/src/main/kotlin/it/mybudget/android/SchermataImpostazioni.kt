@@ -71,6 +71,7 @@ import it.mybudget.core.export.BackupService
 import it.mybudget.core.home.Period
 import it.mybudget.core.notify.GIORNI_DELLA_SETTIMANA
 import it.mybudget.core.notify.NotificationFrequency
+import it.mybudget.core.notify.NotificationKind
 import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.notify.NotificationSetting
 import it.mybudget.core.setup.QuantoCancellato
@@ -159,9 +160,19 @@ fun SchermataImpostazioni(
     val contesto = LocalContext.current
     val scope = rememberCoroutineScope()
     // La pagina aperta, o nulla per l'indice. Per nome: sopravvive alla rotazione.
+    var revisioneRipresa by remember { mutableIntStateOf(0) }
     var nomePagina by rememberSaveable { mutableStateOf<String?>(null) }
     val pagina = nomePagina?.let { PaginaImpostazioni.valueOf(it) }
     BackHandler(enabled = pagina != null) { nomePagina = null }
+    // Tornando dalle impostazioni di sistema (permesso, sveglia esatta) si rilegge.
+    val proprietario = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(proprietario) {
+        val osservatore = androidx.lifecycle.LifecycleEventObserver { _, evento ->
+            if (evento == androidx.lifecycle.Lifecycle.Event.ON_RESUME) revisioneRipresa++
+        }
+        proprietario.lifecycle.addObserver(osservatore)
+        onDispose { proprietario.lifecycle.removeObserver(osservatore) }
+    }
     var confermaSvuota by remember { mutableStateOf(false) }
     var confermaRipulituraCloud by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
@@ -257,13 +268,20 @@ fun SchermataImpostazioni(
             value = avvisi.settings()
         }
     }
-    var avvisiAperti by remember { mutableStateOf(false) }
+
+    fun riprogramma() {
+        if (preferenze.notificheAttive && avvisi.settings().any { it.enabled }) {
+            AvvisiWorker.accendi(contesto)
+            programmaSveglia(contesto)
+        } else {
+            AvvisiWorker.spegni(contesto)
+        }
+    }
 
     fun aggiorna(nuova: NotificationSetting) {
         scope.launch(Dispatchers.IO) {
             avvisi.update(nuova)
-            if (avvisi.settings().any { it.enabled }) AvvisiWorker.accendi(contesto)
-            else AvvisiWorker.spegni(contesto)
+            riprogramma()
             revisioneLocale++
         }
     }
@@ -942,41 +960,85 @@ fun SchermataImpostazioni(
             }
 
             if (pagina == PaginaImpostazioni.NOTIFICHE) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Promemoria")
-                if (!permesso) {
-                    Card(Modifier.fillMaxWidth()) {
+                // Rilette a ogni ritorno nella pagina: il permesso e la sveglia
+                // esatta si cambiano nelle impostazioni di sistema, fuori da qui.
+                val esatta = remember(revisioneRipresa, permesso) { svegliaEsatta(contesto) }
+                var esitoProva by remember { mutableStateOf<String?>(null) }
+                Card(Modifier.fillMaxWidth()) {
+                    Column {
+                        SpuntaConNota(
+                            titolo = "Avvisi attivi",
+                            nota = "Spento, non parte nessun avviso, qualunque cosa sia accesa sotto.",
+                            valore = remember(revisione) { preferenze.notificheAttive },
+                            onCambia = {
+                                preferenze.notificheAttive = it
+                                scope.launch(Dispatchers.IO) { riprogramma() }
+                                revisioneLocale++
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         Column(Modifier.padding(16.dp)) {
-                            Text("Il sistema non ci lascia parlare", fontWeight = FontWeight.Medium)
-                            Spacer(Modifier.height(4.dp))
                             Text(
-                                "Da Android 13 le notifiche sono un permesso a parte. Senza, " +
-                                    "gli avvisi si possono accendere ma non arriveranno.",
+                                if (permesso) "Permesso di notifica concesso" else "Notifiche bloccate dal sistema",
+                                fontWeight = FontWeight.Medium,
+                                color = if (permesso) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                            Text(
+                                if (esatta) "Gli avvisi arrivano al minuto che hai scelto."
+                                else "Senza la sveglia esatta un avviso può arrivare qualche minuto dopo l'orario scelto.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(onClick = onChiediPermesso) { Text("Dai il permesso") }
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (!permesso) OutlinedButton(onClick = onChiediPermesso) { Text("Dai il permesso") }
+                                OutlinedButton(onClick = {
+                                    contesto.startActivity(
+                                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, contesto.packageName)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }) { Text("Impostazioni di sistema") }
+                                if (!esatta) OutlinedButton(onClick = {
+                                    contesto.startActivity(
+                                        Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                            .setData(android.net.Uri.parse("package:" + contesto.packageName))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }) { Text("Consenti orario esatto") }
+                                OutlinedButton(onClick = {
+                                    esitoProva = if (notificaDiProva(contesto)) "Inviata: controlla la barra delle notifiche."
+                                    else "Non è partita: manca il permesso."
+                                }) { Text("Invia notifica di prova") }
+                            }
+                            esitoProva?.let {
+                                Spacer(Modifier.height(6.dp))
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
                 }
-
-                // Dieci schede aperte occupavano tre schermate e spingevano i
-                // conti fuori dalla pagina. Chiuse dentro una riga che dice
-                // quante ne sono accese, le impostazioni tornano lunghe quanto
-                // uno schermo, e chi cerca "il tema" non deve piu' scorrere
-                // dieci interruttori per arrivarci.
-                CartellaAvvisi(
-                    accesi = impostazioni.count { it.enabled },
-                    totale = impostazioni.size,
-                    aperta = avvisiAperti,
-                    onApri = { avvisiAperti = !avvisiAperti },
-                )
             }
 
-            if (avvisiAperti) {
-                items(impostazioni, key = { it.kind.code }) { impostazione ->
+            if (pagina == PaginaImpostazioni.NOTIFICHE) {
+                GRUPPI_AVVISI.forEach { (titolo, tipi) ->
+                    val delGruppo = impostazioni.filter { it.kind in tipi }
+                    if (delGruppo.isNotEmpty()) {
+                        item(key = "gruppo_$titolo") {
+                            Spacer(Modifier.height(6.dp))
+                            Sezione(titolo)
+                        }
+                        items(delGruppo, key = { it.kind.code }) { impostazione ->
+                            RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
+                        }
+                    }
+                }
+                // Quelli che un domani si aggiungono al core senza un gruppo qui.
+                val senzaGruppo = impostazioni.filter { i -> GRUPPI_AVVISI.none { i.kind in it.second } }
+                items(senzaGruppo, key = { it.kind.code }) { impostazione ->
                     RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
                 }
             }
@@ -1215,41 +1277,6 @@ fun SchermataImpostazioni(
                         Text("Annulla")
                     }
                 },
-            )
-        }
-    }
-}
-
-/** La riga che apre e chiude l'elenco degli avvisi, e intanto dice come sta. */
-@Composable
-private fun CartellaAvvisi(
-    accesi: Int,
-    totale: Int,
-    aperta: Boolean,
-    onApri: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onApri).padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Gli avvisi, uno per uno", fontWeight = FontWeight.Medium)
-                Text(
-                    when (accesi) {
-                        0 -> "Nessuno acceso, su $totale"
-                        1 -> "Uno acceso su $totale"
-                        else -> "$accesi accesi su $totale"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (aperta) "▴" else "▾",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -1754,3 +1781,18 @@ private fun PannelloVerifica(
         }
     }
 }
+
+/** Gli avvisi raggruppati per argomento, nella pagina Notifiche. */
+private val GRUPPI_AVVISI = listOf(
+    "Promemoria" to setOf(
+        NotificationKind.DAILY_REMINDER, NotificationKind.INACTIVITY,
+        NotificationKind.CASH_COUNT, NotificationKind.VALUATION_DUE,
+    ),
+    "Scadenze e crediti" to setOf(
+        NotificationKind.RECURRENCE_DUE, NotificationKind.STALE_CLAIM, NotificationKind.DORMANT_GIFT_CARD,
+    ),
+    "Budget e saldi" to setOf(
+        NotificationKind.BUDGET_ALERT, NotificationKind.LOW_BALANCE, NotificationKind.OUTLIER_AMOUNT,
+    ),
+    "Riepiloghi" to setOf(NotificationKind.PERIOD_SUMMARY),
+)

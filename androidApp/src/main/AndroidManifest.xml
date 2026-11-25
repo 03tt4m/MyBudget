@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Avvisi al minuto esatto; senza il permesso si ripiega su una sveglia inesatta. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name="it.mybudget.android.MyBudgetApp"
@@ -23,6 +25,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name="it.mybudget.android.SvegliaAvvisi"
+            android:exported="false" />
 
         <!-- Il widget con i pulsanti spesa ed entrata (WidgetRapido). -->
         <receiver

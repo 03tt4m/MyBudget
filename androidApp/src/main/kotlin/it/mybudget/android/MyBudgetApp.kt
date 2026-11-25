@@ -28,8 +28,11 @@ class MyBudgetApp : Application() {
         RecurrenceService(container.db, container.ledgerId).runDue(oggi())
 
         preparaCanale(this)
-        if (NotificationService(container.db, container.ledgerId).settings().any { it.enabled }) {
+        if (Preferenze(this).notificheAttive &&
+            NotificationService(container.db, container.ledgerId).settings().any { it.enabled }
+        ) {
             AvvisiWorker.accendi(this)
+            programmaSveglia(this)
         }
 
         // Il giro periodico si riprogramma a ogni avvio invece di fidarsi che
