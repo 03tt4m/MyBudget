@@ -1,6 +1,7 @@
 package it.mybudget.core.export
 
 import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.svuotaDatiDelRegistro
 import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.Account
 import it.mybudget.core.db.Account_type
@@ -19,6 +20,7 @@ import it.mybudget.core.db.Tag
 import it.mybudget.core.db.Txn
 import it.mybudget.core.db.Txn_line
 import it.mybudget.core.db.Txn_tag
+import it.mybudget.core.db.Txn_template
 import it.mybudget.core.db.Valuation
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -47,6 +49,7 @@ data class DatabaseBackup(
     val notificationSettings: List<NotificationSettingDto> = emptyList(),
     val valuations: List<ValuationDto> = emptyList(),
     val importBatches: List<ImportBatchDto> = emptyList(),
+    val templates: List<TxnTemplateDto> = emptyList(),
 )
 
 @Serializable
@@ -225,6 +228,21 @@ data class ValuationDto(
     val updated_at: Long,
     val deleted_at: Long? = null,
     val modified_by: String? = null,
+)
+
+@Serializable
+data class TxnTemplateDto(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val note: String? = null,
+    val account_id: String? = null,
+    val to_account_id: String? = null,
+    val category_id: String? = null,
+    val amount: Long? = null,
+    val use_count: Long = 0,
+    val created_at: Long,
+    val updated_at: Long,
 )
 
 @Serializable
@@ -652,6 +670,21 @@ class BackupService(
                     modified_by = it.modified_by,
                 )
             },
+            templates = db.templateQueries.selectTemplates(ledgerId).executeAsList().map {
+                TxnTemplateDto(
+                    id = it.id,
+                    name = it.name,
+                    kind = it.kind,
+                    note = it.note,
+                    account_id = it.account_id,
+                    to_account_id = it.to_account_id,
+                    category_id = it.category_id,
+                    amount = it.amount,
+                    use_count = it.use_count,
+                    created_at = it.created_at,
+                    updated_at = it.updated_at,
+                )
+            },
             importBatches = db.importBatchQueries.selectAllBatches(ledgerId).executeAsList().map {
                 ImportBatchDto(
                     id = it.id,
@@ -678,36 +711,7 @@ class BackupService(
         val backup = json.decodeFromString<DatabaseBackup>(jsonContenuto)
 
         db.transaction {
-            db.ledgerQueries.svuotaSyncOutbox()
-            db.ledgerQueries.svuotaSyncState()
-            db.ledgerQueries.svuotaSyncAck()
-            db.ledgerQueries.svuotaSyncConflict()
-            db.ledgerQueries.svuotaSyncDeferred()
-            db.ledgerQueries.svuotaDevice()
-
-            db.ledgerQueries.svuotaClaimSettlement()
-            db.ledgerQueries.svuotaClaim()
-
-            db.ledgerQueries.svuotaTxnTag()
-            db.ledgerQueries.svuotaAttachment()
-            db.ledgerQueries.svuotaTxnLine()
-            db.ledgerQueries.svuotaTxn()
-
-            db.ledgerQueries.svuotaValuation()
-            db.ledgerQueries.svuotaBudget()
-            db.ledgerQueries.svuotaSavingsGoal()
-            db.ledgerQueries.svuotaRecurrence()
-            db.ledgerQueries.svuotaNotificationSetting()
-            db.ledgerQueries.svuotaImportBatch()
-
-            db.ledgerQueries.svuotaAccount()
-            db.ledgerQueries.svuotaAccountType()
-
-            repeat(4) { db.ledgerQueries.svuotaCategorieFiglie() }
-            db.ledgerQueries.svuotaCategory()
-
-            db.ledgerQueries.svuotaTag()
-            db.ledgerQueries.svuotaPerson()
+            db.svuotaDatiDelRegistro()
 
             // Nome e valuta base del registro di origine: gli importi che sto
             // per riscrivere sono gia' convertiti secondo quella valuta, quindi
@@ -1015,6 +1019,26 @@ class BackupService(
                         updated_at = it.updated_at,
                         deleted_at = it.deleted_at,
                         modified_by = it.modified_by,
+                    )
+                )
+            }
+
+            backup.templates.forEach {
+                db.templateQueries.insertTemplate(
+                    Txn_template(
+                        id = it.id,
+                        ledger_id = ledgerId,
+                        name = it.name,
+                        kind = it.kind,
+                        note = it.note,
+                        account_id = it.account_id,
+                        to_account_id = it.to_account_id,
+                        category_id = it.category_id,
+                        amount = it.amount,
+                        use_count = it.use_count,
+                        created_at = it.created_at,
+                        updated_at = it.updated_at,
+                        deleted_at = null,
                     )
                 )
             }

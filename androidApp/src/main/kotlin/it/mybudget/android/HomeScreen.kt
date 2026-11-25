@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -30,14 +32,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -123,10 +126,15 @@ fun HomeScreen(
     onSincronizza: (() -> Unit)? = null,
     onApriMenu: () -> Unit,
     onCerca: () -> Unit,
+    onCalendario: () -> Unit = {},
+    /** Per le barre dei budget sulle categorie; nullo per non mostrarle. */
+    budget: it.mybudget.core.budget.BudgetService? = null,
     onNuovaTransazione: (LocalDate, TxnKind) -> Unit,
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
     onEliminaTransazioni: ((Set<String>) -> Unit)? = null,
+    /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
     exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
     stato: StatoHome = remember { StatoHome() },
 ) {
@@ -172,6 +180,15 @@ fun HomeScreen(
         }
     }
 
+    // I budget attivi, ciascuno sul proprio periodo corrente.
+    val budgetAttivi by produceState(emptyList<it.mybudget.core.budget.BudgetView>(), revisione) {
+        value = withContext(Dispatchers.IO) { budget?.budgets(dataOggi, includeInactive = false).orEmpty() }
+    }
+    // Per famiglia: un budget su una sottocategoria sta sotto la fetta della
+    // sua radice, che e' quella che la home mostra.
+    val budgetPerFamiglia = remember(budgetAttivi) {
+        budgetAttivi.filter { it.familyId != null }.groupBy { it.familyId }
+    }
     val precedente = remember(periodo) { periodo.previous(dataOggi) }
     val riepilogoPrima by produceState<HomeSummary?>(
         initialValue = null,
@@ -222,8 +239,21 @@ fun HomeScreen(
     }
 
     // I movimenti scelti con la pressione lunga nella vista "sotto ogni categoria".
-    var selezioneMovimenti by remember(movimentiPerFamiglia) { mutableStateOf(emptySet<String>()) }
+    var selezioneMovimenti by rememberSelezione(movimentiPerFamiglia) { m -> m.values.flatten().map { it.txnId } }
     var confermaEliminaMovimenti by remember { mutableStateOf(false) }
+    var tagSuMovimenti by remember { mutableStateOf(false) }
+    if (tagSuMovimenti && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { categorie.tags(includeArchived = false) },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                if (onAggiungiTag(selezioneMovimenti, tagIds) > 0) selezioneMovimenti = emptySet()
+                tagSuMovimenti = false
+            },
+            onChiudi = { tagSuMovimenti = false },
+        )
+        return
+    }
     if (confermaEliminaMovimenti && selezioneMovimenti.isNotEmpty()) {
         val quanti = selezioneMovimenti.size
         AlertDialog(
@@ -266,21 +296,13 @@ fun HomeScreen(
             onApri = onApriTransazione,
             onRicategorizzate = onRicategorizzate,
             onEliminaTransazioni = onEliminaTransazioni ?: {},
+            onAggiungiTag = onAggiungiTag,
         )
         return
     }
 
-    Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onNuovaTransazione(periodo.suggestedDate(dataOggi), sezione.tipo) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Nuovo movimento", Modifier.size(28.dp))
-            }
-        },
-    ) { padding ->
+    // Il + sta nella barra in basso (BarraNavigazione), comune a tutte le schede.
+    Scaffold { padding ->
         Column(Modifier.fillMaxSize()) {
             BarraSuperiore(
                 titolo = "MyBudget",
@@ -288,6 +310,13 @@ fun HomeScreen(
                 syncInCorso = syncInCorso,
                 onSincronizza = onSincronizza,
                 azioni = {
+                    IconButton(onClick = onCalendario) {
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            contentDescription = "Calendario",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     IconButton(onClick = onCerca) {
                         Icon(
                             Icons.Rounded.Search,
@@ -303,7 +332,7 @@ fun HomeScreen(
                 state = stato.scorrimento,
                 contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp,
-                    top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp,
+                    top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -422,9 +451,27 @@ fun HomeScreen(
                                 Text("${selezioneMovimenti.size} selezionati", fontWeight = FontWeight.Medium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(onClick = { selezioneMovimenti = emptySet() }) { Text("Annulla") }
+                                    if (onAggiungiTag != null) TextButton(onClick = { tagSuMovimenti = true }) { Text("Tag") }
                                     TextButton(onClick = { confermaEliminaMovimenti = true }) {
                                         Text("Elimina", color = MaterialTheme.colorScheme.error)
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Il tetto su tutte le uscite, se c'e', sopra le categorie.
+                    val complessivo = budgetAttivi.firstOrNull { it.categoryId == null }
+                    if (!entrate && complessivo != null) {
+                        item(key = "budget_totale") {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(complessivo.name, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(8.dp))
+                                    BarraBudget(complessivo)
                                 }
                             }
                         }
@@ -437,6 +484,7 @@ fun HomeScreen(
                                 fetta = fetta,
                                 posizione = posto,
                                 totale = totale,
+                                budget = if (entrate) emptyList() else budgetPerFamiglia[fetta.categoryId].orEmpty(),
                                 onClick = { categoriaAperta = fetta },
                             )
                         }
@@ -1154,6 +1202,8 @@ private fun RigaCategoria(
     /** Il posto che occupa nell'elenco: da li' esce il colore, quando non ne ha uno. */
     posizione: Int,
     totale: Long,
+    /** I budget di questa famiglia (sua o delle sottocategorie): una barra per ciascuno. */
+    budget: List<it.mybudget.core.budget.BudgetView> = emptyList(),
     onClick: () -> Unit,
 ) {
     val quota by animateFloatAsState(fetta.share(totale), label = "quota")
@@ -1197,6 +1247,15 @@ private fun RigaCategoria(
                         .clip(RoundedCornerShape(2.dp)).background(tinta)
                 )
             }
+            budget.forEach { b ->
+                Spacer(Modifier.height(10.dp))
+                // Il nome solo per le sottocategorie: sulla radice e' gia' il titolo.
+                if (b.categoryId != fetta.categoryId) {
+                    Text(b.categoryName ?: b.name, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                }
+                BarraBudget(b)
+            }
         }
     }
 }
@@ -1217,12 +1276,14 @@ private fun DettaglioCategoria(
     onApri: (String) -> Unit,
     onRicategorizzate: () -> Unit,
     onEliminaTransazioni: (Set<String>) -> Unit,
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)?,
 ) {
     // La selezione multipla si accende tenendo premuta una riga, come ci si
     // aspetta da un elenco. Un pulsante fisso "seleziona" starebbe li' a
     // ingombrare tutte le volte che non serve, che sono quasi tutte.
-    var selezione by remember(righe) { mutableStateOf(emptySet<String>()) }
+    var selezione by rememberSelezione(righe) { r -> r.map { it.txnId } }
     var scegliCategoria by remember { mutableStateOf(false) }
+    var scegliTag by remember { mutableStateOf(false) }
     var confermaEliminaBulk by remember { mutableStateOf(false) }
     var esito by remember { mutableStateOf<String?>(null) }
     val inSelezione = selezione.isNotEmpty()
@@ -1255,6 +1316,23 @@ private fun DettaglioCategoria(
                     " in " + nuova.name + "."
                 onRicategorizzate()
             },
+        )
+        return
+    }
+
+    if (scegliTag && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { categorie.tags(includeArchived = false) },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                val quanti = onAggiungiTag(selezione, tagIds)
+                scegliTag = false
+                if (quanti > 0) {
+                    selezione = emptySet()
+                    esito = if (quanti == 1) "Tag aggiunti al movimento." else "Tag aggiunti a $quanti movimenti."
+                }
+            },
+            onChiudi = { scegliTag = false },
         )
         return
     }
@@ -1293,27 +1371,31 @@ private fun DettaglioCategoria(
     Scaffold(
         bottomBar = {
             if (inSelezione) {
+                // Su due righe: su una sola, con tre pulsanti, "Elimina" finiva
+                // schiacciato a una lettera per riga.
                 Surface(tonalElevation = 3.dp) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${selezione.size} selezionati",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${selezione.size} selezionati",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            TextButton(onClick = { selezione = righe.map { it.txnId }.toSet() }) { Text("Tutti") }
                             TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
-                            Spacer(Modifier.width(4.dp))
-                            Button(onClick = { scegliCategoria = true }) { Text("Sposta in…") }
-                            Spacer(Modifier.width(4.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { scegliCategoria = true }, Modifier.weight(1f)) { Text("Categoria", maxLines = 1) }
+                            if (onAggiungiTag != null) {
+                                OutlinedButton(onClick = { scegliTag = true }, Modifier.weight(1f)) { Text("Tag", maxLines = 1) }
+                            }
                             Button(
                                 onClick = { confermaEliminaBulk = true },
+                                modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             ) {
-                                Text(if (selezione.size == 1) "Elimina" else "Elimina (${selezione.size})")
+                                Text("Elimina", maxLines = 1)
                             }
                         }
                     }

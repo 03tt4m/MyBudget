@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 

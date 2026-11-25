@@ -19,6 +19,9 @@ enum class TxnKind(val code: String) {
 
     companion object {
         fun from(code: String) = entries.first { it.code == code }
+
+        /** Per i dati che arrivano da fuori (sync, backup): nullo se il codice non e' noto. */
+        fun fromOrNull(code: String?) = entries.firstOrNull { it.code == code }
     }
 }
 

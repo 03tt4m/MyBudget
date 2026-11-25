@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 
@@ -299,7 +301,7 @@ fun RicercaScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (netto >= 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                        color = if (netto >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                     )
                                 }
                             }
@@ -358,7 +360,7 @@ fun RicercaScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (subtotaleGiorno > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                            color = if (subtotaleGiorno > 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                         )
                                     }
                                 }
@@ -414,7 +416,7 @@ fun RicercaScreen(
                                             style = MaterialTheme.typography.titleMedium,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (riga.amountBase >= 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                            color = if (riga.amountBase >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                         )
                                     }
                                 }

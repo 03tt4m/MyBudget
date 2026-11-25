@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 
@@ -209,8 +211,8 @@ fun RicorrentiScreen(
                                         Spacer(Modifier.width(10.dp))
                                         if (giorni != null) {
                                             val badgeColor = when {
-                                                giorni < 0L -> Color(0xFFEF4444)
-                                                giorni == 0L -> Color(0xFFF59E0B)
+                                                giorni < 0L -> MaterialTheme.soldi.uscita
+                                                giorni == 0L -> MaterialTheme.soldi.avviso
                                                 giorni <= 3L -> Color(0xFF3B82F6)
                                                 else -> MaterialTheme.colorScheme.surfaceVariant
                                             }
@@ -244,7 +246,7 @@ fun RicorrentiScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (tipo == TxnKind.INCOME) Color(0xFF10B981) else Color(0xFFEF4444),
+                                        color = if (tipo == TxnKind.INCOME) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                     )
 
                                     Button(

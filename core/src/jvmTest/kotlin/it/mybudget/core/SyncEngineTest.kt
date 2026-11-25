@@ -4,6 +4,7 @@ import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.SeMancaRiferimento
 import it.mybudget.core.sync.SyncAdapter
 import it.mybudget.core.sync.CursoreServer
 import it.mybudget.core.sync.Posizione
@@ -70,8 +71,8 @@ class SyncEngineTest {
 
         override fun quandoLocale(id: String) = righe[id]?.updatedAt
         override fun leggi(id: String) = righe[id]
-        override fun scrivi(record: SyncRecord): Boolean {
-            if (!accetta(record)) return false
+        override fun scrivi(record: SyncRecord, seManca: SeMancaRiferimento): Boolean {
+            if (seManca == SeMancaRiferimento.ASPETTA && !accetta(record)) return false
             righe[record.id] = record
             scritture++
             return true
@@ -384,6 +385,24 @@ class SyncEngineTest {
         assertEquals("z", tavolo.righe.keys.singleOrNull())
         assertEquals(0, motore.differiti(), "risolto, non deve restare in coda")
         assertEquals(0, secondo.ricevute, "non e' arrivato di nuovo dal server: e' stato ritentato in locale")
+    }
+
+    @Test
+    fun `un differito che aspetta troppo si scrive azzerando, e l'originale resta fra i conflitti`() = runTest {
+        val tavolo = Tavolo(accetta = { false }) // un riferimento facoltativo che non arrivera' mai
+        val server = Server().apply { metti(SyncEntity.CATEGORY, "z", 500, "orfano") }
+        val motore = motore(server, tavolo)
+
+        // Ogni giro lo ritenta una volta (anche il primo, subito dopo averlo
+        // messo da parte): diciannove giri a vuoto, al ventesimo si arrende.
+        repeat(19) { motore.sincronizza() }
+        assertEquals(1, motore.differiti(), "prima del tetto aspetta ancora")
+
+        motore.sincronizza()
+
+        assertEquals("z", tavolo.righe.keys.singleOrNull(), "dopo il tetto si scrive")
+        assertEquals(0, motore.differiti())
+        assertEquals(1, db.syncQueries.countConflicts(ledgerId).executeAsOne().toInt(), "il documento originale si conserva")
     }
 
     @Test

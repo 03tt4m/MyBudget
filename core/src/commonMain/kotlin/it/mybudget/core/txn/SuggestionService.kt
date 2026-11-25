@@ -71,6 +71,17 @@ class SuggestionService(
             .take(limite)
     }
 
+    /**
+     * Le categorie piu' usate negli ultimi [giorni], per proporle in cima al
+     * selettore: un tocco invece di cercare. Non si preseleziona niente - la
+     * categoria precompilata in silenzio e' come sono finiti sessanta acquisti
+     * nella categoria sbagliata - si accorcia solo la strada per sceglierla.
+     */
+    fun categoriePiuUsate(kind: TxnKind, oggi: LocalDate, giorni: Int = 90, limite: Int = 6): List<String> =
+        db.txnQueries.mostUsedCategories(
+            ledgerId, kind.code, oggi.toEpochDays().toLong() - giorni, limite.toLong(),
+        ).executeAsList().mapNotNull { it.categoryId }
+
     /** Conto e categoria dell'ultimo movimento dello stesso tipo. */
     fun defaults(kind: TxnKind): Defaults {
         val ultimo = db.txnQueries.lastUsedFor(ledgerId, kind.code).executeAsOneOrNull()

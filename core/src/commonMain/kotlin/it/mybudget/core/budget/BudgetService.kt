@@ -95,6 +95,11 @@ data class BudgetView(
     val name: String,
     val categoryId: String?,
     val categoryName: String?,
+    /**
+     * La famiglia (categoria radice) a cui appartiene [categoryId]: e' quella
+     * che la home mostra come fetta, anche per un budget su una sottocategoria.
+     */
+    val familyId: String? = categoryId,
     val amount: Long,
     val currency: String,
     val period: BudgetPeriod,
@@ -252,8 +257,9 @@ class BudgetService(
         val categorie = db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
         val nomi = categorie.associate { it.id to it.name }
         val figli = categorie.groupBy({ it.parent_id }, { it.id })
+        val madri = categorie.associate { it.id to it.parent_id }
 
-        return righe.map { riga -> vista(riga, oggi, nomi, figli) }
+        return righe.map { riga -> vista(riga, oggi, nomi, figli, madri) }
     }
 
     fun budget(id: String, oggi: LocalDate): BudgetView? {
@@ -264,6 +270,7 @@ class BudgetService(
             riga, oggi,
             categorie.associate { it.id to it.name },
             categorie.groupBy({ it.parent_id }, { it.id }),
+            categorie.associate { it.id to it.parent_id },
         )
     }
 
@@ -421,11 +428,23 @@ class BudgetService(
 
     // ------------------------------------------------------------------ pezzi
 
+    /** Risale fino alla categoria senza madre; si ferma su un ciclo invece di girare per sempre. */
+    private fun radice(id: String, madri: Map<String, String?>): String {
+        var corrente = id
+        val visti = mutableSetOf(id)
+        while (true) {
+            val madre = madri[corrente] ?: return corrente
+            if (!visti.add(madre)) return corrente
+            corrente = madre
+        }
+    }
+
     private fun vista(
         riga: Budget,
         oggi: LocalDate,
         nomi: Map<String, String>,
         figli: Map<String?, List<String>>,
+        madri: Map<String, String?>,
     ): BudgetView {
         val tipo = BudgetPeriod.from(riga.period)
         val inizio = LocalDate.fromEpochDays(riga.start_date.toInt())
@@ -447,6 +466,7 @@ class BudgetService(
             name = riga.name,
             categoryId = riga.category_id,
             categoryName = riga.category_id?.let { nomi[it] },
+            familyId = riga.category_id?.let { radice(it, madri) },
             amount = riga.amount,
             currency = riga.currency,
             period = tipo,

@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -93,6 +98,8 @@ fun SchermataRicerca(
     onApriTransazione: (String) -> Unit,
     /** Elimina in blocco i movimenti scelti: chi la compone scrive e aggiorna le schermate. */
     onEliminaTransazioni: (Set<String>) -> Unit,
+    /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
 ) {
     val filtri = stato.filtri
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
@@ -115,8 +122,22 @@ fun SchermataRicerca(
     val esito = remember(indice, filtri) { container.search.filtra(indice, filtri) }
 
     // I movimenti scelti con la pressione lunga, per eliminarli insieme.
-    var selezione by remember(esito.rows) { mutableStateOf(emptySet<String>()) }
+    var selezione by rememberSelezione(esito.rows) { r -> r.map { it.txnId } }
     var confermaElimina by remember { mutableStateOf(false) }
+    var scegliTag by remember { mutableStateOf(false) }
+
+    if (scegliTag && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { etichette.filter { !it.archived } },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                if (onAggiungiTag(selezione, tagIds) > 0) selezione = emptySet()
+                scegliTag = false
+            },
+            onChiudi = { scegliTag = false },
+        )
+        return
+    }
 
     BackHandler(enabled = true) { if (selezione.isNotEmpty()) selezione = emptySet() else onIndietro() }
 
@@ -178,8 +199,11 @@ fun SchermataRicerca(
             }
 
             AnimatedVisibility(visible = stato.pannello) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
+                // Con tanti tag e conti la scheda superava lo schermo e, dentro
+                // una colonna fissa, non scorreva: ora ha un tetto e scorre da sé.
+                val altezzaMassima = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
+                Card(Modifier.fillMaxWidth().heightIn(max = altezzaMassima)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
                         GruppoFiltro("Tipo") {
                             listOf(
                                 TxnKind.EXPENSE to "Spese",
@@ -324,6 +348,7 @@ fun SchermataRicerca(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         TextButton(onClick = { selezione = esito.rows.map { it.txnId }.toSet() }) { Text("Tutti") }
                                         TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
+                                        if (onAggiungiTag != null) TextButton(onClick = { scegliTag = true }) { Text("Tag") }
                                         TextButton(onClick = { confermaElimina = true }) {
                                             Text("Elimina", color = MaterialTheme.colorScheme.error)
                                         }

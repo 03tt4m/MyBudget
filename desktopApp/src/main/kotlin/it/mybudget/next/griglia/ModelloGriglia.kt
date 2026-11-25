@@ -1,5 +1,7 @@
 package it.mybudget.next.griglia
 
+import it.mybudget.ui.*
+
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.account.AccountView
@@ -14,8 +16,8 @@ import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.TransactionDraft
 import it.mybudget.core.txn.valutaEspressione
-import it.mybudget.next.ui.dataDigitata
-import it.mybudget.next.ui.leggiData
+import it.mybudget.ui.dataDigitata
+import it.mybudget.ui.leggiData
 import kotlinx.datetime.LocalDate
 
 /** Le colonne della griglia. Le opzionali si possono nascondere. */

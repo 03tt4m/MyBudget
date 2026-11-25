@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -147,6 +149,8 @@ fun Bloccata(
     attivita: FragmentActivity,
     richiesto: Boolean,
     attivoAllAvvio: Boolean,
+    /** Secondi in secondo piano entro cui si rientra senza sbloccare di nuovo. */
+    graziaSecondi: Int = 0,
     contenuto: @Composable () -> Unit,
 ) {
     // Fuori dal ramo, e non dentro: tenendolo dentro, il primo passaggio da
@@ -156,6 +160,9 @@ fun Bloccata(
     // Falso finche' la finestra di sistema e' in piedi: senza, tornando in
     // primo piano *sopra* la finestra stessa se ne aprirebbe una seconda.
     var inAttesa by remember { mutableStateOf(false) }
+    // Quando l'app e' andata in secondo piano: col tempo di grazia, aprire il
+    // selettore file per un backup o rispondere a un messaggio non richiude.
+    var uscitaAlle by remember { mutableStateOf(0L) }
 
     fun apri() {
         if (inAttesa) return
@@ -169,17 +176,27 @@ fun Bloccata(
     }
 
     val proprietario = LocalLifecycleOwner.current
-    DisposableEffect(proprietario, richiesto) {
+    DisposableEffect(proprietario, richiesto, graziaSecondi) {
         val osservatore = LifecycleEventObserver { _, evento ->
             when (evento) {
                 // Si richiude andando in secondo piano, ma solo se il blocco e'
                 // acceso: spegnendolo, richiudere vorrebbe dire riaprire la
                 // schermata di sblocco a chi l'ha appena tolta.
                 Lifecycle.Event.ON_STOP -> if (richiesto) {
-                    sbloccato = false
-                    inAttesa = false
+                    if (sbloccato) uscitaAlle = android.os.SystemClock.elapsedRealtime()
+                    // La finestra di sblocco si chiude andando via: senza questo
+                    // "Riprova" resterebbe in attesa di una risposta che non arriva.
+                    else inAttesa = false
                 }
-                Lifecycle.Event.ON_START -> if (richiesto && !sbloccato) apri()
+                Lifecycle.Event.ON_START -> if (richiesto) {
+                    val fuori = android.os.SystemClock.elapsedRealtime() - uscitaAlle
+                    if (sbloccato && uscitaAlle > 0 && fuori > graziaSecondi * 1000L) {
+                        sbloccato = false
+                        inAttesa = false
+                    }
+                    uscitaAlle = 0L
+                    if (!sbloccato) apri()
+                }
                 else -> Unit
             }
         }

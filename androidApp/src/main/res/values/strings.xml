@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MyBudget</string>
+    <string name="widget_descrizione">Aggiungi una spesa o un\'entrata con un tocco</string>
+    <string name="widget_spesa">− Spesa</string>
+    <string name="widget_entrata">+ Entrata</string>
 </resources>

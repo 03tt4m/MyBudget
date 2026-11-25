@@ -136,19 +136,30 @@ class LedgerService(private val db: MyBudgetDb) {
                 now = now,
                 seedDefaults = false,
             )
-            db.ledgerQueries.hardDeleteLedgerLines(locale.id)
-            db.ledgerQueries.hardDeleteLedgerTxns(locale.id)
-            db.ledgerQueries.hardDeleteLedgerAccounts(locale.id)
-            db.ledgerQueries.hardDeleteLedgerSettlements(locale.id)
-            db.ledgerQueries.hardDeleteLedgerClaims(locale.id)
-            db.ledgerQueries.hardDeleteLedgerBudgets(locale.id)
-            db.ledgerQueries.hardDeleteLedgerGoals(locale.id)
-            db.ledgerQueries.hardDeleteLedgerRecurrences(locale.id)
-            db.ledgerQueries.hardDeleteLedgerContents(locale.id)
-            db.ledgerQueries.hardDeleteLedgerTags(locale.id)
-            db.ledgerQueries.hardDeleteLedgerTypes(locale.id)
-            db.ledgerQueries.hardDeleteLedgerMembers(locale.id)
-            db.ledgerQueries.hardDeleteLedger(locale.id)
+            // Figli prima dei genitori: con le chiavi esterne accese il verso
+            // sbagliato fa tornare indietro tutta l'adozione.
+            with(db.ledgerQueries) {
+                hardDeleteLedgerSettlements(locale.id)
+                hardDeleteLedgerClaims(locale.id)
+                hardDeleteLedgerTxnTags(locale.id)
+                hardDeleteLedgerAttachments(locale.id)
+                hardDeleteLedgerLines(locale.id)
+                hardDeleteLedgerTxns(locale.id)
+                hardDeleteLedgerTemplates(locale.id)
+                hardDeleteLedgerValuations(locale.id)
+                hardDeleteLedgerBudgets(locale.id)
+                hardDeleteLedgerGoals(locale.id)
+                hardDeleteLedgerRecurrences(locale.id)
+                hardDeleteLedgerNotificationSettings(locale.id)
+                hardDeleteLedgerImportBatches(locale.id)
+                hardDeleteLedgerAccounts(locale.id)
+                hardDeleteLedgerContents(locale.id)
+                hardDeleteLedgerTags(locale.id)
+                hardDeleteLedgerPeople(locale.id)
+                hardDeleteLedgerTypes(locale.id)
+                hardDeleteLedgerMembers(locale.id)
+                hardDeleteLedger(locale.id)
+            }
         }
         claim(session, now)
         return AdoptOutcome.Adottato(ledgerId)

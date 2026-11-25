@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.ui
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -318,13 +320,19 @@ private fun TuttiIMovimenti(
             )
             if (tutti.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                // FlowRow: la colonna di destra puo' essere stretta e i pulsanti finirebbero schiacciati a zero.
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (selezione.isEmpty()) {
                         Text("Spunta i movimenti per eliminarli insieme.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         androidx.compose.material3.TextButton(onClick = { selezione = tutti }) { Text("Seleziona tutti (${tutti.size})") }
                     } else {
                         Text("${selezione.size} selezionati", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.TextButton(onClick = { selezione = tutti }) { Text("Tutti") }
                             androidx.compose.material3.TextButton(onClick = { selezione = emptySet() }) { Text("Nessuno") }
                             androidx.compose.material3.Button(

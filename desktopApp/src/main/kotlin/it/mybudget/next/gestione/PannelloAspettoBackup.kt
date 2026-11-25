@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +50,7 @@ import it.mybudget.next.Contenitore
 import it.mybudget.next.PreferenzeDesktop
 import it.mybudget.next.TemaDesktop
 import it.mybudget.next.ui.AspettoSistema
-import it.mybudget.next.ui.coloreDaHex
+import it.mybudget.ui.coloreDaHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -276,6 +278,11 @@ fun PannelloBackup(c: Contenitore, onSincronizzaComeBase: suspend () -> String?)
                 ) {
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = if (isErrore) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer)
                 }
+            }
+
+            if (c.sync.configurata) {
+                Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))
+                PannelloVerifica { c.sync.verifica() }
             }
 
             Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))

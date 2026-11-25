@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.ui.*
+
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
 import it.mybudget.next.editor.SchedaTipo
@@ -40,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -50,7 +51,6 @@ import it.mybudget.core.budget.BudgetResult
 import it.mybudget.core.budget.BudgetView
 import it.mybudget.core.budget.GoalDraft
 import it.mybudget.core.budget.GoalView
-import it.mybudget.core.budget.StatoBudget
 import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.CategoryKind
@@ -194,11 +194,7 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
 
 @Composable
 private fun RigaBudget(b: BudgetView, onApri: () -> Unit) {
-    val tinta = when (b.stato(80)) {
-        StatoBudget.TRANQUILLO -> verde()
-        StatoBudget.VICINO -> Color(0xFFC98A1E)
-        StatoBudget.ESAURITO, StatoBudget.SFORATO -> MaterialTheme.colorScheme.error
-    }
+    val tinta = coloreBudget(b)
     Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable(onClick = onApri)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

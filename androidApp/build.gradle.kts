@@ -23,8 +23,8 @@ android {
         applicationId = "it.mybudget"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 11
-        versionName = "1.3.0"
+        versionCode = 15
+        versionName = "1.5.2"
     }
 
     signingConfigs {
@@ -55,6 +55,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":ui"))
     implementation(compose.runtime)
     implementation(compose.foundation)
     implementation(compose.material3)

@@ -694,6 +694,43 @@ ON CONFLICT(id) DO UPDATE SET
 -- partivano ottantotto su cinquecento senza che niente sembrasse rotto.
 --
 -- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedTxnTemplate:
+SELECT * FROM txn_template
+WHERE ledger_id = :ledgerId AND (updated_at > :dopo OR (updated_at = :dopo AND id > :dopoId))
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncTxnTemplateById:
+SELECT * FROM txn_template WHERE id = :id;
+
+syncUpsertTxnTemplate:
+INSERT INTO txn_template (id, ledger_id, name, kind, note, account_id, to_account_id, category_id, amount, use_count, created_at, updated_at, deleted_at)
+VALUES (:id, :ledger_id, :name, :kind, :note, :account_id, :to_account_id, :category_id, :amount, :use_count, :created_at, :updated_at, :deleted_at)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    name = excluded.name,
+    kind = excluded.kind,
+    note = excluded.note,
+    account_id = excluded.account_id,
+    to_account_id = excluded.to_account_id,
+    category_id = excluded.category_id,
+    amount = excluded.amount,
+    use_count = excluded.use_count,
+    created_at = excluded.created_at,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at;
+
+-- Quelle che vengono **dopo una certa posizione**, dalla piu' vecchia.
+--
+-- La posizione e' una coppia, non un istante: (quando, quale). Con il
+-- solo istante due righe scritte nello stesso millisecondo si
+-- nascondono a vicenda - la prima spedita porta il segnalibro a quel
+-- millisecondo, e le altre non sono piu' 'dopo' niente. Non e' un caso
+-- di scuola: l'importatore prende l'ora una volta sola e la scrive su
+-- tutte e duemilaquattrocento le righe dello storico, e cosi' ne
+-- partivano ottantotto su cinquecento senza che niente sembrasse rotto.
+--
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
 syncChangedNotificationSetting:
 SELECT * FROM notification_setting
 WHERE ledger_id = :ledgerId AND (updated_at > :dopo OR (updated_at = :dopo AND id > :dopoId))
@@ -734,7 +771,7 @@ UPDATE txn_line SET deleted_at = :quando, updated_at = :quando
 WHERE txn_id = :txnId AND deleted_at IS NULL;
 
 syncTagsOfTxn:
-SELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL;
+SELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL ORDER BY tag_id;
 
 syncClearTagsOfTxn:
 UPDATE txn_tag SET deleted_at = :quando, updated_at = :quando WHERE txn_id = :txnId;

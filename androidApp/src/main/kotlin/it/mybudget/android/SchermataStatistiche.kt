@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -104,22 +106,6 @@ private enum class SezioneStats(val etichetta: String) {
     TOP_SPESE("Top Movimenti"),
 }
 
-/** Palette di colori armoniosi per il donut chart e le categorie */
-private val COLORI_GRAFICO = listOf(
-    Color(0xFF3B82F6), // Blu
-    Color(0xFF10B981), // Smeraldo
-    Color(0xFFF59E0B), // Ambra
-    Color(0xFFEF4444), // Corallo
-    Color(0xFFA16207), // Bronzo
-    Color(0xFFEC4899), // Rosa
-    Color(0xFF06B6D4), // Ciano
-    Color(0xFF84CC16), // Lime
-    Color(0xFFF97316), // Arancio
-    Color(0xFF0369A1), // Blu profondo
-    Color(0xFF14B8A6), // Turchese
-    Color(0xFF64748B), // Ardesia
-)
-
 @Composable
 fun SchermataStatistiche(
     stats: StatsService,
@@ -138,7 +124,8 @@ fun SchermataStatistiche(
     var includiGiroconti by remember { mutableStateOf(false) }
 
     var sezioneScelta by remember { mutableStateOf(SezioneStats.CATEGORIE) }
-    var revisione by remember { mutableIntStateOf(0) }
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
 
     val intervalli = remember(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi) {
         calcolaIntervallo(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi)
@@ -632,13 +619,13 @@ fun SchermataStatistiche(
                                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 Text(
                                                     "+${importo(t.income)}",
-                                                    color = Color(0xFF10B981),
+                                                    color = MaterialTheme.soldi.entrata,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontSize = 13.sp,
                                                 )
                                                 Text(
                                                     "-${importo(t.expense)}",
-                                                    color = Color(0xFFEF4444),
+                                                    color = MaterialTheme.soldi.uscita,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontSize = 13.sp,
                                                 )
@@ -750,7 +737,7 @@ private fun GrigliaKpi(kpis: StatsKpis, simboloValuta: String) {
                 variazione = kpis.expenseVariationPercent,
                 invertiVariazione = true, // Meno spese = verde
                 icona = Icons.Rounded.ArrowUpward,
-                colore = Color(0xFFEF4444),
+                colore = MaterialTheme.soldi.uscita,
                 modifier = Modifier.weight(1f),
             )
             CardKpi(
@@ -759,7 +746,7 @@ private fun GrigliaKpi(kpis: StatsKpis, simboloValuta: String) {
                 variazione = kpis.incomeVariationPercent,
                 invertiVariazione = false,
                 icona = Icons.Rounded.ArrowDownward,
-                colore = Color(0xFF10B981),
+                colore = MaterialTheme.soldi.entrata,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -836,7 +823,7 @@ private fun CardKpi(
             Spacer(Modifier.height(4.dp))
             if (variazione != null) {
                 val positiva = if (invertiVariazione) variazione <= 0 else variazione >= 0
-                val coloreVar = if (positiva) Color(0xFF10B981) else Color(0xFFEF4444)
+                val coloreVar = if (positiva) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         if (variazione >= 0) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
@@ -1010,7 +997,7 @@ private fun GraficoBarreMensile(trends: List<MonthlyTrendPoint>) {
                                 .width(10.dp)
                                 .height((120 * altEntrata).dp)
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(Color(0xFF10B981)),
+                                .background(MaterialTheme.soldi.entrata),
                         )
                         // Barra Uscita (Rossa)
                         Box(
@@ -1018,7 +1005,7 @@ private fun GraficoBarreMensile(trends: List<MonthlyTrendPoint>) {
                                 .width(10.dp)
                                 .height((120 * altUscita).dp)
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(Color(0xFFEF4444)),
+                                .background(MaterialTheme.soldi.uscita),
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -1038,11 +1025,11 @@ private fun GraficoBarreMensile(trends: List<MonthlyTrendPoint>) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF10B981)))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.soldi.entrata))
             Spacer(Modifier.width(4.dp))
             Text("Entrate", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFEF4444)))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.soldi.uscita))
             Spacer(Modifier.width(4.dp))
             Text("Uscite", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1340,7 +1327,7 @@ private fun CardConfrontoMoM(
                         "${kpis.savingsRate.roundToInt()}%",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (kpis.savingsRate >= 20.0) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurface,
+                        color = if (kpis.savingsRate >= 20.0) MaterialTheme.soldi.entrata else MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -1376,7 +1363,7 @@ private fun RigaConfrontoMetriche(
 
             if (variazionePercentuale != null) {
                 val isPositive = if (inversioneColore) variazionePercentuale <= 0 else variazionePercentuale >= 0
-                val color = if (isPositive) Color(0xFF10B981) else Color(0xFFEF4444)
+                val color = if (isPositive) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita
                 val icon = if (variazionePercentuale >= 0) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown
                 val sign = if (variazionePercentuale > 0) "+" else ""
 

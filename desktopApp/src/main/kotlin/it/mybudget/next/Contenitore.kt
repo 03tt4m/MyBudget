@@ -77,6 +77,7 @@ class Contenitore(
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val ricerca: SearchService by lazy { SearchService(db, ledgerId) }
     val ricorrenze: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
+    val modelli: it.mybudget.core.txn.TemplateService by lazy { it.mybudget.core.txn.TemplateService(db, ledgerId) }
 
     // ---------------------------------------------------- accesso e sincronizzazione
 

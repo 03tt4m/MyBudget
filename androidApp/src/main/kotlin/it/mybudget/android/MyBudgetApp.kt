@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import it.mybudget.core.home.oggi
-import it.mybudget.core.notify.NotificationService
 import it.mybudget.core.recurrence.RecurrenceService
 
 class MyBudgetApp : Application() {
@@ -28,9 +27,7 @@ class MyBudgetApp : Application() {
         RecurrenceService(container.db, container.ledgerId).runDue(oggi())
 
         preparaCanale(this)
-        if (NotificationService(container.db, container.ledgerId).settings().any { it.enabled }) {
-            AvvisiWorker.accendi(this)
-        }
+        riprogrammaAvvisi(this)
 
         // Il giro periodico si riprogramma a ogni avvio invece di fidarsi che
         // sia rimasto: WorkManager tiene i suoi lavori in un database suo, e un

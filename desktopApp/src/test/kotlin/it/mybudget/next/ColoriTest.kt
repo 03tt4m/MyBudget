@@ -1,10 +1,12 @@
 package it.mybudget.next
 
+import it.mybudget.ui.*
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import it.mybudget.next.ui.COLORI
-import it.mybudget.next.ui.coloreDaHex
-import it.mybudget.next.ui.schemaDa
+import it.mybudget.ui.COLORI
+import it.mybudget.ui.coloreDaHex
+import it.mybudget.ui.schemaDa
 import kotlin.test.Test
 import kotlin.test.assertTrue
 

@@ -356,28 +356,11 @@ class SyncEngine(
     private suspend fun ricevi(lotto: Int): SyncReport = coroutineScope {
         val deferreds = adattatori.map { adattatore ->
             async {
-                var pagine = 0
-                val raccolti = mutableListOf<List<SyncRecord>>()
-                var errore: String? = null
-                var cursoreCorrente = statoDi(adattatore.entity).cursore
-                while (pagine < PAGINE_MASSIME) {
-                    pagine++
-                    when (val esito = client.cambiate(ledgerId, adattatore.entity, cursoreCorrente, lotto)) {
-                        is SyncCall.Ok -> {
-                            val arrivati = esito.value
-                            if (arrivati.isEmpty()) break
-                            raccolti.add(arrivati)
-                            val ultimo = arrivati.last()
-                            cursoreCorrente = ultimo.serverAt?.let { CursoreServer(it, ultimo.id) }
-                            if (arrivati.size < lotto) break
-                        }
-                        is SyncCall.Errore -> {
-                            errore = esito.messaggio
-                            break
-                        }
-                    }
+                val da = statoDi(adattatore.entity).cursore
+                when (val esito = client.pagine(ledgerId, adattatore.entity, da, lotto, PAGINE_MASSIME)) {
+                    is SyncCall.Ok -> Triple(adattatore, esito.value, null)
+                    is SyncCall.Errore -> Triple(adattatore, emptyList(), esito.messaggio)
                 }
-                Triple(adattatore, raccolti, errore)
             }
         }
 
@@ -586,12 +569,35 @@ class SyncEngine(
                 continue
             }
 
-            if (adattatore.scrivi(record)) {
+            // Precedente a uno svuotamento: come in [applica], non deve rientrare.
+            if (record.updatedAt <= wipedAt) {
+                db.syncQueries.deleteDeferred(ledgerId, riga.entity, riga.entity_id)
+                continue
+            }
+
+            if (adattatore.scrivi(record) || scriviAzzerando(adattatore, record, riga.attempts)) {
                 db.syncQueries.deleteDeferred(ledgerId, riga.entity, riga.entity_id)
             } else {
                 db.syncQueries.markDeferredAttempt(null, ledgerId, riga.entity, riga.entity_id)
             }
         }
+    }
+
+    /**
+     * L'ultima risorsa per un record che aspetta da [TENTATIVI_MASSIMI] giri:
+     * un riferimento facoltativo che non e' arrivato finora (un documento mai
+     * spedito, uno anteriore a uno svuotamento) con ogni probabilita' non
+     * arrivera' piu'. Si scrive senza, e il documento cosi' com'era arrivato
+     * resta fra i conflitti: il dato si vede, e niente va perso.
+     *
+     * @return `false` se non e' ancora ora, o se manca un riferimento
+     *   obbligatorio (quello non si azzera mai).
+     */
+    private fun scriviAzzerando(adattatore: SyncAdapter, record: SyncRecord, tentativi: Long): Boolean {
+        if (tentativi + 1 < TENTATIVI_MASSIMI) return false
+        if (!adattatore.scrivi(record, SeMancaRiferimento.AZZERA)) return false
+        annota(perdente = record, vincente = adattatore.leggi(record.id) ?: record)
+        return true
     }
 
     /** Segna che di questa riga, in questa versione, il server e noi siamo d'accordo. */
@@ -672,5 +678,12 @@ class SyncEngine(
          * il server non accettera' mai.
          */
         const val SOGLIA_BLOCCATA = 5L
+
+        /**
+         * Dopo quanti giri a vuoto un record differito si scrive azzerando i
+         * riferimenti facoltativi mancanti. Venti giri sono giorni di uso
+         * normale: abbastanza perche' un riferimento in viaggio arrivi.
+         */
+        const val TENTATIVI_MASSIMI = 20L
     }
 }

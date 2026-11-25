@@ -128,6 +128,11 @@ service cloud.firestore {
         allow read: if isMember(ledgerId);
         allow write: if canWrite(ledgerId);
       }
+      // Modelli di movimento, dal 2026-11-24.
+      match /templates/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
       match /notificationSettings/{docId} {
         allow read: if isMember(ledgerId);
         allow write: if canWrite(ledgerId);

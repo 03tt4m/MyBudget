@@ -1,5 +1,7 @@
 package it.mybudget.next.editor
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +63,8 @@ import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.NoteSuggestion
 import it.mybudget.next.Contenitore
+import it.mybudget.core.txn.Modello
+import it.mybudget.core.txn.TemplateDraft
 import it.mybudget.next.ui.DialogoConfermaUscita
 import it.mybudget.next.ui.DialogoTesto
 import it.mybudget.next.ui.DialogoCalendario
@@ -68,8 +72,8 @@ import it.mybudget.next.ui.SelettoreCategoria
 import it.mybudget.next.ui.SelettoreConto
 import it.mybudget.next.ui.SelettoreTag
 import it.mybudget.next.ui.SelettoreValuta
-import it.mybudget.next.ui.dataEstesa
-import it.mybudget.next.ui.importo
+import it.mybudget.ui.dataEstesa
+import it.mybudget.ui.importo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -156,14 +160,64 @@ private fun ModuloEditor(
 
     fun chiudiVerificando() { if (stato.modificato) dialogo = Dialogo.ConfermaUscita else onChiudi() }
 
+    // I modelli: solo su un movimento nuovo, come su Android.
+    var revisioneModelli by remember { mutableStateOf(0) }
+    val modelli = rememberCaricato(revisioneModelli, iniziale = emptyList<Modello>()) {
+        if (esistente == null) c.modelli.modelli() else emptyList()
+    }
+    var modelloDaEliminare by remember { mutableStateOf<Modello?>(null) }
+    var salvaModello by remember { mutableStateOf(false) }
+
+    if (salvaModello) {
+        DialogoTesto(
+            titolo = "Salva come modello", etichetta = "Nome", conferma = "Salva",
+            iniziale = stato.nota,
+            onAnnulla = { salvaModello = false },
+            onConferma = { nome ->
+                if (nome.isBlank()) listOf("Serve un nome.") else {
+                    val draft = TemplateDraft(
+                        name = nome, kind = stato.tipo, note = stato.nota.ifBlank { null },
+                        accountId = stato.contoId, toAccountId = stato.contoDestinazione,
+                        categoryId = stato.categoriaId,
+                        amount = stato.importoLetto()?.takeIf { it > 0 },
+                    )
+                    scope.launch {
+                        withContext(Dispatchers.IO) { c.modelli.salva(draft) }
+                        c.store.invalida()
+                        revisioneModelli++
+                    }
+                    salvaModello = false
+                    emptyList()
+                }
+            },
+        )
+    }
+    modelloDaEliminare?.let { m ->
+        DialogoEliminaModello(
+            modello = m,
+            onConferma = {
+                modelloDaEliminare = null
+                scope.launch {
+                    withContext(Dispatchers.IO) { c.modelli.elimina(m.id) }
+                    c.store.invalida()
+                    revisioneModelli++
+                }
+            },
+            onAnnulla = { modelloDaEliminare = null },
+        )
+    }
+
     fun salva() {
         if (inSalvataggio) return
         // La bozza si costruisce qui, sul thread dell'interfaccia, dove lo
         // stato è coerente; la scrittura va altrove.
         val richiesta = stato.richiesta()
+        val modello = stato.modelloApplicato
         inSalvataggio = true
         scope.launch {
-            val guai = withContext(Dispatchers.IO) { scrivi(c, richiesta) }
+            val guai = withContext(Dispatchers.IO) {
+                scrivi(c, richiesta).also { if (it.isEmpty()) modello?.let(c.modelli::usa) }
+            }
             inSalvataggio = false
             if (guai.isEmpty()) {
                 c.store.invalida()
@@ -339,13 +393,19 @@ private fun ModuloEditor(
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
                 if (esistente != null) TextButton(onClick = { dialogo = Dialogo.ConfermaElimina }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
-                else Spacer(Modifier.width(72.dp))
+                else TextButton(onClick = { salvaModello = true }) { Text("Salva modello") }
             }
             HorizontalDivider()
 
             Column(
                 Modifier.widthIn(max = 620.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(28.dp),
             ) {
+                FilaModelli(
+                    modelli = modelli,
+                    onApplica = stato::applicaModello,
+                    onElimina = { modelloDaEliminare = it },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
                 CorpoModulo(
                     stato = stato,
                     suggerimenti = suggerimenti,

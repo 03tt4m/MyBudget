@@ -39,6 +39,8 @@ enum class SyncEntity(
     RECURRENCE("recurrence", "recurrences"),
     BUDGET("budget", "budgets"),
     SAVINGS_GOAL("savings_goal", "savingsGoals"),
+    /** Aggiunta il 2026-11-24: collezione nuova, niente di quello che c'era cambia. */
+    TEMPLATE("txn_template", "templates"),
     NOTIFICATION_SETTING("notification_setting", "notificationSettings");
 
     companion object {
@@ -243,6 +245,50 @@ interface SyncTransport {
 }
 
 /**
+ * Le pagine di [entity] sul server da [da] in poi, una richiesta per pagina.
+ *
+ * Il modo di scorrere sta qui una volta sola, per la sincronizzazione e per la
+ * verifica. Si ferma alla pagina corta, a [pagineMassime], o a un documento
+ * senza posizione del server: ripartire dal principio rileggerebbe tutto.
+ */
+suspend fun SyncTransport.pagine(
+    ledgerId: String,
+    entity: SyncEntity,
+    da: CursoreServer?,
+    lotto: Int,
+    pagineMassime: Int = Int.MAX_VALUE,
+): SyncCall<List<List<SyncRecord>>> {
+    val pagine = mutableListOf<List<SyncRecord>>()
+    var cursore = da
+    while (pagine.size < pagineMassime) {
+        val pagina = when (val r = cambiate(ledgerId, entity, cursore, lotto)) {
+            is SyncCall.Ok -> r.value
+            is SyncCall.Errore -> return r
+        }
+        if (pagina.isEmpty()) break
+        pagine += pagina
+        if (pagina.size < lotto) break
+        val ultimo = pagina.last()
+        cursore = ultimo.serverAt?.let { CursoreServer(it, ultimo.id) } ?: break
+    }
+    return SyncCall.Ok(pagine)
+}
+
+/** Tutte le righe locali di questo tipo, a lotti di [lotto]. */
+fun SyncAdapter.tutte(lotto: Int): List<SyncRecord> {
+    val tutte = mutableListOf<SyncRecord>()
+    var dopo = Posizione.dallInizio
+    while (true) {
+        val pagina = cambiate(dopo, lotto)
+        tutte += pagina
+        if (pagina.size < lotto) break
+        val ultimo = pagina.last()
+        dopo = Posizione(ultimo.updatedAt, ultimo.id)
+    }
+    return tutte
+}
+
+/**
  * [SyncRecord] e [SyncValue] come si salvano quando un record differito va
  * messo da parte, e da come si rileggono per ritentarlo.
  *
@@ -362,6 +408,29 @@ interface SyncAdapter {
      *   successivi, invece di perderlo. `true` in ogni altro caso, compreso
      *   quello - il piu' comune - in cui non c'e' nessun prerequisito da
      *   aspettare.
+     * @param seManca cosa fare di un riferimento facoltativo che qui non c'e':
+     *   di norma si aspetta; il motore chiede di azzerarlo solo quando ha
+     *   aspettato abbastanza (vedi [SeMancaRiferimento]).
      */
-    fun scrivi(record: SyncRecord): Boolean
+    fun scrivi(record: SyncRecord, seManca: SeMancaRiferimento = SeMancaRiferimento.ASPETTA): Boolean
+}
+
+/**
+ * Cosa fa [SyncAdapter.scrivi] con un riferimento facoltativo (categoria,
+ * persona, tag, madre...) che punta a una riga non presente in locale.
+ *
+ * I riferimenti obbligatori (il conto di una riga, la persona di un credito)
+ * aspettano sempre: azzerarli cambierebbe il significato del dato.
+ */
+enum class SeMancaRiferimento {
+    /** Non scrive e restituisce `false`: il motore ritenta al giro dopo. */
+    ASPETTA,
+
+    /**
+     * Scrive con il riferimento a nullo. Il motore lo usa dopo troppi giri
+     * a vuoto (TENTATIVI_MASSIMI in [SyncEngine]), e conserva il documento
+     * originale fra i conflitti: meglio un movimento senza categoria che un
+     * movimento che non arriva mai.
+     */
+    AZZERA,
 }

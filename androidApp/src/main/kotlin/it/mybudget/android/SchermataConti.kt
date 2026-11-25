@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -83,7 +84,8 @@ fun SchermataConti(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var apertoId by remember { mutableStateOf<String?>(null) }
     var nuovoConto by remember { mutableStateOf(false) }
 
@@ -135,7 +137,6 @@ fun SchermataConti(
     )
 
     fun aggiornato() {
-        revisione++
         onModificato()
     }
 

@@ -1,5 +1,7 @@
 package it.mybudget.next.editor
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +53,9 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.valutaEspressione
 import it.mybudget.next.ui.SelettoreCategoria
 import it.mybudget.next.ui.SelettoreConto
-import it.mybudget.next.ui.coloreDaHex
-import it.mybudget.next.ui.importo
-import it.mybudget.next.ui.leggiImporto
+import it.mybudget.ui.coloreDaHex
+import it.mybudget.ui.importo
+import it.mybudget.ui.leggiImporto
 
 @Composable
 fun SchedaTipo(testo: String, selezionata: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {

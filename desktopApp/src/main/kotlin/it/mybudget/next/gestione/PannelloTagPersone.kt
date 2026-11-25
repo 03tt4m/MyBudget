@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +43,8 @@ import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.claim.PersonNode
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.DialogoConfermaUscita
-import it.mybudget.next.ui.coloreDaHex
-import it.mybudget.next.ui.importo
+import it.mybudget.ui.coloreDaHex
+import it.mybudget.ui.importo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

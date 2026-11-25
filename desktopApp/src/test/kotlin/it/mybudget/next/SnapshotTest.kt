@@ -1,5 +1,7 @@
 package it.mybudget.next
 
+import it.mybudget.ui.*
+
 import it.mybudget.core.Ids
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.home.TxnRow

@@ -12,8 +12,10 @@ import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.setup.LedgerService
+import it.mybudget.core.sync.AdattatoreCategorie
 import it.mybudget.core.sync.AdattatoreCrediti
 import it.mybudget.core.sync.AdattatoreSaldature
+import it.mybudget.core.sync.SeMancaRiferimento
 import it.mybudget.core.sync.SyncEntity
 import it.mybudget.core.sync.SyncRecord
 import it.mybudget.core.sync.SyncValue
@@ -141,7 +143,12 @@ class AdattatoriTest {
 
     // ------------------------------------------------------- il movimento
 
-    private fun movimentoRecord(id: String, accountId: String) = SyncRecord(
+    private fun movimentoRecord(
+        id: String,
+        accountId: String,
+        categoryId: String? = null,
+        tagIds: List<String> = emptyList(),
+    ) = SyncRecord(
         entity = SyncEntity.TRANSACTION,
         id = id,
         updatedAt = now,
@@ -160,11 +167,12 @@ class AdattatoriTest {
                         "amount_base" to SyncValue.Numero(-1_000),
                         "base_currency" to SyncValue.Testo("EUR"),
                         "direction" to SyncValue.Testo("out"),
+                        "category_id" to SyncValue.di(categoryId),
                         "updated_at" to SyncValue.Numero(now),
                     )
                 )
             ),
-            "tags" to SyncValue.Elenco(emptyList()),
+            "tags" to SyncValue.Elenco(tagIds.map { mapOf("tag_id" to SyncValue.Testo(it)) }),
         ),
     )
 
@@ -217,5 +225,79 @@ class AdattatoriTest {
         assertTrue(scritto)
         val riga = db.txnQueries.selectLinesOfTxn("txn-3").executeAsList().singleOrNull()
         assertEquals(esitoConto.id, riga?.account_id)
+    }
+
+    private fun categoriaRecord(id: String, parentId: String?) = SyncRecord(
+        entity = SyncEntity.CATEGORY,
+        id = id,
+        updatedAt = now,
+        deleted = false,
+        fields = mapOf(
+            "parent_id" to SyncValue.di(parentId),
+            "name" to SyncValue.Testo(id),
+            "kind" to SyncValue.Testo("expense"),
+            "archived" to SyncValue.Numero(0),
+            "sort_order" to SyncValue.Numero(0),
+        ),
+    )
+
+    /**
+     * Una sottocategoria che arriva prima della madre - succede quando la madre
+     * e' stata modificata dopo: il server le ordina per ultimo aggiornamento.
+     * Prima di questa correzione il `parent_id` veniva azzerato in silenzio.
+     */
+    @Test
+    fun sottocategoriaPrimaDellaMadreAspettaInveceDiPerdereLaMadre() {
+        val adattatore = AdattatoreCategorie(db, ledgerId)
+
+        assertFalse(adattatore.scrivi(categoriaRecord("figlia-test", "madre-test")))
+        assertTrue(adattatore.scrivi(categoriaRecord("madre-test", null)))
+        assertTrue(adattatore.scrivi(categoriaRecord("figlia-test", "madre-test")))
+
+        val letta = adattatore.leggi("figlia-test")
+        assertEquals(SyncValue.Testo("madre-test"), letta?.fields?.get("parent_id"))
+    }
+
+    private fun contoDiProva(): String {
+        val esito = AccountService(db, ledgerId, { now }, { oggi }).create(
+            AccountDraft(name = "Conto", typeId = Ids.scoped(ledgerId, "bank")),
+            OpeningBalance.Declared(0, oggi),
+        )
+        assertTrue(esito is AccountResult.Saved, "$esito")
+        return esito.id
+    }
+
+    @Test
+    fun `un movimento con un tag archiviato si scrive, tag compreso`() {
+        val conto = contoDiProva()
+        val categorie = it.mybudget.core.category.CategoryService(db, ledgerId, { now })
+        val tag = categorie.createTag(it.mybudget.core.category.TagDraft(name = "Viaggio 2024"))
+        assertTrue(tag is it.mybudget.core.category.CategoryResult.Saved, "$tag")
+        categorie.setTagArchived(tag.id, archived = true)
+
+        val scritto = TransactionAdapter(db, ledgerId).scrivi(movimentoRecord("txn-tag", conto, tagIds = listOf(tag.id)))
+
+        assertTrue(scritto, "un tag archiviato esiste: non e' un riferimento mancante")
+        assertEquals(listOf(tag.id), db.syncQueries.syncTagsOfTxn("txn-tag").executeAsList())
+    }
+
+    @Test
+    fun `dopo troppa attesa il movimento si scrive senza la categoria che non arriva`() {
+        val conto = contoDiProva()
+        val adattatore = TransactionAdapter(db, ledgerId)
+        val record = movimentoRecord("txn-orfano", conto, categoryId = "categoria-mai-arrivata")
+
+        assertFalse(adattatore.scrivi(record), "di norma aspetta")
+        assertTrue(adattatore.scrivi(record, SeMancaRiferimento.AZZERA))
+        val riga = db.txnQueries.selectLinesOfTxn("txn-orfano").executeAsList().single()
+        assertEquals(null, riga.category_id)
+        assertEquals(conto, riga.account_id)
+    }
+
+    @Test
+    fun `una cancellazione non aspetta i riferimenti`() {
+        val adattatore = AdattatoreCategorie(db, ledgerId)
+        val cancellata = categoriaRecord("figlia-cancellata", "madre-mai-arrivata").copy(deleted = true)
+        assertTrue(adattatore.scrivi(cancellata))
     }
 }

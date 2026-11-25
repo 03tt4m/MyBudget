@@ -47,6 +47,12 @@ class Calcolatrice(iniziale: Long = 0) {
         corrente = ""
     }
 
+    /** Riparte da un importo dato, in centesimi (per esempio quello di un modello). */
+    fun imposta(centesimi: Long) {
+        clear()
+        if (centesimi != 0L) corrente = formatta(centesimi)
+    }
+
     /** @param segno uno fra + - * / */
     fun operation(segno: Char) {
         require(segno in "+-*/")

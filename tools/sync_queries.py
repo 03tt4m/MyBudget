@@ -27,7 +27,7 @@ import re
 SYNC_TABLES = [
     "account_type", "account", "category", "tag", "person",
     "txn", "txn_line", "claim", "claim_settlement", "recurrence",
-    "budget", "savings_goal", "notification_setting",
+    "budget", "savings_goal", "txn_template", "notification_setting",
 ]
 
 TIPI = ("TEXT", "INTEGER", "REAL", "BLOB")
@@ -134,7 +134,7 @@ def genera(schema):
         "WHERE txn_id = :txnId AND deleted_at IS NULL;"
     )
     pezzi.append(
-        "syncTagsOfTxn:\nSELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL;"
+        "syncTagsOfTxn:\nSELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL ORDER BY tag_id;"
     )
     pezzi.append(
         "syncClearTagsOfTxn:\n"

@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -10,14 +12,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,7 +37,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
@@ -46,6 +50,7 @@ import it.mybudget.core.sync.RigaBloccata
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.sync.SyncStato
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -58,9 +63,21 @@ import kotlinx.datetime.LocalDate
  */
 class MainActivity : FragmentActivity() {
 
+    /** Il movimento nuovo chiesto dal widget, finche' Root non apre l'editor. */
+    private var richiestaNuovo by mutableStateOf<TxnKind?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        WidgetRapido.tipoRichiesto(intent)?.let { richiestaNuovo = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Solo al primo avvio: dopo una rotazione l'intent e' ancora quello del
+        // widget, e riaprirebbe un modulo gia' chiuso.
+        if (savedInstanceState == null) richiestaNuovo = WidgetRapido.tipoRichiesto(intent)
 
         val app = application as MyBudgetApp
         app.container.auth.restore()
@@ -74,6 +91,12 @@ class MainActivity : FragmentActivity() {
             val tema = remember(revisionePreferenze) { preferenze.tema }
             val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
             val colore = remember(revisionePreferenze) { preferenze.colore }
+            // Niente anteprima nelle app recenti e niente screenshot, se richiesto.
+            val protetto = remember(revisionePreferenze) { preferenze.schermoProtetto }
+            androidx.compose.runtime.LaunchedEffect(protetto) {
+                if (protetto) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
 
             MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
                 Surface(Modifier.fillMaxSize()) {
@@ -86,12 +109,23 @@ class MainActivity : FragmentActivity() {
                         // blocco quando l'app e' partita, e non deve cambiare
                         // sotto i piedi quando lo si accende dalle impostazioni.
                         attivoAllAvvio = remember { preferenze.bloccoConImpronta },
+                        graziaSecondi = remember(revisionePreferenze) { preferenze.graziaBlocco },
                     ) {
-                        Root(
-                            container = app.container,
-                            preferenze = preferenze,
-                            onPreferenzeCambiate = { revisionePreferenze++ },
-                        )
+                        // Le migliaia di scritture di un giro di sincronizzazione
+                        // diventano una rilettura sola.
+                        val versioneDb by remember {
+                            @OptIn(kotlinx.coroutines.FlowPreview::class)
+                            app.container.modifiche.versione.debounce(300)
+                        }.collectAsState(initial = app.container.modifiche.versione.value)
+                        androidx.compose.runtime.CompositionLocalProvider(LocalVersioneDb provides versioneDb.toInt()) {
+                            Root(
+                                container = app.container,
+                                preferenze = preferenze,
+                                onPreferenzeCambiate = { revisionePreferenze++ },
+                                richiestaNuovo = richiestaNuovo,
+                                onRichiestaGestita = { richiestaNuovo = null },
+                            )
+                        }
                     }
                 }
             }
@@ -112,6 +146,8 @@ private fun Root(
     container: AppContainer,
     preferenze: Preferenze,
     onPreferenzeCambiate: () -> Unit,
+    richiestaNuovo: TxnKind? = null,
+    onRichiestaGestita: () -> Unit = {},
 ) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -132,6 +168,14 @@ private fun Root(
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
+    // Dal widget: si apre subito il modulo, oggi, del tipo chiesto. Se un
+    // modulo e' gia' aperto resta quello: sostituirlo butterebbe via quello
+    // che si stava scrivendo senza chiedere niente.
+    LaunchedEffect(richiestaNuovo) {
+        val tipo = richiestaNuovo ?: return@LaunchedEffect
+        if (editor == null) editor = Editor(null, oggi(), tipo)
+        onRichiestaGestita()
+    }
     // Come si stava guardando la home (sezione, conti, categoria aperta,
     // posizione): vive qui perché aprendo l'editor la home esce dalla
     // composizione, e salvando si tornava sempre alle uscite.
@@ -147,12 +191,28 @@ private fun Root(
     // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
     // finito quello si torna da dove si era.
     var esportando by remember { mutableStateOf(false) }
+    // Il calendario del mese: si apre dalla home e ci torna, come la ricerca.
+    var calendario by remember { mutableStateOf(false) }
     var periodo by remember {
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
-    // Cambiando questo numero le schermate rileggono i dati dopo un
-    // salvataggio: senza, resterebbero ferme sui totali di prima.
-    var revisione by remember { mutableIntStateOf(0) }
+    // Cambiando questo numero le schermate rileggono i dati. Sale da solo a
+    // ogni scrittura nelle tabelle dei dati (LocalVersioneDb), anche quelle
+    // della sincronizzazione in sottofondo; `revisioneLocale` resta per cio'
+    // che sta fuori da quelle tabelle: lo stato della sincronizzazione
+    // (conflitti, righe bloccate), lo svuotamento e l'uscita dall'account.
+    var revisioneLocale by remember { mutableIntStateOf(0) }
+    val revisione = revisioneLocale + LocalVersioneDb.current
+
+    // Dopo una scrittura fatta dall'utente: le schermate si aggiornano da sole,
+    // resta da far partire la sincronizzazione.
+    fun dopoScrittura() = container.autoSync.segnala()
+    fun eliminaTransazioni(ids: Set<String>) {
+        ids.forEach { container.transactions.delete(it) }
+        dopoScrittura()
+    }
+    fun aggiungiTag(txnIds: Set<String>, tagIds: Set<String>): Int =
+        container.transactions.aggiungiTag(txnIds, tagIds).also { dopoScrittura() }
 
     fun accedi() {
         accessoInCorso = true
@@ -197,9 +257,8 @@ private fun Root(
                 esitoSync = SyncReport(errore = e.message ?: "Errore sincronizzazione")
             } finally {
                 syncInCorso = false
-                // Quello che e' arrivato dal server cambia i totali di tutte le
-                // schermate: senza, resterebbero ferme su quelli di prima.
-                revisione++
+                // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
+                revisioneLocale++
             }
         }
     }
@@ -242,7 +301,7 @@ private fun Root(
             // Tutte le schermate stanno guardando dei dati che non esistono
             // piu': senza questo resterebbero a mostrare i saldi di prima, e
             // toccarne uno aprirebbe un movimento cancellato.
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -269,7 +328,7 @@ private fun Root(
             preferenze.esitoSyncAutomatica = null
             svuotamentoInCorso = false
             destinazione = Destinazione.HOME
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -296,7 +355,7 @@ private fun Root(
                 }
             }
             ripulituraInCorso = false
-            revisione++
+            revisioneLocale++
         }
     }
 
@@ -353,7 +412,6 @@ private fun Root(
                     // dettaglio se si stava guardando quel movimento, fuori se
                     // lo si stava creando adesso.
                     onChiudi = {
-                        revisione++
                         editor =
                             if (daModificare == null) null
                             else apertura.copy(inModifica = false)
@@ -364,12 +422,22 @@ private fun Root(
                 DettaglioTransazione(
                     container = container,
                     txnId = daModificare,
-                    onIndietro = { editor = null; revisione++ },
+                    onIndietro = { editor = null },
                     onModifica = { editor = apertura.copy(inModifica = true) },
                     onApriAltro = { editor = Editor(it, apertura.data) },
                 )
             }
         }
+        return
+    }
+
+    if (calendario) {
+        SchermataCalendario(
+            home = container.home,
+            revisione = revisione,
+            onIndietro = { calendario = false },
+            onApriTransazione = { editor = Editor(it, oggi()) },
+        )
         return
     }
 
@@ -382,22 +450,26 @@ private fun Root(
             revisione = revisione,
             onIndietro = { ricerca = null },
             onApriTransazione = { editor = Editor(it, oggi()) },
-            onEliminaTransazioni = { ids ->
-                ids.forEach { container.transactions.delete(it) }
-                revisione++
-                container.autoSync.segnala()
-            },
+            onEliminaTransazioni = ::eliminaTransazioni,
+            onAggiungiTag = ::aggiungiTag,
         )
         return
     }
 
     var ultimoIndietro by remember { mutableStateOf(0L) }
+    // La griglia di "Altro" e' aperta: non e' una Destinazione, e' il menu delle altre.
+    var inAltro by remember { mutableStateOf(false) }
 
     // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
     // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
         if (drawer.isOpen) {
             scope.launch { drawer.close() }
+        } else if (inAltro) {
+            inAltro = false; destinazione = Destinazione.HOME
+        } else if (destinazione.scheda() == Scheda.ALTRO) {
+            // Da una sezione di "Altro" si torna ad "Altro", da dove ci si e' arrivati.
+            inAltro = true
         } else if (destinazione != Destinazione.HOME) {
             destinazione = Destinazione.HOME
         } else {
@@ -418,6 +490,7 @@ private fun Root(
                 corrente = destinazione,
                 onScegli = {
                     destinazione = it
+                    inAltro = false
                     scope.launch { drawer.close() }
                 },
             )
@@ -425,7 +498,14 @@ private fun Root(
     ) {
         val apriMenu: () -> Unit = { scope.launch { drawer.open() } }
 
-        when (destinazione) {
+        Column(Modifier.fillMaxSize()) {
+        // La barra in basso si prende lei lo spazio della barra di sistema: le
+        // schermate qui sopra non devono lasciarne un altro.
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+        if (inAltro) SchermataAltro(
+            onApriMenu = apriMenu,
+            onScegli = { destinazione = it; inAltro = false },
+        ) else when (destinazione) {
             Destinazione.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
@@ -437,14 +517,13 @@ private fun Root(
                 onSincronizza = { sincronizza() },
                 onApriMenu = apriMenu,
                 onCerca = { ricerca = StatoRicerca() },
+                onCalendario = { calendario = true },
+                budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onRicategorizzate = { revisione++; container.autoSync.segnala() },
-                onEliminaTransazioni = { ids ->
-                    ids.forEach { container.transactions.delete(it) }
-                    revisione++
-                    container.autoSync.segnala()
-                },
+                onRicategorizzate = ::dopoScrittura,
+                onAggiungiTag = ::aggiungiTag,
+                onEliminaTransazioni = ::eliminaTransazioni,
                 exchangeRates = container.exchangeRates,
                 stato = statoHome,
             )
@@ -452,19 +531,19 @@ private fun Root(
             Destinazione.CONTI -> SchermataConti(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.TAG -> SchermataTag(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.CREDITI -> SchermataCrediti(
@@ -472,24 +551,24 @@ private fun Root(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.RICORRENTI -> SchermataRicorrenti(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.BUDGET -> SchermataBudget(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisione++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.EXPORT -> SchermataExport(
                 container = container,
-                onIndietro = { destinazione = Destinazione.HOME },
+                onIndietro = { inAltro = true },
             )
 
             Destinazione.GRAFICI -> SchermataStatistiche(
@@ -515,10 +594,10 @@ private fun Root(
                 esitoSync = esitoSync,
                 onSincronizza = { sincronizza() },
                 righeBloccate = righeBloccate,
-                onScartaBloccata = { id -> container.sync.scartaBloccata(id); revisione++ },
-                onSbloccaTutte = { container.sync.sbloccaTutte(); revisione++ },
+                onScartaBloccata = { id -> container.sync.scartaBloccata(id); revisioneLocale++ },
+                onSbloccaTutte = { container.sync.sbloccaTutte(); revisioneLocale++ },
                 conflitti = conflitti,
-                onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisione++ },
+                onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisioneLocale++ },
                 onApriMenu = apriMenu,
                 onApriConti = { destinazione = Destinazione.CONTI },
                 backup = container.backup,
@@ -529,118 +608,32 @@ private fun Root(
                 onRipulisciCloud = { ripulisciCloud() },
                 ripulituraInCorso = ripulituraInCorso,
                 esitoRipulitura = esitoRipulitura,
+                onVerifica = if (container.sync.configurata) ({ container.sync.verifica() }) else null,
             )
 
             else -> SchermataInCostruzione(destinazione, apriMenu)
         }
-    }
-}
-
-/**
- * Una tavolozza costruita attorno al colore scelto.
- *
- * Impostare il solo `primary` non basta: Material tiene una dozzina di ruoli -
- * i contenitori, i secondari - e quelli rimasti al valore di partenza sarebbero
- * viola accanto a un verde scelto apposta. Qui si ricavano tutti dallo stesso
- * colore schiarendolo o scurendolo, che non e' la tavolozza tonale completa di
- * Material You ma tiene insieme quello che si vede.
- *
- * Sullo scuro il colore va schiarito prima di usarlo: un blu che sul bianco si
- * legge benissimo, sul nero diventa una macchia.
- */
-private fun schemaDa(seed: Color, scuro: Boolean) =
-    if (scuro) {
-        val chiaro = lerp(seed, Color.White, 0.38f)
-        darkColorScheme(
-            primary = chiaro,
-            onPrimary = lerp(seed, Color.Black, 0.72f),
-            primaryContainer = lerp(seed, Color.Black, 0.48f),
-            onPrimaryContainer = lerp(seed, Color.White, 0.78f),
-            secondary = lerp(chiaro, Color.Gray, 0.35f),
-            onSecondary = Color(0xFF1B1B1B),
-            secondaryContainer = lerp(seed, Color.Black, 0.58f),
-            onSecondaryContainer = lerp(seed, Color.White, 0.74f),
-            tertiary = chiaro,
-            onTertiary = Color(0xFF1B1B1B),
-            tertiaryContainer = lerp(seed, Color.Black, 0.58f),
-            onTertiaryContainer = lerp(seed, Color.White, 0.74f),
-            inversePrimary = seed,
-            background = Color(0xFF1C1C1C),
-            onBackground = Color(0xFFE6E6E6),
-            surface = Color(0xFF1C1C1C),
-            onSurface = Color(0xFFE6E6E6),
-            surfaceVariant = Color(0xFF2E2E2E),
-            onSurfaceVariant = Color(0xFFC4C4C4),
-            surfaceTint = chiaro,
-            surfaceDim = Color(0xFF161616),
-            surfaceBright = Color(0xFF383838),
-            surfaceContainerLowest = Color(0xFF141414),
-            surfaceContainerLow = Color(0xFF222222),
-            surfaceContainer = Color(0xFF262626),
-            surfaceContainerHigh = Color(0xFF2C2C2C),
-            surfaceContainerHighest = Color(0xFF323232),
-            outline = Color(0xFF8C8C8C),
-            outlineVariant = Color(0xFF464646),
-            inverseSurface = Color(0xFFE6E6E6),
-            inverseOnSurface = Color(0xFF2E2E2E),
+        }
+        BarraNavigazione(
+            corrente = if (inAltro) Scheda.ALTRO else destinazione.scheda(),
+            onScheda = { scheda ->
+                when (scheda) {
+                    Scheda.ALTRO -> inAltro = true
+                    Scheda.HOME -> { inAltro = false; destinazione = Destinazione.HOME }
+                    Scheda.GRAFICI -> { inAltro = false; destinazione = Destinazione.GRAFICI }
+                    Scheda.CONTI -> { inAltro = false; destinazione = Destinazione.CONTI }
+                }
+            },
+            onNuovo = {
+                // Dalla home vale quello che si sta guardando (periodo e sezione);
+                // altrove si propone oggi, una spesa.
+                editor = if (destinazione == Destinazione.HOME && !inAltro)
+                    Editor(null, periodo.suggestedDate(oggi()), statoHome.sezione.tipo)
+                else Editor(null, oggi())
+            },
         )
-    } else {
-        lightColorScheme(
-            primary = seed,
-            onPrimary = Color.White,
-            primaryContainer = lerp(seed, Color.White, 0.82f),
-            onPrimaryContainer = lerp(seed, Color.Black, 0.55f),
-            secondary = lerp(seed, Color.Gray, 0.35f),
-            onSecondary = Color.White,
-            secondaryContainer = lerp(seed, Color.White, 0.86f),
-            onSecondaryContainer = lerp(seed, Color.Black, 0.6f),
-            tertiary = seed,
-            onTertiary = Color.White,
-            tertiaryContainer = lerp(seed, Color.White, 0.86f),
-            onTertiaryContainer = lerp(seed, Color.Black, 0.6f),
-            inversePrimary = lerp(seed, Color.White, 0.5f),
-            // Lo sfondo e' un grigio chiaro; le schede, piu' chiare, ci stanno sopra.
-            background = Color(0xFFEDEDED),
-            onBackground = Color(0xFF1C1C1C),
-            surface = Color(0xFFEDEDED),
-            onSurface = Color(0xFF1C1C1C),
-            surfaceVariant = Color(0xFFE0E0E0),
-            onSurfaceVariant = Color(0xFF4A4A4A),
-            surfaceTint = seed,
-            surfaceDim = Color(0xFFD9D9D9),
-            surfaceBright = Color(0xFFF7F7F7),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F5F5),
-            surfaceContainer = Color(0xFFF1F1F1),
-            surfaceContainerHigh = Color(0xFFEAEAEA),
-            surfaceContainerHighest = Color(0xFFF8F8F8),
-            outline = Color(0xFF7A7A7A),
-            outlineVariant = Color(0xFFC8C8C8),
-            inverseSurface = Color(0xFF2E2E2E),
-            inverseOnSurface = Color(0xFFF0F0F0),
-        )
+        }
     }
-
-/**
- * Sfondi, schede e bordi grigi neutri sopra uno schema che arriva da fuori.
- *
- * Il colore di sistema (Material You) li ricava dallo sfondo del telefono, e con
- * uno sfondo viola tutta l'app diventava lilla. Qui del colore di sistema resta
- * solo l'accento; i grigi sono quelli dell'app.
- */
-private fun conSfondiGrigi(colori: androidx.compose.material3.ColorScheme, scuro: Boolean): androidx.compose.material3.ColorScheme {
-    val g = schemaDa(Color(0xFF3F5BA9), scuro)
-    return colori.copy(
-        background = g.background, onBackground = g.onBackground,
-        surface = g.surface, onSurface = g.onSurface,
-        surfaceVariant = g.surfaceVariant, onSurfaceVariant = g.onSurfaceVariant,
-        surfaceDim = g.surfaceDim, surfaceBright = g.surfaceBright,
-        surfaceContainerLowest = g.surfaceContainerLowest, surfaceContainerLow = g.surfaceContainerLow,
-        surfaceContainer = g.surfaceContainer, surfaceContainerHigh = g.surfaceContainerHigh,
-        surfaceContainerHighest = g.surfaceContainerHighest,
-        outline = g.outline, outlineVariant = g.outlineVariant,
-        inverseSurface = g.inverseSurface, inverseOnSurface = g.inverseOnSurface,
-    )
 }
 
 /**
@@ -691,21 +684,18 @@ private fun MyBudgetTheme(
         Tema.CHIARO -> false
         else -> true
     }
-    var colors = when {
-        coloreDiSistema && scuro -> dynamicDarkColorScheme(context)
-        coloreDiSistema -> dynamicLightColorScheme(context)
-        scuro -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = true)
-        else -> schemaDa(coloreDaHex(colore) ?: Color(0xFF3F5BA9), scuro = false)
+    val schemaDiSistema = when {
+        !coloreDiSistema -> null
+        scuro -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
     }
-
-    // AMOLED: solo lo sfondo va a nero pieno. Le schede restano il grigio
-    // scuro che erano, altrimenti sparirebbero dentro la pagina e non si
-    // capirebbe piu' dove finisce una e comincia l'altra.
-    if (tema == Tema.AMOLED) {
-        colors = colors.copy(background = Color.Black, surface = Color.Black)
-    }
-
-    MaterialTheme(colorScheme = colors, content = content)
+    TemaBase(
+        scuro = scuro,
+        seme = coloreDaHex(colore) ?: SEME_PREDEFINITO,
+        amoled = tema == Tema.AMOLED,
+        schemaDiSistema = schemaDiSistema,
+        content = content,
+    )
 }
 
 

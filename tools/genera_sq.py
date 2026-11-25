@@ -8,7 +8,7 @@ import io, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
-ROOT = r"C:\Users\matte\Desktop\MyBudget"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "core", "src", "commonMain", "sqldelight", "it", "mybudget", "core", "db")
 schema = io.open(os.path.join(ROOT, "docs", "schema.sql"), encoding='utf-8').read()
 
@@ -19,7 +19,10 @@ for line in schema.split('\n'):
     if line.startswith('PRAGMA'):
         continue
     buf.append(line)
-    if line.rstrip().endswith(';'):
+    # Il corpo di un trigger ha i suoi ';': il blocco finisce solo a END;.
+    in_trigger = any(re.match(r'\s*CREATE\s+TRIGGER', l, re.I) for l in buf)
+    chiude = line.strip().upper() == 'END;' if in_trigger else line.rstrip().endswith(';')
+    if chiude:
         blocks.append('\n'.join(buf).strip())
         buf = []
 if [l for l in buf if l.strip()]:
@@ -27,12 +30,12 @@ if [l for l in buf if l.strip()]:
 
 
 def obj_name(sql):
-    m = re.search(r'CREATE\s+(TABLE|VIEW|INDEX)\s+(\w+)', sql, re.I)
+    m = re.search(r'CREATE\s+(TABLE|VIEW|INDEX|TRIGGER)\s+(\w+)', sql, re.I)
     return (m.group(1).upper(), m.group(2)) if m else (None, None)
 
 
 def table_of_index(sql):
-    m = re.search(r'CREATE\s+INDEX\s+\w+\s+ON\s+(\w+)', sql, re.I)
+    m = re.search(r'CREATE\s+(?:INDEX|TRIGGER)\s+\w+\s+.*?\bON\s+(\w+)', sql, re.I | re.S)
     return m.group(1) if m else None
 
 
@@ -48,6 +51,7 @@ GROUPS = [
     ("Valuation",    ["valuation"]),
     ("Recurrence",   ["recurrence"]),
     ("Budget",       ["budget", "savings_goal"]),
+    ("Template",     ["txn_template"]),
     ("Notification", ["notification_setting"]),
     ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "sync_deferred", "device"]),
     ("Views",        ["v_account_balance", "v_person_balance"]),
@@ -66,7 +70,7 @@ for b in blocks:
     target = None
     if kind in ('TABLE', 'VIEW'):
         target = where.get(name)
-    elif kind == 'INDEX':
+    elif kind in ('INDEX', 'TRIGGER'):
         target = where.get(table_of_index(b))
     if target:
         files[target].append(b)
@@ -75,6 +79,21 @@ for b in blocks:
 
 # --- query di base, cosi' il modulo nasce con un'API utilizzabile ---
 QUERIES = {
+    "Template": """
+selectTemplates:
+SELECT * FROM txn_template
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL
+ORDER BY use_count DESC, name COLLATE NOCASE;
+
+insertTemplate:
+INSERT INTO txn_template VALUES ?;
+
+softDeleteTemplate:
+UPDATE txn_template SET deleted_at = :now, updated_at = :now WHERE id = :id;
+
+useTemplate:
+UPDATE txn_template SET use_count = use_count + 1, updated_at = :now WHERE id = :id;
+""",
     "Account": """
 selectAllAccounts:
 SELECT * FROM account
@@ -370,6 +389,22 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
 ORDER BY t.created_at DESC
 LIMIT 1;
 
+-- Le categorie usate piu' spesso da una data in poi, per proporle in cima al
+-- selettore.
+mostUsedCategories:
+SELECT l.category_id AS categoryId, COUNT(*) AS uses
+FROM txn t
+JOIN txn_line l ON l.txn_id = t.id
+WHERE t.ledger_id = :ledgerId AND t.kind = :kind
+  AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+  AND l.category_id IS NOT NULL
+  AND t.txn_date >= :fromDay
+GROUP BY l.category_id
+-- A parita' di uso vince la piu' recente, poi l'id: un ordine stabile, se no
+-- con il LIMIT una categoria entra ed esce dai chip da un'apertura all'altra.
+ORDER BY uses DESC, MAX(t.txn_date) DESC, l.category_id
+LIMIT :limit;
+
 -- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".
 -- L'ordine e' per created_at e non per txn_date: "l'ultima" e' quella che si
 -- e' appena scritta, anche se era datata il mese scorso.
@@ -663,6 +698,27 @@ DELETE FROM savings_goal WHERE ledger_id = :ledgerId;
 
 hardDeleteLedgerRecurrences:
 DELETE FROM recurrence WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTemplates:
+DELETE FROM txn_template WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTxnTags:
+DELETE FROM txn_tag WHERE txn_id IN (SELECT id FROM txn WHERE ledger_id = :ledgerId);
+
+hardDeleteLedgerAttachments:
+DELETE FROM attachment WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerValuations:
+DELETE FROM valuation WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerPeople:
+DELETE FROM person WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerImportBatches:
+DELETE FROM import_batch WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerNotificationSettings:
+DELETE FROM notification_setting WHERE ledger_id = :ledgerId;
 
 hardDeleteLedgerContents:
 DELETE FROM category WHERE ledger_id = :ledgerId;
@@ -1021,3 +1077,19 @@ for fname, _ in GROUPS:
 print("\ntotale oggetti collocati: %d su %d" % (total_obj, len([b for b in blocks if obj_name(b)[0]])))
 if orphans:
     print("NON COLLOCATI:", orphans)
+
+# Le tabelle dei dati, per Modifiche: una lista scritta a mano si
+# dimenticava la tabella nuova (e' successo con txn_template), e una tabella
+# dimenticata smette di aggiornare le schermate senza nessun errore. Le
+# tabelle della sincronizzazione restano fuori: scrivono a ogni giro anche
+# quando non arriva niente, e farebbero rileggere tutto per nulla.
+TABELLE_KT = os.path.join(ROOT, "core", "src", "commonMain", "kotlin", "it", "mybudget", "core", "db", "TabelleDati.kt")
+tabelle_dati = sorted(t for fname, tables in GROUPS if fname not in ("Sync", "Views") for t in tables)
+righe_kt = ['    "%s",' % t for t in tabelle_dati]
+io.open(TABELLE_KT, 'w', encoding='utf-8', newline='\n').write(
+    u"package it.mybudget.core.db\n\n"
+    u"// Generato da tools/genera_sq.py a partire da docs/schema.sql: non modificare a mano.\n\n"
+    u"/** Le tabelle con i dati dell'utente, senza quelle della sincronizzazione. */\n"
+    u"val TABELLE_DATI: Array<String> = arrayOf(\n" + "\n".join(righe_kt) + u"\n)\n"
+)
+print("TabelleDati.kt: %d tabelle" % len(tabelle_dati))

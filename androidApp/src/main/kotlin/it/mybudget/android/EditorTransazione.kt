@@ -1,4 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package it.mybudget.android
+
+import it.mybudget.ui.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -75,6 +84,7 @@ import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.SaveResult
 import it.mybudget.core.txn.TransactionDraft
 import kotlinx.datetime.LocalDate
+import it.mybudget.core.home.oggi
 
 /** Quota di spesa attribuita a un conto. */
 data class ContoQuota(
@@ -343,6 +353,52 @@ fun EditorTransazione(
     // confronta con quello che c'era. Serve a decidere se indietro deve
     // chiedere conferma o puo' chiudere senza fare domande.
     var confermaUscita by remember { mutableStateOf(false) }
+    // I modelli: solo su un movimento nuovo, dove servono a non riscrivere
+    // "Affitto" tutti i mesi.
+    var revisioneModelli by remember { mutableIntStateOf(0) }
+    val modelli = rememberCaricato(revisioneModelli, iniziale = emptyList<it.mybudget.core.txn.Modello>()) {
+        if (esistente == null) container.modelli.modelli() else emptyList()
+    }
+    val scope = rememberCoroutineScope()
+    // Scritture dei modelli fuori dal thread dell'interfaccia, poi si rilegge.
+    fun suiModelli(scrittura: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { scrittura() }
+            container.autoSync.segnala()
+            revisioneModelli++
+        }
+    }
+    var dialogoModello by remember { mutableStateOf(false) }
+    var modelloDaEliminare by remember { mutableStateOf<it.mybudget.core.txn.Modello?>(null) }
+    // Conta come uso solo se poi si salva: un tocco annullato non e' un uso.
+    var modelloApplicato by remember { mutableStateOf<String?>(null) }
+
+    // Cambiare il conto di partenza si porta dietro la valuta (se non e'
+    // stata scelta a mano) e le voci; un giroconto verso lo stesso conto non
+    // ha senso, quindi l'arrivo uguale si toglie. Un posto solo, perche' ci
+    // passano sia il selettore sia i modelli.
+    fun cambiaConto(scelta: String) {
+        contoId = scelta
+        val valutaConto = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
+        if (!valutaManuale) valuta = valutaConto
+        voci = voci.map { v -> v.copy(accountId = scelta, currency = valutaConto) }
+        if (tipo == TxnKind.TRANSFER && contoDestinazione == scelta) contoDestinazione = null
+    }
+
+    // Riempie il modulo da un modello, come [cambiaConto] per il conto. Il tipo
+    // prima di tutto, perche' la categoria dipende dal tipo.
+    fun applicaModello(m: it.mybudget.core.txn.Modello) {
+        modelloApplicato = m.id
+        tipo = m.kind
+        nota = m.note.orEmpty()
+        contoDestinazione = m.toAccountId
+        m.accountId?.let(::cambiaConto)
+        categoriaId = m.categoryId
+        m.amount?.let { centesimi ->
+            calc.imposta(centesimi)
+            versioneCalc++
+        }
+    }
     val modificato = remember(
         tipo, data, nota, contoId, contoDestinazione, categoriaId, voci, tagScelti,
         rimborso, saldature, versioneCalc, valuta, valutaManuale, baseManuale, arrivoManuale,
@@ -511,6 +567,7 @@ fun EditorTransazione(
     if (selettoreCategorie) {
         SelettoreCategorie(
             categorie = categorie,
+            piuUsate = rememberCaricato(tipo, iniziale = emptyList<String>()) { container.suggestions.categoriePiuUsate(tipo, oggi()) },
             selezionata = voceAperta?.categoriaId ?: categoriaId,
             onScegli = { scelta ->
                 val aperta = voceAperta
@@ -570,16 +627,7 @@ fun EditorTransazione(
                             if (idx == indiceRipartizione) cq.copy(contoId = scelta) else cq
                         }
                     }
-                    qualeConto == 0 -> {
-                        contoId = scelta
-                        val valutaConto = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
-                        if (!valutaManuale) {
-                            valuta = valutaConto
-                        }
-                        voci = voci.map { v ->
-                            v.copy(accountId = scelta, currency = valutaConto)
-                        }
-                    }
+                    qualeConto == 0 -> cambiaConto(scelta)
                     else -> contoDestinazione = scelta
                 }
                 selettoreConti = null
@@ -732,6 +780,48 @@ fun EditorTransazione(
 
     val categoriaScelta = categorie.firstOrNull { it.id == categoriaId }
 
+    if (dialogoModello) {
+        var nome by remember { mutableStateOf(nota) }
+        AlertDialog(
+            onDismissRequest = { dialogoModello = false },
+            title = { Text("Salva come modello") },
+            text = {
+                Column {
+                    Text(
+                        "Tipo, conto, categoria, nota e importo di adesso. Lascia l'importo a zero " +
+                            "se cambia ogni volta.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = nome, onValueChange = { nome = it }, label = { Text("Nome") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(enabled = nome.isNotBlank(), onClick = {
+                    val draft = it.mybudget.core.txn.TemplateDraft(
+                        name = nome, kind = tipo, note = nota, accountId = contoId,
+                        toAccountId = contoDestinazione, categoryId = categoriaId,
+                        amount = calc.value.takeIf { it > 0 },
+                    )
+                    suiModelli { container.modelli.salva(draft) }
+                    dialogoModello = false
+                }) { Text("Salva") }
+            },
+            dismissButton = { TextButton(onClick = { dialogoModello = false }) { Text("Annulla") } },
+        )
+    }
+    modelloDaEliminare?.let { m ->
+        DialogoEliminaModello(
+            modello = m,
+            onConferma = {
+                modelloDaEliminare = null
+                suiModelli { container.modelli.elimina(m.id) }
+            },
+            onAnnulla = { modelloDaEliminare = null },
+        )
+    }
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
 
@@ -748,7 +838,7 @@ fun EditorTransazione(
                 if (esistente != null) {
                     TextButton(onClick = { confermaCancellazione = true }) { Text("Elimina") }
                 } else {
-                    Spacer(Modifier.size(72.dp))
+                    TextButton(onClick = { dialogoModello = true }) { Text("Salva modello") }
                 }
             }
 
@@ -780,6 +870,13 @@ fun EditorTransazione(
                         )
                     }
                 }
+
+                FilaModelli(
+                    modelli = modelli,
+                    onApplica = ::applicaModello,
+                    onElimina = { modelloDaEliminare = it },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
 
                 // --- l'importo, la cosa piu' grande dello schermo ---
                 Spacer(Modifier.height(18.dp))
@@ -1208,6 +1305,7 @@ fun EditorTransazione(
                                 saldature = saldature,
                             )
                             if (guai.isEmpty()) {
+                                modelloApplicato?.let(container.modelli::usa)
                                 container.autoSync.segnala()
                                 onChiudi()
                             } else problemi = guai
@@ -1390,6 +1488,8 @@ private fun Tastierino(
 fun SelettoreCategorie(
     categorie: List<Category>,
     selezionata: String?,
+    /** Le categorie da proporre in cima, gia' in ordine: le piu' usate di recente. */
+    piuUsate: List<String> = emptyList(),
     onScegli: (String) -> Unit,
     onChiudi: () -> Unit,
     onCrea: ((nome: String, parentId: String?) -> Pair<String?, List<String>>)? = null,
@@ -1436,6 +1536,37 @@ fun SelettoreCategorie(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+            }
+
+            // Le piu' usate: un tocco, senza cercare ne' scorrere. Si sceglie
+            // comunque a mano, non si preseleziona niente.
+            val usate = piuUsate.mapNotNull { perId[it] }
+            if (cerca.isBlank() && usate.isNotEmpty()) {
+                item {
+                    Text(
+                        "Più usate",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                    )
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    ) {
+                        usate.forEach { c ->
+                            val famiglia = c.parent_id?.let { perId[it] }
+                            val tinta = coloreDaHex(c.color ?: famiglia?.color) ?: MaterialTheme.colorScheme.primary
+                            androidx.compose.material3.FilterChip(
+                                selected = c.id == selezionata,
+                                onClick = { onScegli(c.id) },
+                                label = { Text(c.name, maxLines = 1) },
+                                leadingIcon = { IconaCategoria(c.icon ?: famiglia?.icon, tinta, dimensione = 22) },
+                            )
+                        }
+                    }
+                }
             }
 
             if (cerca.isNotBlank()) {

@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next
 
+import it.mybudget.ui.*
+
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import java.io.StringReader

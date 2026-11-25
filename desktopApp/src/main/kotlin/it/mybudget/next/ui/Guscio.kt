@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Handshake
@@ -59,6 +60,7 @@ import it.mybudget.next.schermate.ExportScreen
 import it.mybudget.next.schermate.ImportScreen
 import it.mybudget.next.schermate.MigrazioneRimborsiScreen
 import it.mybudget.next.schermate.RicercaScreen
+import it.mybudget.next.schermate.CalendarioScreen
 import it.mybudget.next.schermate.RicorrentiScreen
 import it.mybudget.next.schermate.StatisticheScreen
 import it.mybudget.next.sync.StatoSync
@@ -69,6 +71,7 @@ enum class Voce(val etichetta: String, val icona: ImageVector, val secondaria: B
     HOME("Home", Icons.Rounded.Home),
     GRIGLIA("Griglia", Icons.Rounded.TableChart),
     CERCA("Cerca", Icons.Rounded.Search),
+    CALENDARIO("Calendario", Icons.Rounded.CalendarMonth),
     STATISTICHE("Statistiche", Icons.Rounded.Insights),
     BUDGET("Budget", Icons.Rounded.TrackChanges),
     CREDITI("Crediti", Icons.Rounded.Handshake),
@@ -153,6 +156,7 @@ fun Guscio(
                         onModificato = onModificato,
                     )
                     Voce.CERCA -> RicercaScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
+                    Voce.CALENDARIO -> CalendarioScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
                     Voce.STATISTICHE -> StatisticheScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
                     Voce.BUDGET -> BudgetScreen(contenitore, tornaAllaHome)
                     Voce.CREDITI -> CreditiScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }

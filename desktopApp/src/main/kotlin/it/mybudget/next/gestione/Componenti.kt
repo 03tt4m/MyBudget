@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import it.mybudget.ui.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,9 +45,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import it.mybudget.next.ui.COLORI
-import it.mybudget.next.ui.coloreDaHex
-import it.mybudget.next.ui.glifoIcona
+import it.mybudget.ui.COLORI
+import it.mybudget.ui.coloreDaHex
+import it.mybudget.ui.glifoIcona
 
 /**
  * La cornice di tutti i moduli di gestione: intestazione e piede **sempre

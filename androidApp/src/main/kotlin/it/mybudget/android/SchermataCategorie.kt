@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import it.mybudget.ui.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,7 +68,8 @@ fun SchermataCategorie(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisione by remember { mutableIntStateOf(0) }
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var genere by remember { mutableStateOf(CategoryKind.EXPENSE) }
     var mostraArchiviate by remember { mutableStateOf(false) }
     var inModifica by remember { mutableStateOf<CategoryDraft?>(null) }
@@ -94,7 +96,6 @@ fun SchermataCategorie(
     }
 
     fun aggiornato() {
-        revisione++
         onModificato()
     }
 

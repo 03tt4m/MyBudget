@@ -289,6 +289,32 @@ CREATE TABLE txn_tag (
     PRIMARY KEY (txn_id, tag_id)
 );
 
+-- Il movimento viaggia su Firestore come un documento solo, con dentro righe e
+-- tag, e la sincronizzazione lo vede cambiato soltanto dal suo updated_at.
+-- Chi scrive una riga o un tag lo alza qui, invece di doverselo ricordare in
+-- ogni servizio (e' gia' stato dimenticato due volte). Solo in avanti: una
+-- riga che arriva dal server con lo stesso istante del movimento non lo tocca,
+-- quindi la sincronizzazione non si rimanda indietro i propri documenti.
+CREATE TRIGGER trg_line_ins_tocca_txn AFTER INSERT ON txn_line
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_line_upd_tocca_txn AFTER UPDATE ON txn_line
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_tag_ins_tocca_txn AFTER INSERT ON txn_tag
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_tag_upd_tocca_txn AFTER UPDATE ON txn_tag
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
 -- -----------------------------------------------------------------------------
 -- Allegati su Google Drive: qui resta solo il riferimento, mai il file.
 -- -----------------------------------------------------------------------------
@@ -420,6 +446,30 @@ CREATE TABLE savings_goal (
     deleted_at    INTEGER,
     modified_by   TEXT
 );
+
+-- -----------------------------------------------------------------------------
+-- Modelli di movimento: "Affitto", "Caffe' al bar", gia' compilati e riusati con
+-- un tocco. Viaggiano nella collezione `templates` (aggiunta il 2026-11-24, solo
+-- additiva: niente di quello che c'era su Firestore cambia).
+-- use_count serve a mettere in cima i piu' usati; usarlo alza updated_at, cosi'
+-- telefono e computer restano d'accordo anche sull'ordine.
+CREATE TABLE txn_template (
+    id             TEXT    NOT NULL PRIMARY KEY,
+    ledger_id      TEXT    NOT NULL REFERENCES ledger(id),
+    name           TEXT    NOT NULL,
+    kind           TEXT    NOT NULL,               -- expense | income | transfer
+    note           TEXT,
+    account_id     TEXT    REFERENCES account(id),
+    to_account_id  TEXT    REFERENCES account(id), -- solo giroconti
+    category_id    TEXT    REFERENCES category(id),
+    amount         INTEGER,                        -- centesimi, positivo; nullo = da scrivere ogni volta
+    use_count      INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL,
+    deleted_at     INTEGER
+);
+
+CREATE INDEX idx_template_ledger ON txn_template(ledger_id, deleted_at);
 
 -- -----------------------------------------------------------------------------
 -- Notifiche: tutte implementate, tutte spegnibili e regolabili una per una

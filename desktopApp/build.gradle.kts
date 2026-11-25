@@ -22,6 +22,7 @@ java {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
@@ -43,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "MyBudget"
-            packageVersion = "1.3.0"
+            packageVersion = "1.5.2"
             description = "Gestione delle spese personali"
             vendor = "Matteo"
             modules("java.sql", "java.naming", "java.management", "jdk.unsupported", "jdk.httpserver", "java.xml", "java.net.http")
