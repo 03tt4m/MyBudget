@@ -101,6 +101,13 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   (tabella `category_plan`, migrazione 9): le versioni 1.x scrivono le
   categorie come documenti interi e cancellerebbero campi aggiunti lì.
   Richiede le regole Firestore aggiornate (`firestore.rules`).
+- **Home componibile**. Windows: in Impostazioni > Aspetto si scelgono i
+  riquadri della Panoramica e il loro ordine; due nuovi, spenti all'inizio:
+  "Necessarie, discrezionali, risparmio" del mese e gli obiettivi delle
+  categorie. Android: in Impostazioni > Movimenti e home si spengono o
+  accendono saldo, obiettivi, confronto col periodo prima, grafico per
+  categoria e la barra per tipo di spesa. La scelta è del dispositivo
+  (`leggiComposizione` in `:ui`): un riquadro tolto in futuro si salta.
 
 ---
 ## v1.2.7 — 2026-09-10

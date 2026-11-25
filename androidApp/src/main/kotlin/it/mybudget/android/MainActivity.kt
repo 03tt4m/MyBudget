@@ -449,6 +449,8 @@ private fun Root(
                 onAggiungiTag = ::aggiungiTag,
                 onEliminaTransazioni = ::eliminaTransazioni,
                 exchangeRates = container.exchangeRates,
+                riquadri = preferenze.riquadriHome,
+                piani = container.piani,
                 stato = statoHome,
             )
 

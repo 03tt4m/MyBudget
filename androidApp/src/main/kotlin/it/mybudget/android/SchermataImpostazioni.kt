@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import it.mybudget.ui.RegolaComposizione
 import it.mybudget.ui.*
 
 import android.content.Intent
@@ -1072,6 +1073,20 @@ fun SchermataImpostazioni(
                                     scelto = remember(revisione) { preferenze.contoPredefinito },
                                     onScegli = { preferenze.contoPredefinito = it; cambiata() },
                                 )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Cosa si vede nella home")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                RegolaComposizione(
+                                    RiquadroHome.entries, { it.titolo },
+                                    remember(revisione) { preferenze.riquadriHome },
+                                    riordinabile = false,
+                                ) { preferenze.riquadriHome = it; cambiata() }
                             }
                         }
                     }

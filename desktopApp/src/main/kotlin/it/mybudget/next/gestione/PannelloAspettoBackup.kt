@@ -54,6 +54,8 @@ import it.mybudget.ui.coloreDaHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import it.mybudget.next.ui.RiquadroPanoramica
+import it.mybudget.ui.RegolaComposizione
 import java.io.File
 
 /** Tema e colore dell'app. */
@@ -62,8 +64,24 @@ fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onMo
     var temaScelto by remember { mutableStateOf(preferenze.tema) }
     var coloreDiSistema by remember { mutableStateOf(preferenze.coloreDiSistema) }
     var coloreScelto by remember { mutableStateOf(preferenze.colore) }
+    var riquadri by remember { mutableStateOf(preferenze.riquadriHome) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        item {
+            Text("Panoramica", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Quali riquadri si vedono nella prima pagina e in che ordine.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.widthIn(max = 520.dp)) {
+                RegolaComposizione(RiquadroPanoramica.entries, { it.titolo }, riquadri, riordinabile = true) {
+                    riquadri = it; preferenze.riquadriHome = it
+                }
+            }
+        }
+
         item {
             Text("Tema dell'applicazione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))

@@ -2,6 +2,13 @@ package it.mybudget.next.ui
 
 import it.mybudget.ui.titolo
 import androidx.compose.foundation.Canvas
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.core.category.PianoCategorieService
+import it.mybudget.core.category.TipoSpesa
+import it.mybudget.ui.GraficoTipiSpesa
+import it.mybudget.ui.RigaObiettivoCategoria
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,15 +70,22 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /**
- * I riquadri della panoramica, nell'ordine in cui si vedono. Gli indicatori
- * stanno su tutta la larghezza, gli altri due per riga.
+ * I riquadri della panoramica. Quali si vedono e in che ordine si sceglie in
+ * Impostazioni > Aspetto; gli indicatori stanno su tutta la larghezza, gli
+ * altri due per riga. Quelli non [predefinito] si accendono a mano.
  */
-enum class RiquadroPanoramica(val titolo: String) {
+enum class RiquadroPanoramica(val titolo: String, val predefinito: Boolean = true) {
     INDICATORI("Indicatori del mese"),
     ENTRATE_USCITE("Entrate e uscite"),
     CATEGORIE("Dove vanno i soldi"),
     ANDAMENTO("Liquidità e patrimonio"),
     ULTIMI_MOVIMENTI("Ultimi movimenti"),
+    TIPI_SPESA("Necessarie, discrezionali, risparmio", predefinito = false),
+    OBIETTIVI("Obiettivi delle categorie", predefinito = false);
+
+    companion object {
+        val predefiniti: List<RiquadroPanoramica> get() = entries.filter { it.predefinito }
+    }
 }
 
 /** Un mese del grafico entrate e uscite. */
@@ -129,7 +143,9 @@ data class DatiPanoramica(
 @Composable
 fun Panoramica(
     store: LedgerStore,
-    riquadri: List<RiquadroPanoramica> = RiquadroPanoramica.entries,
+    riquadri: List<RiquadroPanoramica> = RiquadroPanoramica.predefiniti,
+    /** Per tipi di spesa e obiettivi; senza, quei riquadri restano vuoti. */
+    piani: PianoCategorieService? = null,
     onApriMovimento: (String) -> Unit,
     onVaiAMovimenti: () -> Unit,
     onVaiACategorie: () -> Unit,
@@ -138,6 +154,14 @@ fun Panoramica(
     val dataOggi = remember { oggi() }
     val dati = remember(snapshot) { DatiPanoramica.da(snapshot, dataOggi) }
     val andamento by produceState(emptyList<PatrimonioPunto>(), snapshot) { value = store.andamento(dataOggi, mesi = 12) }
+    val tipi by produceState(emptyMap<TipoSpesa?, Long>(), snapshot, piani) {
+        if (piani != null && RiquadroPanoramica.TIPI_SPESA in riquadri)
+            value = withContext(Dispatchers.IO) { piani.ripartizione(Period.MONTH.range(dataOggi)) }
+    }
+    val obiettivi by produceState(emptyList<ObiettivoCategoria>(), snapshot, piani) {
+        if (piani != null && RiquadroPanoramica.OBIETTIVI in riquadri)
+            value = withContext(Dispatchers.IO) { piani.obiettivi(dataOggi) }
+    }
     val base = snapshot.panoramica?.baseCurrency ?: "EUR"
     val simbolo = snapshot.simboli[base] ?: base
 
@@ -157,6 +181,13 @@ fun Panoramica(
         }
         RiquadroPanoramica.ULTIMI_MOVIMENTI -> Scheda(r.titolo, modifier, azione = "Tutti" to onVaiAMovimenti) {
             UltimiMovimenti(dati.ultimi, simbolo, onApriMovimento)
+        }
+        RiquadroPanoramica.TIPI_SPESA -> Scheda(r.titolo, modifier) { GraficoTipiSpesa(tipi) }
+        RiquadroPanoramica.OBIETTIVI -> Scheda(r.titolo, modifier) {
+            if (obiettivi.isEmpty()) Vuoto("Nessun obiettivo: si danno in Categorie, aprendone una.")
+            else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                obiettivi.forEach { RigaObiettivoCategoria(it.nome, it.avanzamento) }
+            }
         }
     }
 

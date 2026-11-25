@@ -174,6 +174,8 @@ fun Guscio(
                             onNuovo = { apri(null) },
                         ) else Panoramica(
                             store = contenitore.store,
+                            riquadri = preferenze.riquadriHome,
+                            piani = contenitore.piani,
                             onApriMovimento = apriMovimento,
                             onVaiAMovimenti = { voce = SezioneMenu.MOVIMENTI },
                             onVaiACategorie = { analisi = true },

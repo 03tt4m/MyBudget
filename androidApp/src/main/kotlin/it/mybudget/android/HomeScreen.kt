@@ -87,6 +87,28 @@ import it.mybudget.core.home.variazione
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.core.category.PianoCategorieService
+import it.mybudget.core.category.TipoSpesa
+import it.mybudget.ui.GraficoTipiSpesa
+import it.mybudget.ui.RigaObiettivoCategoria
+
+/**
+ * I pezzi della home che si possono spegnere, in Impostazioni > Movimenti e
+ * home. L'ordine resta quello della pagina: il saldo in cima, gli obiettivi
+ * sopra le schede, il resto dentro Uscite ed Entrate.
+ */
+enum class RiquadroHome(val titolo: String, val predefinito: Boolean = true) {
+    SALDO("Saldo e conti"),
+    OBIETTIVI("Obiettivi delle categorie", predefinito = false),
+    CONFRONTO("Confronto col periodo prima"),
+    GRAFICO("Grafico per categoria"),
+    TIPI_SPESA("Necessarie, discrezionali, risparmio", predefinito = false);
+
+    companion object {
+        val predefiniti: List<RiquadroHome> get() = entries.filter { it.predefinito }
+    }
+}
 
 /**
  * Quello che la home ricorda di come la si stava guardando.
@@ -136,6 +158,9 @@ fun HomeScreen(
     /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
     onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
     exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
+    riquadri: List<RiquadroHome> = RiquadroHome.predefiniti,
+    /** Per tipi di spesa e obiettivi; senza, quei riquadri non si vedono. */
+    piani: PianoCategorieService? = null,
     stato: StatoHome = remember { StatoHome() },
 ) {
     var filtro by stato::filtro
@@ -188,6 +213,14 @@ fun HomeScreen(
     // sua radice, che e' quella che la home mostra.
     val budgetPerFamiglia = remember(budgetAttivi) {
         budgetAttivi.filter { it.familyId != null }.groupBy { it.familyId }
+    }
+    val tipiSpesa by produceState(emptyMap<TipoSpesa?, Long>(), intervallo, revisione, piani) {
+        if (piani != null && RiquadroHome.TIPI_SPESA in riquadri)
+            value = withContext(Dispatchers.IO) { piani.ripartizione(intervallo) }
+    }
+    val obiettivi by produceState(emptyList<ObiettivoCategoria>(), revisione, piani) {
+        if (piani != null && RiquadroHome.OBIETTIVI in riquadri)
+            value = withContext(Dispatchers.IO) { piani.obiettivi(dataOggi) }
     }
     val precedente = remember(periodo) { periodo.previous(dataOggi) }
     val riepilogoPrima by produceState<HomeSummary?>(
@@ -348,7 +381,7 @@ fun HomeScreen(
                     )
                 }
 
-                item {
+                if (RiquadroHome.SALDO in riquadri) item {
                     PannelloSaldo(
                         filtro = filtro,
                         elenco = elencoConti,
@@ -357,6 +390,15 @@ fun HomeScreen(
                         simboli = simboli,
                         onFiltro = { filtro = it; categoriaAperta = null },
                     )
+                }
+
+                if (RiquadroHome.OBIETTIVI in riquadri && obiettivi.isNotEmpty()) {
+                    items(obiettivi, key = { "obiettivo_" + it.categoryId }) { o ->
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        ) { RigaObiettivoCategoria(o.nome, o.avanzamento, Modifier.padding(14.dp)) }
+                    }
                 }
 
                 item {
@@ -400,7 +442,7 @@ fun HomeScreen(
                         if (entrate) it.income else it.expense
                     }
 
-                    if (precedente != null) {
+                    if (precedente != null && RiquadroHome.CONFRONTO in riquadri) {
                         item {
                             ConfrontoPeriodo(
                                 adesso = totale,
@@ -418,8 +460,17 @@ fun HomeScreen(
                                 else "Nessuna spesa in questo periodo"
                             )
                         }
-                    } else {
+                    } else if (RiquadroHome.GRAFICO in riquadri) {
                         item { GraficoTorta(fette, totale) }
+                    }
+
+                    if (!entrate && RiquadroHome.TIPI_SPESA in riquadri && fette.isNotEmpty()) {
+                        item(key = "tipi_spesa") {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) { GraficoTipiSpesa(tipiSpesa, Modifier.padding(14.dp)) }
+                        }
                     }
 
                     if (fette.isNotEmpty()) {

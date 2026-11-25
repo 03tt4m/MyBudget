@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.leggiComposizione
+import it.mybudget.ui.scriviComposizione
 import it.mybudget.ui.*
 
 import android.content.Context
@@ -243,8 +245,14 @@ class Preferenze(context: Context) {
             }
         }.apply()
 
+    /** I pezzi della home accesi; nessuna scelta vuol dire quelli predefiniti. */
+    var riquadriHome: List<RiquadroHome>
+        get() = leggiComposizione(prefs.getString(RIQUADRI_HOME, null), RiquadroHome.entries, RiquadroHome.predefiniti)
+        set(valore) = prefs.edit().putString(RIQUADRI_HOME, scriviComposizione(valore)).apply()
+
     companion object {
         private const val TEMA = "tema"
+        private const val RIQUADRI_HOME = "home_riquadri"
         // Chiave nuova (v2): quella vecchia partiva da "acceso", e chi non l'aveva mai toccata si ritrovava
 // il colore di sistema senza averlo scelto.
 private const val COLORE_SISTEMA = "colore_di_sistema_v2"

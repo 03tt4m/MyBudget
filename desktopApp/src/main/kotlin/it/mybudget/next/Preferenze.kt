@@ -3,6 +3,7 @@
 import it.mybudget.ui.*
 
 import androidx.compose.ui.graphics.Color
+import it.mybudget.next.ui.RiquadroPanoramica
 import java.io.File
 import java.io.StringReader
 import java.util.Properties
@@ -61,6 +62,14 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
         get() = props.getProperty("colore", COLORI.first().hex).takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(v) {
             props.setProperty("colore", v)
+            salva()
+        }
+
+    /** I riquadri della Panoramica, nell'ordine scelto. */
+    var riquadriHome: List<RiquadroPanoramica>
+        get() = leggiComposizione(props.getProperty("home_riquadri"), RiquadroPanoramica.entries, RiquadroPanoramica.predefiniti)
+        set(v) {
+            props.setProperty("home_riquadri", scriviComposizione(v))
             salva()
         }
 
