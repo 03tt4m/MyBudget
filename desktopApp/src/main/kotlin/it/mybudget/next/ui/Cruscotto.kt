@@ -1,5 +1,6 @@
 package it.mybudget.next.ui
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
@@ -37,5 +38,34 @@ fun NavigazionePeriodo(
             Icon(Icons.Rounded.ChevronRight, contentDescription = "Periodo successivo")
         }
         if (oggi != null) TextButton(onClick = oggi) { Text("Torna a oggi") }
+    }
+}
+
+/**
+ * Scelta fra poche viste o tipi, a pillole dentro una barra: la stessa del
+ * periodo in Panoramica. Sostituisce le vecchie schede sottolineate.
+ */
+@Composable
+fun Segmenti(voci: List<String>, scelto: Int, onScegli: (Int) -> Unit, modifier: Modifier = Modifier, riempi: Boolean = false) {
+    androidx.compose.material3.Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            voci.forEachIndexed { i, voce ->
+                val attivo = i == scelto
+                androidx.compose.material3.Surface(
+                    onClick = { onScegli(i) },
+                    modifier = if (riempi) Modifier.weight(1f) else Modifier,
+                    shape = MaterialTheme.shapes.small,
+                    color = if (attivo) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                ) {
+                    Text(
+                        voce, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (attivo) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        color = if (attivo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }

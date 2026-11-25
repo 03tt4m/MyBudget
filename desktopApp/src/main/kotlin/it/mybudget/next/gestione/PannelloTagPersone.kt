@@ -1,5 +1,6 @@
 package it.mybudget.next.gestione
 
+import it.mybudget.ui.soldi
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.CardDefaults
 import it.mybudget.ui.*
@@ -185,6 +186,14 @@ fun PannelloPersone(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGe
         )
     }
 
+    var selezionata by remember { mutableStateOf<String?>(null) }
+    val snapshot by c.store.snapshot.collectAsState()
+    // I crediti dicono quali movimenti riguardano una persona: le spese anticipate e le entrate che le hanno rese.
+    val crediti by androidx.compose.runtime.produceState(emptyList<it.mybudget.core.claim.ClaimView>(), snapshot) {
+        value = withContext(Dispatchers.IO) { c.claims.claims() }
+    }
+    ElencoConDettaglio(elenco = { largo ->
+    val scelta = if (largo) selezionata ?: dati.persone.firstOrNull()?.id else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -194,7 +203,10 @@ fun PannelloPersone(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGe
             Spacer(Modifier.height(12.dp))
         }
         items(dati.persone, key = { it.id }) { p ->
-            Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable { modifica = p }) {
+            Card(
+                Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable { if (largo) selezionata = p.id else modifica = p },
+                colors = if (p.id == scelta) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
+            ) {
                 Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(coloreDaHex(p.color) ?: MaterialTheme.colorScheme.primary))
@@ -205,13 +217,41 @@ fun PannelloPersone(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGe
                         }
                     }
                     Text(
-                        importo(p.outstanding), fontFamily = FontFamily.Monospace,
+                        importo(p.outstanding), 
                         color = if (p.outstanding > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
     }
+    }, dettaglio = {
+        val persona = dati.persone.firstOrNull { it.id == selezionata } ?: dati.persone.firstOrNull()
+        if (persona == null) DettaglioVuoto("Nessuna persona.")
+        else {
+            val suoi = crediti.filter { it.personId == persona.id }
+            val righe = remember(snapshot, suoi) {
+                val txn = suoi.flatMap { cr -> listOf(cr.txnId) + cr.settlements.mapNotNull { it.txnId } }.toSet()
+                snapshot.righe.filter { it.txnId in txn }
+            }
+            SchedaDettaglio(
+                titolo = persona.name,
+                colore = coloreDaHex(persona.color) ?: MaterialTheme.colorScheme.primary,
+                sottotitolo = listOfNotNull(
+                    "${persona.openClaims} crediti aperti su ${persona.totalClaims}",
+                    persona.notes?.ifBlank { null },
+                    if (persona.archived) "archiviata" else null,
+                ).joinToString(" · "),
+                cifre = listOf(
+                    Cifra("Ti deve ancora", importo(persona.outstanding), if (persona.outstanding > 0) MaterialTheme.soldi.entrata else null),
+                    Cifra("Anticipato in tutto", importo(suoi.sumOf { it.expected })),
+                    Cifra("Già rientrato", importo(suoi.sumOf { it.settled })),
+                ),
+                righe = righe,
+                snapshot = snapshot,
+                onModifica = { modifica = persona },
+            )
+        }
+    })
 }
 
 @Composable

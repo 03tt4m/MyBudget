@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
 import it.mybudget.ui.*
 
@@ -119,23 +119,13 @@ fun CreditiScreen(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // Header
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.width(1.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Totale da farsi rimborsare: ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        importo(totaleCreditiAperti),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.soldi.entrata,
-                    )
+            // In alto il numero che conta, come nelle schede della Panoramica.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        Text("Da farsi rimborsare", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(importo(totaleCreditiAperti), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.soldi.entrata)
+                    }
                 }
             }
 
@@ -175,20 +165,16 @@ fun CreditiScreen(
                 }
             }
 
-            HorizontalDivider()
-
             Row(Modifier.fillMaxSize()) {
-                // Colonna Sinistra: Elenco Persone
-                Column(
-                    Modifier.width(260.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)).padding(16.dp),
-                ) {
+                // A sinistra le persone, a destra i loro crediti.
+                Column(Modifier.width(260.dp).fillMaxHeight().padding(16.dp)) {
                     Text("Persone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
 
                     val tutteScelta = personaSelezionata == null
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(if (tutteScelta) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .background(if (tutteScelta) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .clickable { personaSelezionata = null; scelti = emptySet() }.padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +191,7 @@ fun CreditiScreen(
                             val selezionata = personaSelezionata?.id == p.id
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                    .background(if (selezionata) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                    .background(if (selezionata) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                                     .clickable { personaSelezionata = p; scelti = emptySet() }.padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +207,7 @@ fun CreditiScreen(
                                 if (p.outstanding > 0) {
                                     Text(
                                         importo(p.outstanding),
-                                        fontFamily = FontFamily.Monospace,
+                                        
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.soldi.entrata,
@@ -276,7 +262,7 @@ fun CreditiScreen(
                                             Text(c.note?.takeIf { it.isNotBlank() } ?: "Spesa condivisa", fontWeight = FontWeight.SemiBold)
                                             Spacer(Modifier.width(10.dp))
                                             val badgeColor = when (c.status) {
-                                                ClaimStatus.OPEN -> Color(0xFF3B82F6)
+                                                ClaimStatus.OPEN -> MaterialTheme.colorScheme.primary
                                                 ClaimStatus.PARTIAL -> MaterialTheme.soldi.avviso
                                                 ClaimStatus.SETTLED -> MaterialTheme.soldi.entrata
                                                 ClaimStatus.WAIVED -> MaterialTheme.colorScheme.surfaceVariant
@@ -301,7 +287,7 @@ fun CreditiScreen(
                                             Text(
                                                 importo(c.remaining),
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontFamily = FontFamily.Monospace,
+                                                
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (c.remaining > 0) MaterialTheme.soldi.entrata else MaterialTheme.colorScheme.onSurface,
                                             )
@@ -309,7 +295,7 @@ fun CreditiScreen(
 
                                         if (c.isOpen) {
                                             Button(onClick = { rimborsoInCorso = listOf(c) }) {
-                                                Text("Registra Rimborso")
+                                                Text("Registra rimborso")
                                             }
                                         }
                                     }
@@ -360,7 +346,7 @@ private fun DialogoRegistraRimborso(
                                     "${dataItaliana(c.date)} · ${c.note?.takeIf { it.isNotBlank() } ?: "senza nota"}",
                                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
                                 )
-                                Text(importo(c.remaining), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                Text(importo(c.remaining), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }

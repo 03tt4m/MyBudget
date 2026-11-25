@@ -161,10 +161,7 @@ fun Guscio(
                 )
                 when (voce) {
                     SezioneMenu.HOME -> Column(Modifier.fillMaxSize()) {
-                        androidx.compose.material3.SecondaryTabRow(selectedTabIndex = if (analisi) 1 else 0, modifier = Modifier.width(360.dp)) {
-                            androidx.compose.material3.Tab(!analisi, { analisi = false }, text = { Text("Panoramica") })
-                            androidx.compose.material3.Tab(analisi, { analisi = true }, text = { Text("Per categoria") })
-                        }
+                        Segmenti(listOf("Panoramica", "Per categoria"), if (analisi) 1 else 0, { analisi = it == 1 }, Modifier.padding(start = 24.dp, top = 16.dp))
                         if (analisi) Home(
                             store = contenitore.store,
                             categorie = contenitore.categorie,
@@ -221,10 +218,7 @@ private fun Movimenti(
 ) {
     var griglia by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        androidx.compose.material3.SecondaryTabRow(selectedTabIndex = if (griglia) 1 else 0, modifier = Modifier.width(360.dp)) {
-            androidx.compose.material3.Tab(!griglia, { griglia = false }, text = { Text("Elenco") })
-            androidx.compose.material3.Tab(griglia, { griglia = true }, text = { Text("Inserimento rapido") })
-        }
+        Segmenti(listOf("Elenco", "Inserimento rapido"), if (griglia) 1 else 0, { griglia = it == 1 }, Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp))
         Box(Modifier.weight(1f)) {
             if (griglia) Griglia(contenitore = contenitore, stato = statoGriglia, onApriEditor = onApriMovimento, onModificato = onModificato)
             else it.mybudget.next.movimenti.ElencoMovimenti(contenitore, statoElenco, onApriMovimento)

@@ -1,5 +1,6 @@
 package it.mybudget.next.gestione
 
+import it.mybudget.next.ui.Segmenti
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.CardDefaults
 import it.mybudget.ui.*
@@ -50,7 +51,6 @@ import it.mybudget.core.home.oggi
 import it.mybudget.ui.StatoModuloPiano
 import it.mybudget.ui.ModuloPianoCategoria
 import it.mybudget.next.Contenitore
-import it.mybudget.next.editor.SchedaTipo
 import it.mybudget.next.ui.DialogoConfermaUscita
 import it.mybudget.ui.ICONE_CATEGORIA
 import it.mybudget.ui.coloreDaHex
@@ -122,10 +122,7 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
     val scelta = if (largo) selezionata ?: albero.firstOrNull()?.id else null
     Column(Modifier.fillMaxSize().padding(24.dp)) {
         Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row {
-                SchedaTipo("Uscite", genere == CategoryKind.EXPENSE, Modifier.width(120.dp)) { genere = CategoryKind.EXPENSE }
-                SchedaTipo("Entrate", genere == CategoryKind.INCOME, Modifier.width(120.dp)) { genere = CategoryKind.INCOME }
-            }
+            Segmenti(listOf("Uscite", "Entrate"), if (genere == CategoryKind.EXPENSE) 0 else 1, { genere = if (it == 0) CategoryKind.EXPENSE else CategoryKind.INCOME })
             Button(onClick = { aperta = CategoriaAperta.NuovaFamiglia }) { Text("+ Nuova famiglia") }
         }
         Spacer(Modifier.height(14.dp))

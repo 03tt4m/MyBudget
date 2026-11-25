@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
 import it.mybudget.ui.*
 
@@ -255,7 +255,7 @@ private fun RigaProposta(
                 Text(
                     "${italiana(proposta.date)} · ${Money(proposta.amount, "EUR").format()} €",
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

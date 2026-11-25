@@ -258,25 +258,8 @@ private fun BarraPeriodo(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         NavigazionePeriodo(nome, indietro, avanti, oggi, Modifier.weight(1f))
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR).forEach { p ->
-                    val attivo = p == scelto
-                    Surface(
-                        onClick = { onScegli(p) },
-                        shape = MaterialTheme.shapes.small,
-                        color = if (attivo) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
-                    ) {
-                        Text(
-                            p.label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (attivo) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (attivo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
+        val periodi = listOf(Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR)
+        Segmenti(periodi.map { it.label }, periodi.indexOf(scelto), { onScegli(periodi[it]) })
     }
 }
 

@@ -1,5 +1,6 @@
 package it.mybudget.next.editor
 
+import it.mybudget.next.ui.Segmenti
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -445,11 +446,8 @@ private fun CampiPrincipali(
     val dati = stato.dati
 
     // ---- tipo
-    Row(Modifier.fillMaxWidth()) {
-        listOf(TxnKind.EXPENSE to "Spesa", TxnKind.INCOME to "Entrata", TxnKind.TRANSFER to "Giroconto").forEach { (k, etichetta) ->
-            SchedaTipo(etichetta, stato.tipo == k, Modifier.weight(1f)) { stato.tipoCambiato(k) }
-        }
-    }
+    val tipi = listOf(TxnKind.EXPENSE to "Spesa", TxnKind.INCOME to "Entrata", TxnKind.TRANSFER to "Giroconto")
+    Segmenti(tipi.map { it.second }, tipi.indexOfFirst { it.first == stato.tipo }, { stato.tipoCambiato(tipi[it].first) }, Modifier.fillMaxWidth(), riempi = true)
 
     // ---- importo
     Spacer(Modifier.height(20.dp))
@@ -584,8 +582,7 @@ private fun CampiAggiuntivi(stato: EditorStato, onDialogo: (Dialogo) -> Unit) {
                         )
                     }
                     Text(
-                        importo(v.amount, v.currency, v.currency, dati.decimali(v.currency)),
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Medium,
+                        importo(v.amount, v.currency, v.currency, dati.decimali(v.currency)), fontWeight = FontWeight.Medium,
                     )
                 }
             }

@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
 import it.mybudget.ui.*
 
@@ -95,10 +95,10 @@ private enum class TipoPeriodoStats(val etichetta: String) {
 }
 
 private enum class SezioneStats(val etichetta: String) {
-    CATEGORIE("Spese per Categoria"),
-    CONFRONTO("Confronto MoM"),
-    ANDAMENTO("Storico 12 Mesi"),
-    TOP_SPESE("Top Movimenti"),
+    CATEGORIE("Per categoria"),
+    CONFRONTO("Rispetto a prima"),
+    ANDAMENTO("Ultimi 12 mesi"),
+    TOP_SPESE("Spese più grandi"),
 }
 
 @Composable
@@ -300,27 +300,10 @@ fun StatisticheScreen(
 
                 // 2. Tab Switcher
                 item {
-                    TabRow(
-                        selectedTabIndex = sezioneScelta.ordinal,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)),
-                    ) {
-                        SezioneStats.entries.forEach { s ->
-                            Tab(
-                                selected = s == sezioneScelta,
-                                onClick = { sezioneScelta = s },
-                                text = {
-                                    Text(
-                                        s.etichetta,
-                                        fontWeight = if (s == sezioneScelta) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    it.mybudget.next.ui.Segmenti(
+                        SezioneStats.entries.map { it.etichetta }, sezioneScelta.ordinal,
+                        { sezioneScelta = SezioneStats.entries[it] },
+                    )
                 }
 
                 // 3. Contenuto Sezione
@@ -334,7 +317,7 @@ fun StatisticheScreen(
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text(
-                                        "Ripartizione Uscite per Categoria",
+                                        "Dove vanno le uscite",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -398,12 +381,12 @@ fun StatisticheScreen(
 
                         if (categorie.isNotEmpty()) {
                             item {
-                                Text("Tutte le Categorie di Spesa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Tutte le categorie di spesa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             }
                             itemsIndexed(categorie, key = { _, it -> it.categoryId }) { index, cat ->
                                 Card(
                                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(14.dp),
@@ -513,7 +496,7 @@ fun StatisticheScreen(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
-                                    Text("Movimenti di Spesa più Consistenti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Le spese più grandi del periodo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("Clicca su un movimento per aprirlo nell'editor", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.height(16.dp))
 
@@ -573,14 +556,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardKpiDesktop(
-                        titolo = "Entrate Totali",
+                        titolo = "Entrate",
                         valore = importo(kpis.totalIncome),
                         variazionePercentuale = kpis.incomeVariationPercent,
                         coloreValore = MaterialTheme.soldi.entrata,
                         modifier = Modifier.weight(1f),
                     )
                     CardKpiDesktop(
-                        titolo = "Uscite Totali",
+                        titolo = "Uscite",
                         valore = importo(kpis.totalExpense),
                         variazionePercentuale = kpis.expenseVariationPercent,
                         coloreValore = MaterialTheme.soldi.uscita,
@@ -590,14 +573,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardKpiDesktop(
-                        titolo = "Risparmio Netto",
+                        titolo = "Risparmio",
                         valore = importoConSegno(kpis.netSavings),
                         sottotitolo = "Tasso di risparmio: ${kpis.savingsRate.roundToInt()}%",
                         coloreValore = if (kpis.netSavings >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                         modifier = Modifier.weight(1f),
                     )
                     CardKpiDesktop(
-                        titolo = "Spesa Media / Giorno",
+                        titolo = "Spesa media al giorno",
                         valore = importo(kpis.dailyAverageExpense),
                         sottotitolo = "${kpis.transactionCount} movimenti registrati",
                         coloreValore = MaterialTheme.colorScheme.onSurface,
@@ -611,14 +594,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 CardKpiDesktop(
-                    titolo = "Entrate Totali",
+                    titolo = "Entrate",
                     valore = importo(kpis.totalIncome),
                     variazionePercentuale = kpis.incomeVariationPercent,
                     coloreValore = MaterialTheme.soldi.entrata,
                     modifier = Modifier.weight(1f),
                 )
                 CardKpiDesktop(
-                    titolo = "Uscite Totali",
+                    titolo = "Uscite",
                     valore = importo(kpis.totalExpense),
                     variazionePercentuale = kpis.expenseVariationPercent,
                     coloreValore = MaterialTheme.soldi.uscita,
@@ -626,14 +609,14 @@ private fun GrigliaKpiDesktop(kpis: StatsKpis) {
                     modifier = Modifier.weight(1f),
                 )
                 CardKpiDesktop(
-                    titolo = "Risparmio Netto",
+                    titolo = "Risparmio",
                     valore = importoConSegno(kpis.netSavings),
                     sottotitolo = "Tasso di risparmio: ${kpis.savingsRate.roundToInt()}%",
                     coloreValore = if (kpis.netSavings >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                     modifier = Modifier.weight(1f),
                 )
                 CardKpiDesktop(
-                    titolo = "Spesa Media / Giorno",
+                    titolo = "Spesa media al giorno",
                     valore = importo(kpis.dailyAverageExpense),
                     sottotitolo = "${kpis.transactionCount} movimenti registrati",
                     coloreValore = MaterialTheme.colorScheme.onSurface,
@@ -719,7 +702,7 @@ private fun CardConfrontoMoMDesktop(kpis: StatsKpis, periodo: String) {
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                "Confronto Periodo su Periodo (MoM)",
+                "Rispetto al periodo prima",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -735,7 +718,7 @@ private fun CardConfrontoMoMDesktop(kpis: StatsKpis, periodo: String) {
 
             // Uscite
             RigaConfrontoDesktop(
-                titolo = "Uscite Totali",
+                titolo = "Uscite",
                 valoreAttuale = importo(kpis.totalExpense),
                 valorePrecedente = if (prevExp != null) importo(prevExp) else "N/D",
                 delta = if (prevExp != null) importoConSegno(kpis.totalExpense - prevExp) else null,
@@ -747,7 +730,7 @@ private fun CardConfrontoMoMDesktop(kpis: StatsKpis, periodo: String) {
 
             // Entrate
             RigaConfrontoDesktop(
-                titolo = "Entrate Totali",
+                titolo = "Entrate",
                 valoreAttuale = importo(kpis.totalIncome),
                 valorePrecedente = if (prevInc != null) importo(prevInc) else "N/D",
                 delta = if (prevInc != null) importoConSegno(kpis.totalIncome - prevInc) else null,
@@ -761,7 +744,7 @@ private fun CardConfrontoMoMDesktop(kpis: StatsKpis, periodo: String) {
             val netCurrent = kpis.netSavings
             val netPrev = if (prevInc != null && prevExp != null) prevInc - prevExp else null
             RigaConfrontoDesktop(
-                titolo = "Risparmio Netto",
+                titolo = "Risparmio",
                 valoreAttuale = importoConSegno(netCurrent),
                 valorePrecedente = if (netPrev != null) importoConSegno(netPrev) else "N/D",
                 delta = if (netPrev != null) importoConSegno(netCurrent - netPrev) else null,
@@ -796,12 +779,12 @@ private fun RigaConfrontoDesktop(
 
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(horizontalAlignment = Alignment.End) {
-                Text("Periodo Corrente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text("Questo periodo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 Text(valoreAttuale, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                Text("Periodo Precedente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text("Periodo prima", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 Text(valorePrecedente, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
 

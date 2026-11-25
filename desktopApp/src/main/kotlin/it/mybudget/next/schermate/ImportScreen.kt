@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
 import it.mybudget.ui.*
 
@@ -287,7 +287,7 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
                                 Text(
                                     "· $it",
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
+                                    
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -320,13 +320,13 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
                             conto.suggestedType,
                             modifier = Modifier.width(140.dp),
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             "${conto.movements} mov.",
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -349,7 +349,7 @@ private fun Numero(etichetta: String, valore: Int) {
             Text(
                 valore.toString(),
                 style = MaterialTheme.typography.headlineSmall,
-                fontFamily = FontFamily.Monospace,
+                
                 fontWeight = FontWeight.Medium,
             )
         }

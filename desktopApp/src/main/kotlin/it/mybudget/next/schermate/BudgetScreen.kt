@@ -1,5 +1,6 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
+import it.mybudget.next.ui.Segmenti
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -10,7 +11,6 @@ import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
-import it.mybudget.next.editor.SchedaTipo
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -157,8 +157,7 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
 
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 28.dp)) {
-                SchedaTipo("Budget", scheda == 0, Modifier.width(120.dp)) { scheda = 0 }
-                SchedaTipo("Obiettivi", scheda == 1, Modifier.width(120.dp)) { scheda = 1 }
+                Segmenti(listOf("Budget", "Obiettivi"), scheda, { scheda = it })
             }
 
             // Schede affiancate: su uno schermo largo se ne vedono tre o quattro per riga.

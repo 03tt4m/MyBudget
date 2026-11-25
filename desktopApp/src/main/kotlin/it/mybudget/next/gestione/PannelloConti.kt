@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.gestione
+package it.mybudget.next.gestione
 
 import it.mybudget.ui.*
 
@@ -171,7 +171,7 @@ fun PannelloConti(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGest
                     Text(gruppo.typeName.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // Il totale del gruppo solo quando tutti i conti sono nella stessa valuta: sommare euro e dollari non vuol dire niente.
                     if (gruppo.accounts.all { it.currency == base }) {
-                        Text(importo(gruppo.total, base, base), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(importo(gruppo.total, base, base), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -266,7 +266,7 @@ private fun RigaConto(
             }
             Text(
                 importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)),
-                fontFamily = FontFamily.Monospace,
+                
                 color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             if (onSu != null || onGiu != null) {
@@ -375,8 +375,7 @@ private fun DialogoConto(
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Saldo attuale", fontWeight = FontWeight.Medium)
                     Text(
-                        importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)),
-                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                        importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)), fontWeight = FontWeight.Bold,
                         color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
                 }

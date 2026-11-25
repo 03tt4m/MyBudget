@@ -109,14 +109,14 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
     companion object {
         val COLORI = listOf(
             ColorePreferitoDesktop("#7BE0B0", "Menta"),
-            ColorePreferitoDesktop("#0078D4", "Blu Windows"),
-            ColorePreferitoDesktop("#107C41", "Verde Foresta"),
+            ColorePreferitoDesktop("#0078D4", "Blu di Windows"),
+            ColorePreferitoDesktop("#107C41", "Verde foresta"),
             ColorePreferitoDesktop("#2F7A4F", "Smeraldo"),
-            ColorePreferitoDesktop("#2C6E8F", "Oceano Petrolio"),
-            ColorePreferitoDesktop("#B03A47", "Rosso Cremisi"),
-            ColorePreferitoDesktop("#B4762B", "Ambra Dorata"),
+            ColorePreferitoDesktop("#2C6E8F", "Petrolio"),
+            ColorePreferitoDesktop("#B03A47", "Rosso cremisi"),
+            ColorePreferitoDesktop("#B4762B", "Ambra"),
             ColorePreferitoDesktop("#4A5D75", "Ardesia"),
-            ColorePreferitoDesktop("#7A5A3A", "Marrone Caldo"),
+            ColorePreferitoDesktop("#7A5A3A", "Marrone"),
         )
 
         /**

@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.ui
+package it.mybudget.next.ui
 
 import it.mybudget.ui.*
 
@@ -113,7 +113,9 @@ fun schemaCruscotto(seme: Color, scuro: Boolean): ColorScheme {
             surfaceDim = Color(0xFF0B0D11), surfaceBright = Color(0xFF2A313C),
             surfaceContainerLowest = Color(0xFF0B0D11), surfaceContainerLow = Color(0xFF171B22),
             surfaceContainer = Color(0xFF1C222B), surfaceContainerHigh = Color(0xFF222832),
-            surfaceContainerHighest = Color(0xFF2A313C),
+            // Le Card di Material prendono questo: uguale alle schede della Panoramica,
+            // cosi' tutte le schermate hanno le stesse schede.
+            surfaceContainerHighest = Color(0xFF171B22),
             outline = Color(0xFF5C6672), outlineVariant = Color(0xFF2A313C),
             inverseSurface = Color(0xFFE8EAED), inverseOnSurface = Color(0xFF171B22),
         )
@@ -134,7 +136,7 @@ fun schemaCruscotto(seme: Color, scuro: Boolean): ColorScheme {
             surfaceDim = Color(0xFFE2E5EA), surfaceBright = Color.White,
             surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
             surfaceContainer = Color(0xFFF8F9FB), surfaceContainerHigh = Color(0xFFEDEFF3),
-            surfaceContainerHighest = Color(0xFFE6E9EE),
+            surfaceContainerHighest = Color.White,
             outline = Color(0xFF7A828E), outlineVariant = Color(0xFFD5D9DF),
             inverseSurface = Color(0xFF171B22), inverseOnSurface = Color(0xFFE8EAED),
         )

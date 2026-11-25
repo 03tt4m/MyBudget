@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.ui
+package it.mybudget.next.ui
 
 import it.mybudget.ui.*
 
@@ -370,7 +370,7 @@ private fun TuttiIMovimenti(
                             Spacer(Modifier.width(8.dp))
                             Text(fetta.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(importo(fetta.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                        Text(importo(fetta.amount), fontWeight = FontWeight.SemiBold)
                     }
                 }
                 items(righe, key = { "mov_${chiave}_${it.txnId}" }) { riga ->

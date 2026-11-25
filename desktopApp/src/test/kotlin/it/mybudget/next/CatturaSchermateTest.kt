@@ -65,7 +65,11 @@ class CatturaSchermateTest {
             val voci = (System.getenv("MYBUDGET_CATTURE_VOCI") ?: "Home,Movimenti,Statistiche,Conti").split(",")
             voci.forEach { nome ->
                 // "Nuovo" apre l'editor di un movimento invece di una voce del menu.
-                if (nome == "Nuovo") onAllNodesWithText("Nuovo movimento").onFirst().performClick() else voce(nome).performClick()
+                when (nome) {
+                    "Nuovo" -> onAllNodesWithText("Nuovo movimento").onFirst().performClick()
+                    "Rapido" -> { voce("Movimenti").performClick(); waitForIdle(); onAllNodesWithText("Inserimento rapido").onFirst().performClick() }
+                    else -> voce(nome).performClick()
+                }
                 waitForIdle(); Thread.sleep(1_200); waitForIdle()
                 ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(cartella, "${nome.lowercase()}${if (scuro) "-scuro" else ""}.png"))
             }

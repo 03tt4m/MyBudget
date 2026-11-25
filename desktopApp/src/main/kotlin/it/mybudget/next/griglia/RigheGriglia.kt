@@ -1,5 +1,11 @@
 package it.mybudget.next.griglia
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Add
+import it.mybudget.ui.soldi
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -68,8 +74,19 @@ import it.mybudget.next.ui.SelettoreValuta
 import it.mybudget.ui.dataDigitata
 import it.mybudget.ui.importo
 
-private val BORDO = Color(0xFFE0E0E0)
-private val TESTO = Color(0xFF1A1A1A)
+// Colori dal tema: la griglia segue chiaro e scuro come il resto dell'app.
+private val BORDO: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
+private val TESTO: Color @Composable get() = MaterialTheme.colorScheme.onSurface
+private val GRIGIO: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+/** Il colore del tipo di movimento: gli stessi dei soldi in tutta l'app. */
+@Composable
+private fun coloreTipo(tipo: TxnKind?): Color = when (tipo) {
+    TxnKind.EXPENSE -> MaterialTheme.soldi.uscita
+    TxnKind.INCOME -> MaterialTheme.soldi.entrata
+    TxnKind.TRANSFER -> MaterialTheme.soldi.giroconto
+    else -> TESTO
+}
 
 /**
  * Una riga a riposo: solo testo. Un clic la apre in modifica (o apre
@@ -88,10 +105,10 @@ fun RigaFissa(
     onApri: () -> Unit,
 ) {
     val sfondo = when {
-        selezionata -> Color(0xFFDCEEFB)
-        riga.soloLettura -> Color(0xFFF0F0F0)
-        pari -> Color(0xFFFAFAFA)
-        else -> Color.White
+        selezionata -> MaterialTheme.colorScheme.secondaryContainer
+        riga.soloLettura -> MaterialTheme.colorScheme.surfaceContainerHigh
+        pari -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainer
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(6.dp))
@@ -100,24 +117,19 @@ fun RigaFissa(
     ) {
         Box(Modifier.width(36.dp), Alignment.Center) {
             if (!riga.soloLettura) Checkbox(checked = selezionata, onCheckedChange = onSeleziona)
-            else Text(numero.toString(), style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontFamily = FontFamily.Monospace)
+            else Text(numero.toString(), style = MaterialTheme.typography.labelSmall, color = GRIGIO)
         }
         colonne.forEach { c ->
             Box(Modifier.width(larghezze.getValue(c)).padding(end = 8.dp), Alignment.CenterStart) {
                 when (c) {
                     Colonna.IMPORTO -> Text(
                         importo(kotlin.math.abs(riga.importo(dati.decimali(riga.valuta)) ?: 0L), riga.valuta, riga.valuta, dati.decimali(riga.valuta)),
-                        Modifier.fillMaxWidth(), color = TESTO, fontFamily = FontFamily.Monospace,
+                        Modifier.fillMaxWidth(), color = TESTO, 
                         fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 1,
                     )
                     Colonna.TIPO -> Text(
                         etichettaTipo(riga.tipo), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                        color = when (riga.tipo) {
-                            TxnKind.EXPENSE -> Color(0xFFD32F2F)
-                            TxnKind.INCOME -> Color(0xFF2E7D32)
-                            TxnKind.TRANSFER -> Color(0xFF1976D2)
-                            else -> TESTO
-                        },
+                        color = coloreTipo(riga.tipo),
                     )
                     Colonna.CATEGORIA -> {
                         val testo = if (riga.tipo == TxnKind.TRANSFER)
@@ -208,12 +220,17 @@ fun RigaInModifica(
     Card(
         Modifier.fillMaxWidth().padding(vertical = 2.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (nuova) Color(0xFFF2FBF4) else Color(0xFFFFF8E1), contentColor = TESTO,
+            containerColor = if (nuova) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = TESTO,
         ),
     ) {
         Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(36.dp), Alignment.Center) {
-                Text(if (nuova) "*" else "✎", style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontFamily = FontFamily.Monospace)
+                androidx.compose.material3.Icon(
+                    if (nuova) androidx.compose.material.icons.Icons.Rounded.Add else androidx.compose.material.icons.Icons.Rounded.Edit,
+                    contentDescription = if (nuova) "Nuovo movimento" else "In modifica",
+                    Modifier.size(16.dp), tint = GRIGIO,
+                )
             }
             colonne.forEach { c ->
                 Box(Modifier.width(larghezze.getValue(c)).padding(end = 4.dp)) {
@@ -269,7 +286,9 @@ fun RigaInModifica(
                     onClick = onSalva, enabled = pronta,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.height(36.dp),
                 ) { Text("Salva", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                if (!nuova) TextButton(onClick = onScarta) { Text("✕", color = Color.Gray) }
+                if (!nuova) TextButton(onClick = onScarta) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Scarta", Modifier.size(16.dp), tint = GRIGIO)
+                }
             }
         }
     }
@@ -288,10 +307,10 @@ private fun CampoTesto(
     OutlinedTextField(
         value = valore, onValueChange = onCambia, singleLine = true,
         placeholder = if (segnaposto.isNotEmpty()) {
-            { Text(segnaposto, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+            { Text(segnaposto, style = MaterialTheme.typography.bodySmall, color = GRIGIO) }
         } else null,
         textStyle = MaterialTheme.typography.bodySmall.copy(
-            fontFamily = if (allineaADestra) FontFamily.Monospace else FontFamily.Default,
+            
             textAlign = if (allineaADestra) TextAlign.End else TextAlign.Start,
             fontWeight = if (allineaADestra) FontWeight.SemiBold else FontWeight.Normal,
         ),
@@ -332,7 +351,7 @@ private fun CellaScelta(testo: String, errore: Boolean, onApri: () -> Unit, gras
                 fontWeight = if (grassetto) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (errore) MaterialTheme.colorScheme.error else TESTO,
             )
-            Text("▾", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null, Modifier.size(16.dp), tint = GRIGIO)
         }
     }
 }
@@ -363,7 +382,7 @@ private fun CellaTipo(tipo: TxnKind, onCambia: (TxnKind) -> Unit) {
     ) {
         Text(
             etichettaTipo(tipo), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-            color = when (tipo) { TxnKind.EXPENSE -> Color(0xFFD32F2F); TxnKind.INCOME -> Color(0xFF2E7D32); TxnKind.TRANSFER -> Color(0xFF1976D2); else -> TESTO },
+            color = coloreTipo(tipo),
         )
     }
 }
