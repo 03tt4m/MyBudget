@@ -432,6 +432,28 @@ class ExportTest {
     }
 
     @Test
+    fun `il totale dovuto somma le spese del periodo e quello rimasto aperto di prima`() {
+        creaDeiCrediti()
+        val dati = ExportRepository(db, ledgerId)
+        val completo = dati.estrattiPersone(tuttoIlTempo).first { it.righe.size > 1 }
+        val meta = completo.righe[completo.righe.size / 2].data
+        val pezzo = dati.estrattiPersone(DateRange(meta, tuttoIlTempo.to), completo.personaId).single()
+
+        // Le due strade - i fatti in fila e i crediti fotografati a fine
+        // periodo - devono arrivare allo stesso numero.
+        assertEquals(pezzo.dovutoDopo, pezzo.totaleDovuto)
+        assertTrue(pezzo.delPeriodo.all { it.credito.date >= meta })
+        assertTrue(pezzo.apertiDiPrima.all { it.credito.date < meta && it.resta > 0 })
+        assertTrue(pezzo.rimborsiDiPrima.all { it.dataSpesa < meta && it.dataRimborso >= meta })
+        // I rimborsi di spese precedenti sono rientri del periodo: tutti
+        // insieme a quelli delle spese nuove fanno il rientrato del periodo.
+        assertEquals(
+            pezzo.rientrato,
+            pezzo.rimborsiDiPrima.sumOf { it.importo } + pezzo.delPeriodo.sumOf { it.rientrato },
+        )
+    }
+
+    @Test
     fun `l'estratto per debitore esce in PDF e in Excel`() {
         creaDeiCrediti()
         listOf(TipoExport.PDF_PERSONE, TipoExport.EXCEL_PERSONE).forEach { tipo ->

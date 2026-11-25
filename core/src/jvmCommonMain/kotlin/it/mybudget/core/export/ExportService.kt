@@ -685,71 +685,78 @@ class ExportService(
         )
         pdf.separatore(sopra = 0f, sotto = 10f)
 
-        pdf.voce("Doveva gia' prima", soldi(estratto.dovutoPrima, valuta))
-        pdf.voce("Anticipato nel periodo", soldi(estratto.anticipato, valuta))
-        pdf.voce("Rientrato nel periodo", soldi(-estratto.rientrato, valuta))
+        // In testa i numeri che rispondono a "quanto mi deve": prima il
+        // periodo scelto, poi quello che si trascina dai periodi prima.
+        val anticipato = estratto.delPeriodo.sumOf { it.anticipato }
+        val rientratoDelPeriodo = estratto.delPeriodo.sumOf { it.rientrato }
+        val rimborsiDiPrima = estratto.rimborsiDiPrima.sumOf { it.importo }
+        val apertoDiPrima = estratto.apertiDiPrima.sumOf { it.resta }
+        pdf.voce("Anticipato nel periodo", soldi(anticipato, valuta))
+        pdf.voce("Gia' rientrato di queste spese", soldi(-rientratoDelPeriodo, valuta))
+        if (rimborsiDiPrima > 0) {
+            pdf.voce("Rimborsato nel periodo di spese precedenti", soldi(-rimborsiDiPrima, valuta))
+        }
+        pdf.voce("Resta aperto dei periodi precedenti", soldi(apertoDiPrima, valuta))
+        pdf.voce("Totale dovuto a fine periodo", soldi(estratto.totaleDovuto, valuta), forte = true)
         if (estratto.rientratoSuccessivamente > 0) {
-            pdf.voce("Rientrate successivamente", soldi(-estratto.rientratoSuccessivamente, valuta))
-            pdf.voce("Deve ancora", soldi(estratto.deveAncoraOggi, valuta), forte = true)
-        } else {
-            pdf.voce("Deve ancora", soldi(estratto.dovutoDopo, valuta), forte = true)
+            pdf.voce("Deve ancora oggi", soldi(estratto.deveAncoraOggi, valuta))
         }
         pdf.separatore()
 
-        if (estratto.righe.isEmpty()) {
-            pdf.paragrafo(
-                "Nel periodo non e' successo niente: quello che deve viene tutto da prima."
-            )
-        } else {
-            pdf.tabella(
-                colonne = listOf(
-                    ColonnaPdf("Data", 55f),
-                    ColonnaPdf("Descrizione", 250f),
-                    ColonnaPdf("Stato", 70f),
-                    ColonnaPdf("Importo", 70f, numerica = true),
-                    ColonnaPdf("Deve", 70f, numerica = true),
-                ),
-                righe = estratto.righe.map { riga ->
-                    listOf(
-                        dataBreve(riga.data),
-                        riga.descrizione,
-                        statoRiga(riga),
-                        soldi(riga.importo, null),
-                        soldi(riga.dovutoDopo, null),
-                    )
-                },
+        val colonneCrediti = listOf(
+            ColonnaPdf("Data", 55f),
+            ColonnaPdf("Descrizione", 250f),
+            ColonnaPdf("Anticipato", 75f, numerica = true),
+            ColonnaPdf("Rientrato", 65f, numerica = true),
+            ColonnaPdf("Resta", 70f, numerica = true),
+        )
+        fun righeCrediti(crediti: List<CreditoAllaData>) = crediti.map {
+            listOf(
+                dataBreve(it.credito.date),
+                it.descrizione,
+                soldi(it.anticipato, null),
+                soldi(it.rientrato, null),
+                soldi(it.resta, null),
             )
         }
 
-        if (estratto.ancoraAperti.isNotEmpty()) {
+        pdf.titolo("Spese del periodo", 13f)
+        if (estratto.delPeriodo.isEmpty()) {
+            pdf.paragrafo("Nel periodo non hai anticipato niente per questa persona.")
+        } else {
+            pdf.tabella(colonne = colonneCrediti, righe = righeCrediti(estratto.delPeriodo))
+        }
+
+        if (estratto.rimborsiDiPrima.isNotEmpty()) {
             pdf.spazio(14f)
             pdf.assicura(110f)
-            pdf.titolo("Cosa resta aperto", 13f)
+            pdf.titolo("Rimborsi in questo periodo di spese precedenti", 13f)
             pdf.tabella(
                 colonne = listOf(
-                    ColonnaPdf("Data", 55f),
-                    ColonnaPdf("Descrizione", 250f),
-                    ColonnaPdf("Anticipato", 75f, numerica = true),
-                    ColonnaPdf("Rientrato", 65f, numerica = true),
-                    ColonnaPdf("Resta", 70f, numerica = true),
+                    ColonnaPdf("Data spesa", 65f),
+                    ColonnaPdf("Descrizione", 240f),
+                    ColonnaPdf("Rimborsato il", 75f),
+                    ColonnaPdf("Importo", 70f, numerica = true),
                 ),
-                righe = estratto.ancoraAperti.sortedBy { it.date }.map { credito ->
-                    listOf(
-                        dataBreve(credito.date),
-                        credito.note.orEmpty(),
-                        soldi(credito.expected, null),
-                        soldi(credito.settled, null),
-                        soldi(credito.remaining, null),
-                    )
+                righe = estratto.rimborsiDiPrima.map {
+                    listOf(dataBreve(it.dataSpesa), it.descrizione, dataBreve(it.dataRimborso), soldi(it.importo, null))
                 },
             )
             pdf.spazio(6f)
-            pdf.voce(
-                "Totale ancora da avere",
-                soldi(estratto.ancoraAperti.sumOf { it.remaining }, valuta),
-                dimensione = 9.5f, forte = true,
-            )
+            pdf.voce("Totale rimborsato di spese precedenti", soldi(rimborsiDiPrima, valuta), dimensione = 9.5f, forte = true)
         }
+
+        if (estratto.apertiDiPrima.isNotEmpty()) {
+            pdf.spazio(14f)
+            pdf.assicura(110f)
+            pdf.titolo("Ancora aperto dei periodi precedenti", 13f)
+            pdf.tabella(colonne = colonneCrediti, righe = righeCrediti(estratto.apertiDiPrima))
+            pdf.spazio(6f)
+            pdf.voce("Totale aperto dei periodi precedenti", soldi(apertoDiPrima, valuta), dimensione = 9.5f, forte = true)
+        }
+
+        pdf.spazio(10f)
+        pdf.voce("Totale dovuto", soldi(estratto.totaleDovuto, valuta), forte = true)
 
         if (estratto.rimborsateSuccessivamente.isNotEmpty()) {
             pdf.spazio(14f)

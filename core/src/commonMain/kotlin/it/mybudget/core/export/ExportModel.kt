@@ -10,6 +10,7 @@ import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.model.TxnKind
+import it.mybudget.core.model.ClaimStatus
 import kotlinx.datetime.LocalDate
 
 /**
@@ -253,7 +254,16 @@ data class EstrattoPersona(
      * risolto nel frattempo.
      */
     val rimborsateSuccessivamente: List<ClaimView> = emptyList(),
+    /** Le spese anticipate dentro il periodo, ognuna con quanto ne restava alla fine. */
+    val delPeriodo: List<CreditoAllaData> = emptyList(),
+    /** Rimborsi arrivati nel periodo per spese fatte prima. */
+    val rimborsiDiPrima: List<RimborsoDiPrima> = emptyList(),
+    /** Spese di prima del periodo ancora aperte alla sua fine. */
+    val apertiDiPrima: List<CreditoAllaData> = emptyList(),
 ) {
+    /** Quanto doveva alla fine del periodo, fra spese del periodo e di prima. */
+    val totaleDovuto: Long get() = delPeriodo.sumOf { it.resta } + apertiDiPrima.sumOf { it.resta }
+
     val anticipato: Long get() = righe.filter { it.importo > 0 }.sumOf { it.importo }
     val rientrato: Long get() = righe.filter { it.importo < 0 }.sumOf { -it.importo }
     val dovutoDopo: Long get() = righe.lastOrNull()?.dovutoDopo ?: dovutoPrima
@@ -270,6 +280,28 @@ data class EstrattoPersona(
     /** Niente da dire: nessun movimento nel periodo e nessun debito che veniva da prima. */
     val vuoto: Boolean get() = righe.isEmpty() && dovutoPrima == 0L
 }
+
+/**
+ * Un credito fotografato alla fine di un periodo: quanto era, quanto ne era
+ * rientrato fino a quel giorno, quanto restava. I rimborsi arrivati dopo non
+ * contano, cosi' l'estratto di marzo resta quello di marzo anche se lo si
+ * stampa a giugno.
+ */
+data class CreditoAllaData(
+    val credito: ClaimView,
+    val descrizione: String,
+    val anticipato: Long,
+    val rientrato: Long,
+    val resta: Long,
+)
+
+/** Un rimborso arrivato nel periodo per una spesa fatta in un periodo precedente. */
+data class RimborsoDiPrima(
+    val dataSpesa: LocalDate,
+    val descrizione: String,
+    val dataRimborso: LocalDate,
+    val importo: Long,
+)
 
 /**
  * Una categoria messa a confronto con quanto pesava nel periodo prima.
@@ -685,7 +717,31 @@ class ExportRepository(
                 credito.date <= periodo.to && credito.settlements.any { it.date > periodo.to }
             }
 
+            fun descrizione(c: ClaimView) = c.note?.takeIf { it.isNotBlank() } ?: "Anticipo per ${c.personName}"
+            fun allaFine(c: ClaimView): CreditoAllaData {
+                val rientrato = c.settlements.filter { it.date <= periodo.to }.sumOf { it.amount }
+                // Un credito condonato non e' piu' dovuto: non sappiamo quando
+                // e' stato condonato, quindi non lo si conta da nessuna parte.
+                val resta = if (c.status == ClaimStatus.WAIVED) 0L
+                else (c.expected - rientrato).coerceAtLeast(0L)
+                return CreditoAllaData(c, descrizione(c), c.expected, rientrato, resta)
+            }
+            val delPeriodo = suoi
+                .filter { it.date >= periodo.from && it.date <= periodo.to }
+                .sortedBy { it.date }
+                .map(::allaFine)
+            val diPrima = suoi.filter { it.date < periodo.from }.sortedBy { it.date }
+            val rimborsiDiPrima = diPrima.flatMap { c ->
+                c.settlements
+                    .filter { it.date >= periodo.from && it.date <= periodo.to }
+                    .map { RimborsoDiPrima(c.date, descrizione(c), it.date, it.amount) }
+            }.sortedBy { it.dataRimborso }
+            val apertiDiPrima = diPrima.map(::allaFine).filter { it.resta > 0 }
+
             EstrattoPersona(
+                delPeriodo = delPeriodo,
+                rimborsiDiPrima = rimborsiDiPrima,
+                apertiDiPrima = apertiDiPrima,
                 personaId = id,
                 persona = suoi.first().personName,
                 periodo = periodo,
