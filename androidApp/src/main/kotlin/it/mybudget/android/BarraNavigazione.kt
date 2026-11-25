@@ -40,20 +40,17 @@ import androidx.compose.ui.unit.dp
  * movimenti, statistiche, conti, altro). Quello che si apre ogni giorno sta a un
  * tocco; il resto vive in "Altro".
  */
-enum class Scheda(val titolo: String, val icona: ImageVector) {
-    HOME("Home", Destinazione.HOME.icona),
-    GRAFICI("Grafici", Destinazione.GRAFICI.icona),
-    CONTI("Conti", Destinazione.CONTI.icona),
-    ALTRO("Altro", Icons.Rounded.GridView),
+enum class Scheda(val titolo: String, val icona: ImageVector, val destinazione: Destinazione?) {
+    HOME("Home", Destinazione.HOME.icona, Destinazione.HOME),
+    GRAFICI("Grafici", Destinazione.GRAFICI.icona, Destinazione.GRAFICI),
+    CONTI("Conti", Destinazione.CONTI.icona, Destinazione.CONTI),
+    /** Non porta a una sezione: apre la griglia delle altre. */
+    ALTRO("Altro", Icons.Rounded.GridView, null),
 }
 
 /** A quale scheda appartiene una sezione: tutto quello che non ha una scheda sua sta in "Altro". */
-fun Destinazione.scheda(): Scheda = when (this) {
-    Destinazione.HOME -> Scheda.HOME
-    Destinazione.GRAFICI -> Scheda.GRAFICI
-    Destinazione.CONTI -> Scheda.CONTI
-    else -> Scheda.ALTRO
-}
+fun Destinazione.scheda(): Scheda =
+    Scheda.entries.firstOrNull { it.destinazione == this } ?: Scheda.ALTRO
 
 /** Le sezioni che "Altro" mostra, nell'ordine del menu. */
 val SEZIONI_ALTRO: List<Destinazione> =

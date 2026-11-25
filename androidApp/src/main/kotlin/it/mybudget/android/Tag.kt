@@ -101,6 +101,24 @@ fun FilaTag(tags: List<TagLabel>, piccola: Boolean = false, modifier: Modifier =
 }
 
 /**
+ * I tag da aggiungere in un colpo ai movimenti selezionati. [onFatto] dice se
+ * e' cambiato qualcosa: la selezione si svuota solo allora, cosi' chi chiude
+ * senza scegliere ritrova i movimenti ancora selezionati.
+ */
+@Composable
+fun SelettoreTagInBlocco(
+    tutti: List<TagNode>,
+    selezione: Set<String>,
+    onAggiungi: (txnIds: Set<String>, tagIds: Set<String>) -> Int,
+    onFatto: (cambiati: Boolean) -> Unit,
+) = SelettoreTag(
+    tutti = tutti.filter { !it.archived },
+    scelti = emptySet(),
+    onConferma = { tagIds -> onFatto(onAggiungi(selezione, tagIds) > 0) },
+    onChiudi = { onFatto(false) },
+)
+
+/**
  * La scelta dei tag: se ne prendono quanti se ne vuole, o nessuno.
  *
  * A differenza di conto e categoria non si chiude al primo tocco - se ne

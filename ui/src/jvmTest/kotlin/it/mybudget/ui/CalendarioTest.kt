@@ -1,0 +1,32 @@
+package it.mybudget.ui
+
+import it.mybudget.core.home.TxnRow
+import it.mybudget.core.model.TxnKind
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class CalendarioTest {
+
+    private val oggi = LocalDate(2026, 11, 25)
+
+    @Test
+    fun `cambiando mese il giorno scelto va a oggi se ci cade, se no al primo`() {
+        val novembre = MeseCalendario.di(oggi).scegli(LocalDate(2026, 11, 3))
+        val dicembre = novembre.sposta(1, oggi)
+        assertEquals(MeseCalendario(LocalDate(2026, 12, 1), LocalDate(2026, 12, 1)), dicembre)
+        assertEquals(MeseCalendario(LocalDate(2026, 11, 1), oggi), dicembre.sposta(-1, oggi))
+        assertEquals(LocalDate(2027, 2, 28), MeseCalendario.di(LocalDate(2027, 2, 10)).ultimo)
+    }
+
+    @Test
+    fun `i movimenti del giorno si prendono da quelli del mese`() {
+        fun riga(id: String, giorno: LocalDate) = TxnRow(
+            lineIds = listOf(id), txnId = id, date = giorno.toEpochDays(), note = null,
+            accountId = "a", accountName = "Conto", categoryId = null, categoryName = null,
+            amount = -100, currency = "EUR", amountBase = -100, kind = TxnKind.EXPENSE,
+        )
+        val mese = listOf(riga("1", oggi), riga("2", LocalDate(2026, 11, 24)), riga("3", oggi))
+        assertEquals(listOf("1", "3"), mese.delGiorno(oggi).map { it.txnId })
+    }
+}
