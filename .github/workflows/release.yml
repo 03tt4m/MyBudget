@@ -1,0 +1,108 @@
+# Pubblica una GitHub Release con l'APK firmato e l'installer Windows.
+#
+# Parte da solo quando si pusha un tag vX.Y.Z (lo fa Claude a ogni APK
+# generato) oppure a mano da Actions > Release > Run workflow.
+#
+# Le chiavi non stanno nel repository: arrivano dai secret del repository
+# (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64      release.keystore in base64
+#   ANDROID_KEYSTORE_PROPERTIES  contenuto di keystore.properties
+#   GOOGLE_SERVICES_JSON         contenuto di androidApp/google-services.json
+#   SECRETS_PROPERTIES           contenuto di secrets.properties
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da pubblicare (es. v1.5.0), deve gia' esistere"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Chiavi
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          SP: ${{ secrets.SECRETS_PROPERTIES }}
+        run: |
+          test -n "$KS" || { echo "Manca il secret ANDROID_KEYSTORE_BASE64"; exit 1; }
+          echo "$KS" | base64 -d > androidApp/release.keystore
+          printf '%s\n' "$KSP" > androidApp/keystore.properties
+          printf '%s\n' "$GS" > androidApp/google-services.json
+          printf '%s\n' "$SP" > secrets.properties
+      - name: APK firmato
+        run: ./gradlew --no-daemon :androidApp:assembleRelease
+      - name: Rinomina
+        run: |
+          mkdir out
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "out/MyBudget-${TAG#v}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Chiavi
+        shell: bash
+        env:
+          SP: ${{ secrets.SECRETS_PROPERTIES }}
+        run: |
+          printf '%s\n' "$SP" > secrets.properties
+          echo '{}' > androidApp/google-services.json
+      - name: Installer EXE
+        shell: bash
+        run: ./gradlew --no-daemon :desktopApp:packageExe
+      - name: Rinomina
+        shell: bash
+        run: |
+          mkdir out
+          cp "$(find desktopApp/build -name '*.exe' | head -1)" "out/MyBudget-${TAG#v}-windows.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: out/*.exe
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: MyBudget ${{ env.TAG }}
+          generate_release_notes: true
+          files: out/*
