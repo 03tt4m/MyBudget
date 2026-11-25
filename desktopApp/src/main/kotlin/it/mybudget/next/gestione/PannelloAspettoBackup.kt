@@ -280,6 +280,11 @@ fun PannelloBackup(c: Contenitore, onSincronizzaComeBase: suspend () -> String?)
                 }
             }
 
+            if (c.sync.configurata) {
+                Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))
+                PannelloVerifica { c.sync.verifica() }
+            }
+
             Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))
             Text("Ricominciare da capo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
