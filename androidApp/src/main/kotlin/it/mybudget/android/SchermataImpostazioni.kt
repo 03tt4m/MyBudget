@@ -140,7 +140,6 @@ fun SchermataImpostazioni(
     /** Le modifiche perse perche' un altro dispositivo aveva scritto una versione piu' recente. */
     conflitti: List<ConflictView>,
     onRisolviConflitto: (String) -> Unit,
-    onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
     backup: BackupService,
     /**
@@ -533,7 +532,10 @@ fun SchermataImpostazioni(
     }
 
     Column(Modifier.fillMaxSize()) {
-        BarraSuperiore(titolo = pagina?.titolo ?: "Impostazioni", onApriMenu = onApriMenu)
+        BarraSuperiore(
+            titolo = pagina?.titolo ?: SezioneMenu.IMPOSTAZIONI.titolo,
+            onIndietro = if (pagina != null) ({ pagina = null }) else null,
+        )
 
         LazyColumn(
             Modifier.fillMaxSize(),

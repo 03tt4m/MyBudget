@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import it.mybudget.core.Ids
@@ -80,7 +81,7 @@ class InterfacciaTest {
     fun `dalla home si passa alla griglia e si apre il giroconto`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Griglia").performClick()
+        onAllNodesWithText("Movimenti")[0].performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Incolla da Excel").fetchSemanticsNodes().isNotEmpty() }
         // Le righe del periodo sono testo, e quella vuota in fondo è già in modifica.
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
@@ -92,7 +93,7 @@ class InterfacciaTest {
     fun `la griglia apre una riga in modifica con un clic`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Griglia").performClick()
+        onAllNodesWithText("Movimenti")[0].performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Caffè").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Caffè").performClick()
         // In modifica la riga mostra i pulsanti Salva: uno per la riga nuova e uno per questa.
@@ -105,18 +106,20 @@ class InterfacciaTest {
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
         // Una composizione che va in crash lancia durante l'attesa: basta aprirle tutte
         // e lasciare il tempo alle letture in sottofondo di finire.
-        listOf("Cerca", "Statistiche", "Budget", "Crediti", "Ricorrenti", "Esporta", "Importa", "Rimborsi storici", "Gestione", "Griglia", "Home").forEach { voce ->
-            onAllNodesWithText(voce)[0].performClick()
+        // Le voci del menu comune ad Android e Windows, e la ricerca dentro Movimenti.
+        (it.mybudget.ui.SezioneMenu.entries.map { it.titolo } + "Movimenti" + "Cerca" + "Home").forEach { voce ->
+            // La barra laterale scorre: le ultime voci possono stare sotto il bordo.
+            onAllNodesWithText(voce)[0].also { runCatching { it.performScrollTo() } }.performClick()
             waitForIdle()
             Thread.sleep(700)
             waitForIdle()
         }
-        // E le due schede di Gestione portate in questa fase.
-        onAllNodesWithText("Gestione")[0].performClick()
+        // E le schede delle Impostazioni.
+        onAllNodesWithText("Impostazioni")[0].also { runCatching { it.performScrollTo() } }.performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Aspetto").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Aspetto").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Tema dell'applicazione").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Backup e dati").performClick()
+        onNodeWithText("Dati e backup").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Backup e ripristino").fetchSemanticsNodes().isNotEmpty() }
     }
 

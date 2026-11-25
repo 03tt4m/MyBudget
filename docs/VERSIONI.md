@@ -35,6 +35,18 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   quando manca il tasso. Export, avvisi e budget convertono i saldi esteri.
   Nei dati reali c'è una sola riga storica non convertita (un giroconto di
   1,56 USD del 12/8/2022, escluso dai totali): non viene toccata.
+- **Versione installata** in Impostazioni > Informazioni (Android e Windows).
+  La versione sta solo nel file `RELEASE`; accetta anche `X.Y.Z-alpha.N` per
+  le versioni di prova, pubblicate come prerelease.
+- **Un menu solo, uguale sulle due app** (`SezioneMenu` in `:ui`): Home,
+  Movimenti, Calendario, Statistiche · Budget e obiettivi, Ricorrenti, Crediti
+  · Conti, Categorie, Tag e persone · Importa, Esporta, Impostazioni.
+  Android: sparisce il menu a scomparsa; le schede in basso sono Home,
+  Movimenti, +, Statistiche e Menu, che mostra tutte le sezioni con gli stessi
+  gruppi della barra laterale di Windows. Ricerca e calendario diventano
+  sezioni (Movimenti, Calendario). Windows: "Griglia" e "Cerca" diventano
+  Movimenti (Tabella/Cerca); "Gestione" si divide in Conti, Categorie, Tag e
+  persone, Impostazioni (con Rimborsi storici).
 
 ---
 ## v1.2.7 — 2026-09-10

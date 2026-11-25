@@ -58,7 +58,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SchermataTag(
     categorie: CategoryService,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     // Sale da sola a ogni scrittura nel database (vedi Modifiche).
@@ -107,7 +106,7 @@ fun SchermataTag(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Tag", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.TAG.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),

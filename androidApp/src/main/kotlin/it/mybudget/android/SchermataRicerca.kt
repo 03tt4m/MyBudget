@@ -153,7 +153,7 @@ fun SchermataRicerca(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            IntestazioneSelettore("Cerca", onIndietro)
+            IntestazioneSelettore(SezioneMenu.MOVIMENTI.titolo, onIndietro)
             CasellaRicerca(filtri.text, etichetta = "Nota, categoria, conto o tag") {
                 cambia(filtri.copy(text = it))
             }

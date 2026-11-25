@@ -17,18 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Autorenew
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +40,8 @@ import it.mybudget.next.Contenitore
 import it.mybudget.next.PreferenzeDesktop
 import it.mybudget.next.editor.Editor
 import it.mybudget.next.gestione.Gestione
+import it.mybudget.next.gestione.SchedaGestione
+import it.mybudget.ui.SezioneMenu
 import it.mybudget.next.griglia.Griglia
 import it.mybudget.next.griglia.StatoGriglia
 import it.mybudget.next.schermate.BudgetScreen
@@ -65,22 +55,6 @@ import it.mybudget.next.schermate.RicorrentiScreen
 import it.mybudget.next.schermate.StatisticheScreen
 import it.mybudget.next.sync.StatoSync
 import kotlinx.datetime.LocalDate
-
-/** Le sezioni dell'app. Le ultime due stanno sotto un filo: si usano meno. */
-enum class Voce(val etichetta: String, val icona: ImageVector, val secondaria: Boolean = false) {
-    HOME("Home", Icons.Rounded.Home),
-    GRIGLIA("Griglia", Icons.Rounded.TableChart),
-    CERCA("Cerca", Icons.Rounded.Search),
-    CALENDARIO("Calendario", Icons.Rounded.CalendarMonth),
-    STATISTICHE("Statistiche", Icons.Rounded.Insights),
-    BUDGET("Budget", Icons.Rounded.TrackChanges),
-    CREDITI("Crediti", Icons.Rounded.Handshake),
-    RICORRENTI("Ricorrenti", Icons.Rounded.Autorenew),
-    ESPORTA("Esporta", Icons.Rounded.FileDownload),
-    IMPORTA("Importa", Icons.Rounded.FileUpload, secondaria = true),
-    RIMBORSI("Rimborsi storici", Icons.Rounded.SwapHoriz, secondaria = true),
-    GESTIONE("Gestione", Icons.Rounded.Settings, secondaria = true),
-}
 
 /** Cosa aprire nell'editor: un movimento esistente, o uno nuovo di questo tipo e questa data. */
 private data class RichiestaEditor(val id: String?, val data: LocalDate, val tipo: TxnKind)
@@ -103,7 +77,7 @@ fun Guscio(
     /** Avvisa la finestra se l'editor o la griglia hanno qualcosa non salvato. */
     onModificato: (Boolean) -> Unit = {},
 ) {
-    var voce by remember { mutableStateOf(Voce.HOME) }
+    var voce by remember { mutableStateOf(SezioneMenu.HOME) }
     val statoHome = remember { StatoHome() }
     val statoGriglia = remember { StatoGriglia() }
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
@@ -131,7 +105,7 @@ fun Guscio(
         editor = RichiestaEditor(id, dataNuova, statoHome.sezione.tipo)
     }
 
-    val tornaAllaHome = { voce = Voce.HOME }
+    val tornaAllaHome = { voce = SezioneMenu.HOME }
 
     Row(Modifier.fillMaxSize()) {
         Barra(voce, { voce = it }, onNuovo = { apri(null) }) {
@@ -141,8 +115,16 @@ fun Guscio(
         Column(Modifier.fillMaxSize()) {
             MessaggioSync(sync, onForzaComeBase = { sync.sincronizza(forzaLocaleComeBase = true) })
             Box(Modifier.fillMaxSize()) {
+                val apriMovimento = { id: String -> editor = RichiestaEditor(id, oggi(), TxnKind.EXPENSE) }
+                @Composable fun gestione(vararg schede: SchedaGestione) = Gestione(
+                    titolo = voce.titolo, schede = schede.toList(),
+                    contenitore = contenitore, preferenze = preferenze, sistema = sistema,
+                    onPreferenzeCambiate = onPreferenzeCambiate,
+                    onSincronizzaComeBase = { sync.sincronizzaComeBase() },
+                    onIndietro = tornaAllaHome,
+                )
                 when (voce) {
-                    Voce.HOME -> Home(
+                    SezioneMenu.HOME -> Home(
                         store = contenitore.store,
                         categorie = contenitore.categorie,
                         transazioni = contenitore.transazioni,
@@ -150,27 +132,50 @@ fun Guscio(
                         onApriTransazione = { apri(it) },
                         onNuovo = { apri(null) },
                     )
-                    Voce.GRIGLIA -> Griglia(
-                        contenitore = contenitore, stato = statoGriglia,
-                        onApriEditor = { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) },
-                        onModificato = onModificato,
+                    SezioneMenu.MOVIMENTI -> Movimenti(
+                        contenitore = contenitore, statoGriglia = statoGriglia,
+                        onApriMovimento = apriMovimento, onModificato = onModificato, onIndietro = tornaAllaHome,
                     )
-                    Voce.CERCA -> RicercaScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
-                    Voce.CALENDARIO -> CalendarioScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
-                    Voce.STATISTICHE -> StatisticheScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
-                    Voce.BUDGET -> BudgetScreen(contenitore, tornaAllaHome)
-                    Voce.CREDITI -> CreditiScreen(contenitore, tornaAllaHome) { editor = RichiestaEditor(it, oggi(), TxnKind.EXPENSE) }
-                    Voce.RICORRENTI -> RicorrentiScreen(contenitore, tornaAllaHome)
-                    Voce.ESPORTA -> ExportScreen(contenitore, tornaAllaHome)
-                    Voce.IMPORTA -> ImportScreen(contenitore, tornaAllaHome)
-                    Voce.RIMBORSI -> MigrazioneRimborsiScreen(contenitore, tornaAllaHome)
-                    Voce.GESTIONE -> Gestione(
-                        contenitore = contenitore, preferenze = preferenze, sistema = sistema,
-                        onPreferenzeCambiate = onPreferenzeCambiate,
-                        onSincronizzaComeBase = { sync.sincronizzaComeBase() },
+                    SezioneMenu.CALENDARIO -> CalendarioScreen(contenitore, tornaAllaHome, apriMovimento)
+                    SezioneMenu.STATISTICHE -> StatisticheScreen(contenitore, tornaAllaHome, apriMovimento)
+                    SezioneMenu.BUDGET -> BudgetScreen(contenitore, tornaAllaHome)
+                    SezioneMenu.RICORRENTI -> RicorrentiScreen(contenitore, tornaAllaHome)
+                    SezioneMenu.CREDITI -> CreditiScreen(contenitore, tornaAllaHome, apriMovimento)
+                    SezioneMenu.CONTI -> gestione(SchedaGestione.CONTI)
+                    SezioneMenu.CATEGORIE -> gestione(SchedaGestione.CATEGORIE)
+                    SezioneMenu.TAG -> gestione(SchedaGestione.TAG, SchedaGestione.PERSONE)
+                    SezioneMenu.IMPORTA -> ImportScreen(contenitore, tornaAllaHome)
+                    SezioneMenu.ESPORTA -> ExportScreen(contenitore, tornaAllaHome)
+                    SezioneMenu.IMPOSTAZIONI -> gestione(
+                        SchedaGestione.ASPETTO, SchedaGestione.BACKUP, SchedaGestione.RIMBORSI, SchedaGestione.INFORMAZIONI,
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Movimenti: la tabella da compilare in fretta e la ricerca con i filtri,
+ * le due viste dello stesso elenco (su Android e' la ricerca).
+ */
+@Composable
+private fun Movimenti(
+    contenitore: Contenitore,
+    statoGriglia: StatoGriglia,
+    onApriMovimento: (String) -> Unit,
+    onModificato: (Boolean) -> Unit,
+    onIndietro: () -> Unit,
+) {
+    var cerca by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.material3.SecondaryTabRow(selectedTabIndex = if (cerca) 1 else 0) {
+            androidx.compose.material3.Tab(!cerca, { cerca = false }, text = { Text("Tabella") })
+            androidx.compose.material3.Tab(cerca, { cerca = true }, text = { Text("Cerca") })
+        }
+        Box(Modifier.weight(1f)) {
+            if (cerca) RicercaScreen(contenitore, onIndietro, onApriMovimento)
+            else Griglia(contenitore = contenitore, stato = statoGriglia, onApriEditor = onApriMovimento, onModificato = onModificato)
         }
     }
 }
@@ -182,8 +187,8 @@ fun Guscio(
  */
 @Composable
 private fun Barra(
-    corrente: Voce,
-    onScegli: (Voce) -> Unit,
+    corrente: SezioneMenu,
+    onScegli: (SezioneMenu) -> Unit,
     onNuovo: () -> Unit,
     account: @Composable () -> Unit,
 ) {
@@ -196,11 +201,15 @@ private fun Barra(
                 Icon(Icons.Rounded.Add, contentDescription = "Nuovo movimento")
             }
             Spacer(Modifier.height(10.dp))
-            Voce.entries.filter { !it.secondaria }.forEach { VoceBarra(it, it == corrente) { onScegli(it) } }
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.width(48.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Spacer(Modifier.height(6.dp))
-            Voce.entries.filter { it.secondaria }.forEach { VoceBarra(it, it == corrente) { onScegli(it) } }
+            // Stessi gruppi e stesso ordine della pagina Menu su Android.
+            SezioneMenu.perGruppo.values.forEachIndexed { i, sezioni ->
+                if (i > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.width(48.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Spacer(Modifier.height(6.dp))
+                }
+                sezioni.forEach { VoceBarra(it, it == corrente) { onScegli(it) } }
+            }
             Spacer(Modifier.height(10.dp))
             account()
         }
@@ -208,7 +217,7 @@ private fun Barra(
 }
 
 @Composable
-private fun VoceBarra(voce: Voce, selezionata: Boolean, onClick: () -> Unit) {
+private fun VoceBarra(voce: SezioneMenu, selezionata: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.width(84.dp).padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
             .background(if (selezionata) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
@@ -216,11 +225,11 @@ private fun VoceBarra(voce: Voce, selezionata: Boolean, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            voce.icona, contentDescription = voce.etichetta,
+            voce.icona, contentDescription = voce.titolo,
             tint = if (selezionata) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            voce.etichetta, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
+            voce.titolo, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
             color = if (selezionata) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

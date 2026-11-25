@@ -81,7 +81,6 @@ import kotlinx.datetime.LocalDate
 @Composable
 fun SchermataConti(
     conti: AccountService,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     // Sale da sola a ogni scrittura nel database (vedi Modifiche).
@@ -178,7 +177,7 @@ fun SchermataConti(
         },
     ) { padding ->
       Column(Modifier.fillMaxSize()) {
-        BarraSuperiore(titolo = "Conti", onApriMenu = onApriMenu)
+        BarraSuperiore(titolo = SezioneMenu.CONTI.titolo)
         LazyColumn(
             Modifier.fillMaxSize().trascinaPerRiordinare(riordino),
             state = lista,

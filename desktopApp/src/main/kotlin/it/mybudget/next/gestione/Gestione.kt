@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,34 +50,40 @@ enum class SchedaGestione(val etichetta: String, val icona: ImageVector) {
     TAG("Tag", Icons.Rounded.LocalOffer),
     PERSONE("Persone", Icons.Rounded.Handshake),
     ASPETTO("Aspetto", Icons.Rounded.Palette),
-    BACKUP("Backup e dati", Icons.Rounded.Storage),
+    BACKUP("Dati e backup", Icons.Rounded.Storage),
+    RIMBORSI("Rimborsi storici", Icons.Rounded.SwapHoriz),
     INFORMAZIONI("Informazioni", Icons.Rounded.Info),
 }
 
 /**
- * Gestione di conti, categorie, tag e persone in una schermata sola, con le
- * schede a sinistra. Conti e saldi vengono dalla fotografia del registro;
+ * Una sezione fatta di pannelli: Conti, Categorie, "Tag e persone" e
+ * Impostazioni sono ciascuna una voce del menu comune ([it.mybudget.ui.SezioneMenu]),
+ * e qui si mostrano le [schede] di quella voce, con l'elenco a sinistra solo
+ * se sono piu' d'una. Conti e saldi vengono dalla fotografia del registro;
  * il resto (tipi di conto, valute, alberi, tag, persone) si rilegge fuori dal
  * thread dell'interfaccia dopo ogni scrittura, perché le scritture ricaricano
  * lo store e la fotografia cambia.
  */
 @Composable
 fun Gestione(
+    titolo: String,
+    schede: List<SchedaGestione>,
     contenitore: Contenitore,
     preferenze: it.mybudget.next.PreferenzeDesktop,
     sistema: it.mybudget.next.ui.AspettoSistema,
     onPreferenzeCambiate: () -> Unit,
     onSincronizzaComeBase: suspend () -> String?,
+    onIndietro: () -> Unit,
 ) {
-    var scheda by remember { mutableStateOf(SchedaGestione.CONTI) }
+    var scheda by remember(schede) { mutableStateOf(schede.first()) }
     val snapshot by contenitore.store.snapshot.collectAsState()
     val dati by produceState(DatiGestione.Vuoti, snapshot) { value = caricaDatiGestione(contenitore) }
     val operazioni = remember { OperazioniGestione(contenitore) }
 
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(200.dp).fillMaxHeight().padding(16.dp)) {
-            Text("Gestione", Modifier.padding(start = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            SchedaGestione.entries.forEach { s ->
+        if (schede.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().padding(16.dp)) {
+            Text(titolo, Modifier.padding(start = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            schede.forEach { s ->
                 val selezionata = s == scheda
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -94,7 +101,7 @@ fun Gestione(
                 Spacer(Modifier.height(2.dp))
             }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        if (schede.size > 1) Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (scheda) {
                 SchedaGestione.CONTI -> PannelloConti(contenitore, dati, operazioni)
@@ -103,6 +110,7 @@ fun Gestione(
                 SchedaGestione.PERSONE -> PannelloPersone(contenitore, dati, operazioni)
                 SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, sistema, onPreferenzeCambiate)
                 SchedaGestione.BACKUP -> PannelloBackup(contenitore, onSincronizzaComeBase)
+                SchedaGestione.RIMBORSI -> it.mybudget.next.schermate.MigrazioneRimborsiScreen(contenitore, onIndietro)
                 SchedaGestione.INFORMAZIONI -> SchedaInformazioni("Windows", Modifier.padding(24.dp).widthIn(max = 480.dp))
             }
         }

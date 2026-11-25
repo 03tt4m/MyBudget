@@ -125,7 +125,6 @@ fun HomeScreen(
     onPeriodoCambia: (PeriodSelection) -> Unit,
     syncInCorso: Boolean = false,
     onSincronizza: (() -> Unit)? = null,
-    onApriMenu: () -> Unit,
     onCerca: () -> Unit,
     onCalendario: () -> Unit = {},
     /** Per le barre dei budget sulle categorie; nullo per non mostrarle. */
@@ -309,7 +308,6 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize()) {
             BarraSuperiore(
                 titolo = "MyBudget",
-                onApriMenu = onApriMenu,
                 syncInCorso = syncInCorso,
                 onSincronizza = onSincronizza,
                 azioni = {

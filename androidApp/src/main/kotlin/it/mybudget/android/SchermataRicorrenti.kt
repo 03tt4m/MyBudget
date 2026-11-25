@@ -78,7 +78,6 @@ import kotlinx.datetime.LocalDate
 @Composable
 fun SchermataRicorrenti(
     container: AppContainer,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     val ricorrenti = container.recurrences
@@ -147,7 +146,7 @@ fun SchermataRicorrenti(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Pagamenti regolari", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.RICORRENTI.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),

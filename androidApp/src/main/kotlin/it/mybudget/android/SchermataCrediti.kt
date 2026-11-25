@@ -79,7 +79,6 @@ import kotlinx.coroutines.withContext
 fun SchermataCrediti(
     crediti: ClaimService,
     conti: AccountService,
-    onApriMenu: () -> Unit,
     onApriTransazione: (String) -> Unit,
     onModificato: () -> Unit,
 ) {
@@ -222,7 +221,7 @@ fun SchermataCrediti(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Crediti", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.CREDITI.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),

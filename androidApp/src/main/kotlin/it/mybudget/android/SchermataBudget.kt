@@ -87,7 +87,6 @@ private const val SOGLIA_ATTENZIONE = 80
 @Composable
 fun SchermataBudget(
     container: AppContainer,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     val budget = container.budget
@@ -168,7 +167,7 @@ fun SchermataBudget(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Budget e obiettivi", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.BUDGET.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),

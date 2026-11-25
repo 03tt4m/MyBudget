@@ -109,7 +109,6 @@ private enum class SezioneStats(val etichetta: String) {
 @Composable
 fun SchermataStatistiche(
     stats: StatsService,
-    onApriMenu: () -> Unit,
     onApriTransazione: (String) -> Unit,
 ) {
     val dataOggi = remember { oggi() }
@@ -191,8 +190,7 @@ fun SchermataStatistiche(
 
     Column(Modifier.fillMaxSize()) {
         BarraSuperiore(
-            titolo = "Statistiche e Analisi",
-            onApriMenu = onApriMenu,
+            titolo = SezioneMenu.STATISTICHE.titolo,
             azioni = {
                 IconButton(
                     onClick = {

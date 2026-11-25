@@ -277,7 +277,7 @@ fun SchermataExport(
 
     Column(Modifier.fillMaxSize()) {
         IntestazioneSelettore(
-            titolo = "Documenti ed Export",
+            titolo = SezioneMenu.ESPORTA.titolo,
             onChiudi = onIndietro,
             etichettaChiudi = "Indietro",
         )

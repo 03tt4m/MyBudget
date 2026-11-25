@@ -65,7 +65,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SchermataCategorie(
     categorie: CategoryService,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     // Sale da sola a ogni scrittura nel database (vedi Modifiche).
@@ -131,7 +130,7 @@ fun SchermataCategorie(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Categorie", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.CATEGORIE.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),

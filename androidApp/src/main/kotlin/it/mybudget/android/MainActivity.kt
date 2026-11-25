@@ -17,12 +17,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -149,7 +146,6 @@ private fun Root(
 ) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
 
     var accessoInCorso by remember { mutableStateOf(false) }
 
@@ -178,19 +174,14 @@ private fun Root(
     // posizione): vive qui perché aprendo l'editor la home esce dalla
     // composizione, e salvando si tornava sempre alle uscite.
     val statoHome = remember { StatoHome() }
-    // La ricerca non e' una sezione del menu ma un compito che si apre sopra la
-    // home e si chiude: ci si va per una domanda precisa, e finita quella si
-    // torna da dove si era. Nullo vuol dire chiusa; quello che si e' chiesto
-    // sta qui e non dentro la schermata, perche' aprendo un movimento trovato
-    // la schermata esce dalla composizione e tornando indietro la ricerca
-    // sarebbe da riscrivere.
-    var ricerca by remember { mutableStateOf<StatoRicerca?>(null) }
+    // Quello che si e' chiesto alla ricerca sta qui e non dentro la
+    // schermata: aprendo un movimento trovato la schermata esce dalla
+    // composizione, e tornando indietro la ricerca sarebbe da riscrivere.
+    var ricerca by remember { mutableStateOf(StatoRicerca()) }
     // Come la ricerca: un compito che si apre sopra le impostazioni e si
     // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
     // finito quello si torna da dove si era.
     var esportando by remember { mutableStateOf(false) }
-    // Il calendario del mese: si apre dalla home e ci torna, come la ricerca.
-    var calendario by remember { mutableStateOf(false) }
     var periodo by remember {
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
@@ -429,38 +420,12 @@ private fun Root(
         return
     }
 
-    if (calendario) {
-        SchermataCalendario(
-            home = container.home,
-            revisione = revisione,
-            onIndietro = { calendario = false },
-            onApriTransazione = { editor = Editor(it, oggi()) },
-        )
-        return
-    }
-
-    val cercando = ricerca
-    if (cercando != null) {
-        SchermataRicerca(
-            container = container,
-            stato = cercando,
-            onStato = { ricerca = it },
-            revisione = revisione,
-            onIndietro = { ricerca = null },
-            onApriTransazione = { editor = Editor(it, oggi()) },
-            onEliminaTransazioni = ::eliminaTransazioni,
-            onAggiungiTag = ::aggiungiTag,
-        )
-        return
-    }
-
     var ultimoIndietro by remember { mutableStateOf(0L) }
     // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
     // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
         val precedente = posizione.indietro()
         when {
-            drawer.isOpen -> scope.launch { drawer.close() }
             precedente != null -> posizione = precedente
             System.currentTimeMillis() - ultimoIndietro < 2000 ->
                 (contesto as? android.app.Activity)?.finish()
@@ -471,29 +436,19 @@ private fun Root(
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            MenuLaterale(
-                corrente = posizione.destinazione,
-                onScegli = {
-                    posizione = posizione.vai(it)
-                    scope.launch { drawer.close() }
-                },
-            )
-        },
-    ) {
-        val apriMenu: () -> Unit = { scope.launch { drawer.open() } }
+    run {
+        val tornaIndietro = { posizione.indietro()?.let { posizione = it } ?: Unit }
+        val apriMovimento = { id: String -> editor = Editor(id, oggi()) }
 
         Column(Modifier.fillMaxSize()) {
         // La barra in basso si prende lei lo spazio della barra di sistema: le
         // schermate qui sopra non devono lasciarne un altro.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-        if (posizione.inAltro) SchermataAltro(
-            onApriMenu = apriMenu,
+        if (posizione.inMenu) SchermataMenu(
+            corrente = null,
             onScegli = { posizione = posizione.vai(it) },
-        ) else when (posizione.destinazione) {
-            Destinazione.HOME -> HomeScreen(
+        ) else when (posizione.sezione) {
+            SezioneMenu.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
                 categorie = container.categories,
@@ -502,9 +457,8 @@ private fun Root(
                 onPeriodoCambia = { periodo = it },
                 syncInCorso = syncInCorso,
                 onSincronizza = { sincronizza() },
-                onApriMenu = apriMenu,
-                onCerca = { ricerca = StatoRicerca() },
-                onCalendario = { calendario = true },
+                onCerca = { posizione = posizione.vai(SezioneMenu.MOVIMENTI) },
+                onCalendario = { posizione = posizione.vai(SezioneMenu.CALENDARIO) },
                 budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
@@ -515,56 +469,49 @@ private fun Root(
                 stato = statoHome,
             )
 
-            Destinazione.CONTI -> SchermataConti(
+            SezioneMenu.CONTI -> SchermataConti(
                 conti = container.accounts,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.CATEGORIE -> SchermataCategorie(
+            SezioneMenu.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.TAG -> SchermataTag(
+            SezioneMenu.TAG -> SchermataTag(
                 categorie = container.categories,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.CREDITI -> SchermataCrediti(
+            SezioneMenu.CREDITI -> SchermataCrediti(
                 crediti = container.claims,
                 conti = container.accounts,
-                onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.RICORRENTI -> SchermataRicorrenti(
+            SezioneMenu.RICORRENTI -> SchermataRicorrenti(
                 container = container,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.BUDGET -> SchermataBudget(
+            SezioneMenu.BUDGET -> SchermataBudget(
                 container = container,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.EXPORT -> SchermataExport(
+            SezioneMenu.ESPORTA -> SchermataExport(
                 container = container,
-                onIndietro = { posizione.indietro()?.let { posizione = it } },
+                onIndietro = tornaIndietro,
             )
 
-            Destinazione.GRAFICI -> SchermataStatistiche(
+            SezioneMenu.STATISTICHE -> SchermataStatistiche(
                 stats = container.stats,
-                onApriMenu = apriMenu,
                 onApriTransazione = { id -> editor = Editor(id, oggi()) },
             )
 
-            Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
+            SezioneMenu.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
                 avvisi = container.avvisi,
                 preferenze = preferenze,
@@ -585,8 +532,7 @@ private fun Root(
                 onSbloccaTutte = { container.sync.sbloccaTutte(); revisioneLocale++ },
                 conflitti = conflitti,
                 onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisioneLocale++ },
-                onApriMenu = apriMenu,
-                onApriConti = { posizione = posizione.vai(Destinazione.CONTI) },
+                onApriConti = { posizione = posizione.vai(SezioneMenu.CONTI) },
                 backup = container.backup,
                 onSvuota = { dappertutto -> svuota(dappertutto) },
                 quantoCiSta = quantoCiSta,
@@ -598,7 +544,26 @@ private fun Root(
                 onVerifica = if (container.sync.configurata) ({ container.sync.verifica() }) else null,
             )
 
-            else -> SchermataInCostruzione(posizione.destinazione, apriMenu)
+            SezioneMenu.MOVIMENTI -> SchermataRicerca(
+                container = container,
+                stato = ricerca,
+                onStato = { ricerca = it },
+                revisione = revisione,
+                onIndietro = tornaIndietro,
+                onApriTransazione = apriMovimento,
+                onEliminaTransazioni = ::eliminaTransazioni,
+                onAggiungiTag = ::aggiungiTag,
+            )
+
+            SezioneMenu.CALENDARIO -> SchermataCalendario(
+                home = container.home,
+                revisione = revisione,
+                onIndietro = tornaIndietro,
+                onApriTransazione = apriMovimento,
+            )
+
+            // L'import di un CSV arriva con la 2.0 anche qui (passo 5).
+            SezioneMenu.IMPORTA -> SchermataImportaInArrivo(onIndietro = tornaIndietro)
         }
         }
         BarraNavigazione(
