@@ -1,5 +1,7 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import it.mybudget.ui.*
@@ -207,7 +209,7 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextButton(onClick = { periodo = cal.shifted(-1, oggi) }) {
-                                        Text("‹", style = MaterialTheme.typography.titleMedium)
+                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Precedente")
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
@@ -228,7 +230,7 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
                                         onClick = { periodo = cal.shifted(1, oggi) },
                                         enabled = cal.canGoForward(oggi),
                                     ) {
-                                        Text("›", style = MaterialTheme.typography.titleMedium)
+                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Successivo")
                                     }
                                 }
 
@@ -293,7 +295,7 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextButton(onClick = { periodo = cal.shifted(-1, oggi) }) {
-                                        Text("‹", style = MaterialTheme.typography.titleMedium)
+                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Precedente")
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
@@ -314,7 +316,7 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
                                         onClick = { periodo = cal.shifted(1, oggi) },
                                         enabled = cal.canGoForward(oggi),
                                     ) {
-                                        Text("›", style = MaterialTheme.typography.titleMedium)
+                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Successivo")
                                     }
                                 }
 

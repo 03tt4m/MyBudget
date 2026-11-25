@@ -1,5 +1,8 @@
 package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.Canvas
@@ -175,7 +178,7 @@ private fun NavigazionePeriodo(
     val avanti = periodo.canGoForward(oggi)
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { Text("‹") }
+        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Precedente") }
         else Spacer(Modifier.width(12.dp))
 
         Column(
@@ -193,7 +196,7 @@ private fun NavigazionePeriodo(
             }
         }
 
-        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }, enabled = avanti) { Text("›") }
+        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }, enabled = avanti) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Successivo") }
         else Spacer(Modifier.width(12.dp))
     }
 }
@@ -266,7 +269,7 @@ private fun TendinaConti(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(filtro.etichetta, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-            Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
 
         DropdownMenu(expanded = aperta, onDismissRequest = { aperta = false }, modifier = Modifier.heightIn(max = 420.dp).widthIn(min = 260.dp)) {

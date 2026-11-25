@@ -1,5 +1,7 @@
 package it.mybudget.next.schermate
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
@@ -175,42 +177,32 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        "Importa movimenti",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        file?.name ?: "Nessun file scelto",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onChiudi) { Text("Chiudi") }
+            // Due strade, due schede: come i formati di Esporta.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                SchedaSorgente(
+                    "CSV della banca",
+                    "Il file scaricato dall'home banking. Scegli le colonne, guarda l'anteprima, i movimenti già registrati restano fuori.",
+                    enabled = !inCorso, onClick = { scegliCsv() }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                SchedaSorgente(
+                    "Export dell'app precedente",
+                    "Il file .xlsx della vecchia app: tutto lo storico con conti, categorie e rimborsi. Finché non chiudi si può annullare.",
+                    enabled = !inCorso, onClick = { scegliFile() }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
             }
-            Spacer(Modifier.height(20.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { scegliFile() }, enabled = !inCorso) {
-                    Text(if (file == null) "Export dell'app precedente (.xlsx)" else "Scegli un altro file...")
-                }
-                OutlinedButton(onClick = { scegliCsv() }, enabled = !inCorso) {
-                    Text("CSV della banca")
-                }
-                if (anteprima != null && esito == null) {
-                    Button(onClick = { conferma() }, enabled = !inCorso) {
-                        Text("Importa ${anteprima!!.totalRows} movimenti")
+            if (file != null || anteprima != null || esito != null) {
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    file?.let { Text(it.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (anteprima != null && esito == null) {
+                        Button(onClick = { conferma() }, enabled = !inCorso) {
+                            Text("Importa ${anteprima!!.totalRows} movimenti")
+                        }
                     }
-                }
-                if (esito != null) {
-                    OutlinedButton(onClick = { annulla() }, enabled = !inCorso) {
-                        Text("Annulla l'import")
+                    if (esito != null) {
+                        OutlinedButton(onClick = { annulla() }, enabled = !inCorso) {
+                            Text("Annulla l'import")
+                        }
                     }
                 }
             }
@@ -332,6 +324,17 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SchedaSorgente(titolo: String, testo: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Card(onClick = onClick, enabled = enabled, modifier = modifier.widthIn(max = 460.dp)) {
+        Column(Modifier.padding(20.dp)) {
+            Text(titolo, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(6.dp))
+            Text(testo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -1,5 +1,6 @@
 package it.mybudget.next.editor
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -120,7 +121,7 @@ fun SezioneMultiConto(
                                 color = if (conto == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("▾", style = MaterialTheme.typography.labelSmall)
+                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null)
                         }
                         if (ripartizione.size > 2) {
                             IconButton(

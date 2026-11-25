@@ -1,5 +1,8 @@
 package it.mybudget.next.gestione
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -271,8 +274,8 @@ private fun RigaConto(
             )
             if (onSu != null || onGiu != null) {
                 Row {
-                    TextButton(onClick = { onSu?.invoke() }, enabled = onSu != null) { Text("▲") }
-                    TextButton(onClick = { onGiu?.invoke() }, enabled = onGiu != null) { Text("▼") }
+                    TextButton(onClick = { onSu?.invoke() }, enabled = onSu != null) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Sposta su") }
+                    TextButton(onClick = { onGiu?.invoke() }, enabled = onGiu != null) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Sposta giù") }
                 }
             }
         }
@@ -402,7 +405,7 @@ private fun DialogoConto(
         Box(Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = valuta, onValueChange = {}, label = { Text("Valuta") },
-                trailingIcon = { Text("▾", Modifier.padding(end = 4.dp)) }, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null) }, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Box(Modifier.matchParentSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).clickable { sceglieValuta = true })
         }

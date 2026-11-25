@@ -1,5 +1,7 @@
-﻿package it.mybudget.next.ui
+package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -137,7 +139,7 @@ fun DialogoCalendario(
                     TextButton(
                         onClick = { mese = mese.plus(DatePeriod(months = -1)) },
                         enabled = !scegliAnno,
-                    ) { Text("‹") }
+                    ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Precedente") }
 
                     TextButton(onClick = { scegliAnno = !scegliAnno }) {
                         Text(
@@ -150,7 +152,7 @@ fun DialogoCalendario(
                     TextButton(
                         onClick = { mese = mese.plus(DatePeriod(months = 1)) },
                         enabled = !scegliAnno,
-                    ) { Text("›") }
+                    ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Successivo") }
                 }
 
                 Spacer(Modifier.height(8.dp))
