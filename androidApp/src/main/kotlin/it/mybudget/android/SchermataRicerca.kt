@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -196,8 +199,11 @@ fun SchermataRicerca(
             }
 
             AnimatedVisibility(visible = stato.pannello) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
+                // Con tanti tag e conti la scheda superava lo schermo e, dentro
+                // una colonna fissa, non scorreva: ora ha un tetto e scorre da sé.
+                val altezzaMassima = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
+                Card(Modifier.fillMaxWidth().heightIn(max = altezzaMassima)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
                         GruppoFiltro("Tipo") {
                             listOf(
                                 TxnKind.EXPENSE to "Spese",

@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -107,16 +109,84 @@ fun Pastiglia(hex: String?, selezionato: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** La fila dei colori, con "nessuno" davanti. */
+/**
+ * La fila dei colori, con "nessuno" davanti e in fondo il "+" per uno a
+ * scelta. Un colore personalizzato già scelto compare in fila come gli altri.
+ * Si salva sempre come "#RRGGBB", lo stesso formato dei predefiniti e di
+ * Firestore: Windows e le versioni vecchie lo leggono senza saperne niente.
+ */
 @Composable
 fun TavolozzaColori(scelto: String?, onScegli: (String?) -> Unit) {
+    var personalizza by remember { mutableStateOf(false) }
+    val fuoriTavolozza = scelto?.takeIf { s -> COLORI.none { it.equals(s, ignoreCase = true) } }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Pastiglia(null, scelto == null) { onScegli(null) }
-        COLORI.forEach { hex -> Pastiglia(hex, scelto == hex) { onScegli(hex) } }
+        COLORI.forEach { hex -> Pastiglia(hex, scelto.equals(hex, ignoreCase = true)) { onScegli(hex) } }
+        if (fuoriTavolozza != null) Pastiglia(fuoriTavolozza, true) { personalizza = true }
+        Box(
+            Modifier.size(34.dp).clip(CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                .clickable { personalizza = true },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", style = MaterialTheme.typography.titleMedium) }
     }
+    if (personalizza) {
+        DialogoColore(
+            iniziale = scelto ?: COLORI.first(),
+            onAnnulla = { personalizza = false },
+            onConferma = { personalizza = false; onScegli(it) },
+        )
+    }
+}
+
+/** Tinta, saturazione e luminosità con tre cursori, oppure il codice esadecimale scritto a mano. */
+@Composable
+private fun DialogoColore(iniziale: String, onAnnulla: () -> Unit, onConferma: (String) -> Unit) {
+    val hsv = remember {
+        FloatArray(3).also { android.graphics.Color.colorToHSV((coloreDaHex(iniziale) ?: Color.Gray).toArgb(), it) }
+    }
+    var tinta by remember { mutableStateOf(hsv[0]) }
+    var saturazione by remember { mutableStateOf(hsv[1]) }
+    var luminosita by remember { mutableStateOf(hsv[2]) }
+    val colore = Color.hsv(tinta, saturazione, luminosita)
+    val hex = "#%06X".format(colore.toArgb() and 0xFFFFFF)
+    var scritto by remember(hex) { mutableStateOf(hex) }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text("Colore personalizzato") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(48.dp).clip(MaterialTheme.shapes.medium).background(colore))
+                Text("Tinta", style = MaterialTheme.typography.labelMedium)
+                Slider(tinta, { tinta = it }, valueRange = 0f..359.9f)
+                Text("Saturazione", style = MaterialTheme.typography.labelMedium)
+                Slider(saturazione, { saturazione = it })
+                Text("Luminosità", style = MaterialTheme.typography.labelMedium)
+                Slider(luminosita, { luminosita = it })
+                OutlinedTextField(
+                    value = scritto,
+                    onValueChange = { testo ->
+                        scritto = testo
+                        val pulito = testo.trim().removePrefix("#")
+                        if (pulito.length == 6) coloreDaHex(pulito)?.let { c ->
+                            val nuovo = FloatArray(3)
+                            android.graphics.Color.colorToHSV(c.toArgb(), nuovo)
+                            tinta = nuovo[0]; saturazione = nuovo[1]; luminosita = nuovo[2]
+                        }
+                    },
+                    label = { Text("Codice (#RRGGBB)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConferma(hex) }) { Text("Usa") } },
+        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
+    )
 }
 
 /** La fila delle icone fra cui scegliere, con "nessuna" davanti. */
