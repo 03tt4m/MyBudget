@@ -1,5 +1,6 @@
 package it.mybudget.next.ui
 
+import it.mybudget.ui.titolo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -329,7 +330,7 @@ private fun UltimiMovimenti(righe: List<TxnRow>, simbolo: String, onApri: (Strin
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(r.note?.takeIf { it.isNotBlank() } ?: r.categoryName ?: "(senza nota)", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(r.titolo(ripiego = r.categoryName), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         dataItaliana(r.date) + " · " + (r.categoryName ?: if (r.kind == TxnKind.TRANSFER) "Giroconto" else r.accountName),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,

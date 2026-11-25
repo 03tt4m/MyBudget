@@ -39,3 +39,15 @@ class ScorrimentoMeseTest {
         kotlin.test.assertEquals(0, direzioneScorrimento(-40f, 100f))
     }
 }
+
+class TitoloMovimentoTest {
+    @kotlin.test.Test
+    fun `un giroconto dice sempre di esserlo`() {
+        val g = it.mybudget.core.model.TxnKind.TRANSFER
+        kotlin.test.assertEquals("Giroconto", titoloMovimento(null, g))
+        kotlin.test.assertEquals("Giroconto", titoloMovimento("  ", g))
+        kotlin.test.assertEquals("Giroconto: ricarica carta", titoloMovimento("ricarica carta", g))
+        kotlin.test.assertEquals("(senza nota)", titoloMovimento("", it.mybudget.core.model.TxnKind.EXPENSE))
+        kotlin.test.assertEquals("Alimentari", titoloMovimento(null, it.mybudget.core.model.TxnKind.EXPENSE, "Alimentari"))
+    }
+}

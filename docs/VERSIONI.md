@@ -85,6 +85,9 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   di regolazione, ora in comune in `:ui`) escono come notifiche mentre
   MyBudget è aperto; Impostazioni > Notifiche ha l'interruttore per questo
   computer e "nascondi gli importi".
+- **Giroconti riconoscibili negli elenchi** (Android e Windows): al posto di
+  "(senza nota)" si legge "Giroconto", oppure "Giroconto: nota". Solo
+  visualizzazione (`titoloMovimento` in `:ui`): i dati non cambiano.
 - **Android, calendario**: scorrendo a sinistra o a destra sulla griglia si
   cambia mese.
 

@@ -176,3 +176,18 @@ val ICONE_CATEGORIA: List<String> = listOf(
 
 /** Il glifo di un'icona, o nullo se il nome non e' conosciuto: meglio nessuna icona che la parola "banknote". */
 fun glifoIcona(nome: String?): String? = nome?.let { GLIFI[it] }
+
+/**
+ * Come si chiama un movimento in un elenco: la sua nota. Un giroconto dice
+ * sempre di esserlo ("Giroconto", o "Giroconto: nota"), perche' un
+ * "(senza nota)" fra le spese non fa capire che i soldi sono solo passati da
+ * un conto all'altro.
+ */
+fun titoloMovimento(nota: String?, tipo: it.mybudget.core.model.TxnKind, ripiego: String? = null): String {
+    val testo = nota?.trim()?.takeIf { it.isNotEmpty() }
+    if (tipo == it.mybudget.core.model.TxnKind.TRANSFER) return if (testo == null) "Giroconto" else "Giroconto: $testo"
+    return testo ?: ripiego ?: "(senza nota)"
+}
+
+/** Vedi [titoloMovimento]. */
+fun it.mybudget.core.home.TxnRow.titolo(ripiego: String? = null): String = titoloMovimento(note, kind, ripiego)

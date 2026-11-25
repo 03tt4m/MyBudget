@@ -463,7 +463,7 @@ private fun RigaTrovata(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
+                    riga.titolo(),
                     fontWeight = FontWeight.Medium,
                 )
                 Text(

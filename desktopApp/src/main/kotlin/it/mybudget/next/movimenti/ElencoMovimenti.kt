@@ -1,5 +1,6 @@
 package it.mybudget.next.movimenti
 
+import it.mybudget.ui.titolo
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -526,7 +527,7 @@ private fun RigaTabella(
         Cella(Colonna.DATA, dataItaliana(riga.date), colore = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Colonna.DESCRIZIONE.modificatore(this).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                riga.note?.takeIf { it.isNotBlank() } ?: riga.categoryName ?: "(senza nota)",
+                riga.titolo(ripiego = riga.categoryName),
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
@@ -607,7 +608,7 @@ private fun PannelloDettaglio(
                 )
                 IconButton(onClick = onChiudi, Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Chiudi il dettaglio", Modifier.size(18.dp)) }
             }
-            Text(riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(riga.titolo(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
                 importoConSegno(riga.amountBase),
                 style = MaterialTheme.typography.headlineMedium.merge(NUMERI), fontWeight = FontWeight.Bold,

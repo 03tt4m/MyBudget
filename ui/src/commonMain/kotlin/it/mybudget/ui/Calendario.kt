@@ -144,7 +144,7 @@ fun RigaMovimentoGiorno(r: TxnRow, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(r.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.Medium)
+                Text(r.titolo(), fontWeight = FontWeight.Medium)
                 Text(
                     listOfNotNull(r.accountName.takeIf { it.isNotBlank() }, r.categoryName).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

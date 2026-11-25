@@ -1,5 +1,6 @@
 package it.mybudget.next.movimenti
 
+import it.mybudget.ui.titolo
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.Period
 import it.mybudget.core.home.TxnRow
@@ -58,7 +59,7 @@ data class Ordinamento(val colonna: Colonna = Colonna.DATA, val crescente: Boole
 fun ordina(righe: List<TxnRow>, o: Ordinamento): List<TxnRow> {
     val perColonna: Comparator<TxnRow> = when (o.colonna) {
         Colonna.DATA -> compareBy { it.date }
-        Colonna.DESCRIZIONE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.note.orEmpty() }
+        Colonna.DESCRIZIONE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.titolo(it.categoryName) }
         Colonna.CATEGORIA -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.categoryName.orEmpty() }
         Colonna.CONTO -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.accountName }
         Colonna.IMPORTO -> compareBy { it.amountBase }

@@ -489,7 +489,7 @@ fun RigaMovimento(
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.SemiBold)
+                Text(riga.titolo(), fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
                         dataItaliana(riga.date),
