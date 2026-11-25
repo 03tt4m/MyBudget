@@ -577,7 +577,7 @@ fun HomeScreen(
 
 /** I quattro periodi di sempre, gli altri dietro una voce, e le frecce. */
 @Composable
-private fun PannelloPeriodo(
+internal fun PannelloPeriodo(
     periodo: PeriodSelection,
     oggi: LocalDate,
     onPeriodo: (PeriodSelection) -> Unit,

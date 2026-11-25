@@ -410,7 +410,12 @@ fun IntestazioneGiorno(
 
 /** L'intestazione di una schermata che si apre sopra un'altra e si chiude. */
 @Composable
-fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit, etichettaChiudi: String = "Chiudi") {
+fun IntestazioneSelettore(
+    titolo: String,
+    onChiudi: () -> Unit,
+    etichettaChiudi: String = "Chiudi",
+    azioni: @Composable () -> Unit = {},
+) {
     Column {
         Spacer(Modifier.height(24.dp))
         Row(
@@ -429,7 +434,9 @@ fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit, etichettaChiudi:
                 titolo,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
+            azioni()
         }
         Spacer(Modifier.height(4.dp))
     }

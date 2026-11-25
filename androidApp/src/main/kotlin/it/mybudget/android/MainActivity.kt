@@ -440,7 +440,7 @@ private fun Root(
                 onPeriodoCambia = { periodo = it },
                 sync = indicatoreSync.takeIf { container.sync.configurata },
                 onSincronizza = { sincronizza() },
-                onCerca = { posizione = posizione.vai(SezioneMenu.MOVIMENTI) },
+                onCerca = { ricerca = ricerca.copy(cercando = true); posizione = posizione.vai(SezioneMenu.MOVIMENTI) },
                 onCalendario = { posizione = posizione.vai(SezioneMenu.CALENDARIO) },
                 budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },

@@ -48,6 +48,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.home.oggi
+import it.mybudget.core.home.Period
+import it.mybudget.core.home.PeriodSelection
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.search.SearchFilters
 import it.mybudget.core.search.SearchIndex
@@ -70,6 +79,12 @@ data class StatoRicerca(
     val da: String = "",
     val a: String = "",
     val pannello: Boolean = false,
+    /** Falso: l'elenco del periodo. Vero: la ricerca con i filtri, aperta dalla lente. */
+    val cercando: Boolean = false,
+    /** Il periodo dell'elenco, sfogliabile come nella home. */
+    val periodo: PeriodSelection = PeriodSelection.Calendar(Period.MONTH),
+    /** Il periodo scelto fra i filtri della ricerca: nullo vuol dire tutto lo storico. */
+    val periodoFiltro: PeriodSelection? = null,
 )
 
 /**
@@ -101,10 +116,14 @@ fun SchermataRicerca(
     /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
     onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
 ) {
-    val filtri = stato.filtri
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
 
     val dataOggi = remember { oggi() }
+    // Senza la lente si guarda il periodo, come un estratto: spese ed entrate,
+    // senza giroconti, che spostano soldi ma non dicono dove sono andati.
+    val filtri = if (stato.cercando) stato.filtri.copy(range = stato.periodoFiltro?.range(dataOggi))
+    else SearchFilters(kinds = setOf(TxnKind.EXPENSE, TxnKind.INCOME), range = stato.periodo.range(dataOggi))
+    var scegliIntervallo by remember { mutableStateOf(false) }
     val conti = remember { container.accounts.activeAccountViews() }
     val etichette = remember { container.categories.tags(includeArchived = true) }
     val persone = remember { container.claims.people(includeArchived = true) }
@@ -134,7 +153,25 @@ fun SchermataRicerca(
         return
     }
 
-    BackHandler(enabled = true) { if (selezione.isNotEmpty()) selezione = emptySet() else onIndietro() }
+    fun indietro() = when {
+        selezione.isNotEmpty() -> selezione = emptySet()
+        stato.cercando -> onStato(stato.copy(cercando = false))
+        else -> onIndietro()
+    }
+    BackHandler(enabled = true) { indietro() }
+
+    if (scegliIntervallo) {
+        val corrente = (stato.periodoFiltro ?: stato.periodo).range(dataOggi)
+        DialogoIntervallo(
+            daIniziale = corrente.from,
+            aIniziale = corrente.to,
+            onAnnulla = { scegliIntervallo = false },
+            onScelto = { da, a ->
+                scegliIntervallo = false
+                onStato(stato.copy(periodoFiltro = PeriodSelection.Custom(da, a)))
+            },
+        )
+    }
 
     if (confermaElimina && selezione.isNotEmpty()) {
         val quanti = selezione.size
@@ -153,9 +190,25 @@ fun SchermataRicerca(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            IntestazioneSelettore(SezioneMenu.MOVIMENTI.titolo, onIndietro)
-            CasellaRicerca(filtri.text, etichetta = "Nota, categoria, conto o tag") {
-                cambia(filtri.copy(text = it))
+            IntestazioneSelettore(
+                if (stato.cercando) "Cerca nei movimenti" else SezioneMenu.MOVIMENTI.titolo,
+                onChiudi = { indietro() },
+            ) {
+                if (stato.cercando) {
+                    IconButton(onClick = { onStato(stato.copy(cercando = false)) }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Chiudi la ricerca")
+                    }
+                } else {
+                    IconButton(onClick = { onStato(stato.copy(cercando = true)) }) {
+                        Icon(Icons.Rounded.Search, contentDescription = "Cerca")
+                    }
+                }
+            }
+            if (!stato.cercando) {
+                PannelloPeriodo(stato.periodo, dataOggi) { onStato(stato.copy(periodo = it)) }
+            } else {
+            CasellaRicerca(stato.filtri.text, etichetta = "Nota, categoria, conto o tag") {
+                cambia(stato.filtri.copy(text = it))
             }
 
             Spacer(Modifier.height(8.dp))
@@ -179,16 +232,17 @@ fun SchermataRicerca(
                     if (filtri.quantiFiltri > 0) {
                         TextButton(onClick = {
                             onStato(
-                                StatoRicerca(
+                                stato.copy(
                                     filtri = SearchFilters(text = filtri.text),
-                                    pannello = stato.pannello,
+                                    da = "", a = "", periodoFiltro = null,
                                 )
                             )
                         }) { Text("Azzera") }
                     }
-                    Text(
-                        if (stato.pannello) "▴" else "▾",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        if (stato.pannello) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -199,6 +253,22 @@ fun SchermataRicerca(
                 val altezzaMassima = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
                 Card(Modifier.fillMaxWidth().heightIn(max = altezzaMassima)) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
+                        GruppoFiltro("Periodo") {
+                            Spunta("Tutto lo storico", stato.periodoFiltro == null) {
+                                onStato(stato.copy(periodoFiltro = null))
+                            }
+                            periodiFiltro.forEach { (nome, periodo) ->
+                                Spunta(nome, stato.periodoFiltro == periodo) {
+                                    onStato(stato.copy(periodoFiltro = if (stato.periodoFiltro == periodo) null else periodo))
+                                }
+                            }
+                            val manuale = stato.periodoFiltro as? PeriodSelection.Custom
+                            Spunta(manuale?.describe(dataOggi) ?: "Fra due date…", manuale != null) {
+                                scegliIntervallo = true
+                            }
+                        }
+
+                        HorizontalDivider(Modifier.padding(vertical = 10.dp))
                         GruppoFiltro("Tipo") {
                             listOf(
                                 TxnKind.EXPENSE to "Spese",
@@ -301,6 +371,7 @@ fun SchermataRicerca(
                     }
                 }
             }
+            }
 
             Spacer(Modifier.height(10.dp))
 
@@ -353,7 +424,7 @@ fun SchermataRicerca(
                         }
                     }
                     if (esito.rows.isEmpty()) {
-                        item { NessunRisultato("Nessun movimento risponde a questa ricerca.") }
+                        item { NessunRisultato(if (stato.cercando) "Nessun movimento risponde a questa ricerca." else "Nessuna spesa o entrata in questo periodo.") }
                     } else {
                         perGiorno.forEach { (giorno, righeGiorno) ->
                             val subtotaleGiorno = righeGiorno.sumOf { it.amountBase }
@@ -459,7 +530,7 @@ private fun RigaTrovata(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (inSelezione) {
-                Text(if (scelta) "☑" else "☐", Modifier.padding(end = 12.dp))
+                androidx.compose.material3.Checkbox(checked = scelta, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -536,6 +607,14 @@ private fun CampoImporto(
  * Toccare una spunta gia' presa la toglie: e' l'unico modo di disfare una
  * scelta senza un secondo comando accanto a ognuna.
  */
+private val periodiFiltro: List<Pair<String, PeriodSelection>> = listOf(
+    "Questo mese" to PeriodSelection.Calendar(Period.MONTH),
+    "Mese scorso" to PeriodSelection.Calendar(Period.MONTH, -1),
+    "Questo trimestre" to PeriodSelection.Calendar(Period.QUARTER),
+    "Quest'anno" to PeriodSelection.Calendar(Period.YEAR),
+    "Anno scorso" to PeriodSelection.Calendar(Period.YEAR, -1),
+)
+
 private fun <T> Set<T>.giraDentro(voce: T): Set<T> =
     if (voce in this) this - voce else this + voce
 
