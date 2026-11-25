@@ -64,6 +64,30 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
             salva()
         }
 
+    /** Chiedere Windows Hello all'apertura e dopo un po' di finestra ridotta a icona. */
+    var bloccoWindowsHello: Boolean
+        get() = props.getProperty("blocco_hello", "false").toBoolean()
+        set(v) {
+            props.setProperty("blocco_hello", v.toString())
+            salva()
+        }
+
+    /** Mostrare gli avvisi come notifiche di Windows mentre MyBudget e' aperto. */
+    var avvisiAttivi: Boolean
+        get() = props.getProperty("avvisi_attivi", "true").toBoolean()
+        set(v) {
+            props.setProperty("avvisi_attivi", v.toString())
+            salva()
+        }
+
+    /** Gli importi nelle notifiche diventano "••• €", come su Android. */
+    var nascondiImportiAvvisi: Boolean
+        get() = props.getProperty("avvisi_senza_importi", "false").toBoolean()
+        set(v) {
+            props.setProperty("avvisi_senza_importi", v.toString())
+            salva()
+        }
+
     companion object {
         val COLORI = listOf(
             ColorePreferitoDesktop("#0078D4", "Blu Windows"),

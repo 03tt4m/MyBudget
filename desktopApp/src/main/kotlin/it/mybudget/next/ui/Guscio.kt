@@ -194,7 +194,7 @@ fun Guscio(
                     SezioneMenu.IMPORTA -> ImportScreen(contenitore, tornaAllaHome)
                     SezioneMenu.ESPORTA -> ExportScreen(contenitore, tornaAllaHome)
                     SezioneMenu.IMPOSTAZIONI -> gestione(
-                        SchedaGestione.ASPETTO, SchedaGestione.BACKUP, SchedaGestione.RIMBORSI, SchedaGestione.INFORMAZIONI,
+                        SchedaGestione.ASPETTO, SchedaGestione.NOTIFICHE, SchedaGestione.SICUREZZA, SchedaGestione.BACKUP, SchedaGestione.RIMBORSI, SchedaGestione.INFORMAZIONI,
                     )
                 }
             }

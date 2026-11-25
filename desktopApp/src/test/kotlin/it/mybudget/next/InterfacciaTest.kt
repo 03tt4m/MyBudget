@@ -135,6 +135,10 @@ class InterfacciaTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Tema dell'applicazione").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Dati e backup").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Backup e ripristino").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Notifiche").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Notifiche su questo computer").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Sicurezza").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Blocca con Windows Hello").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

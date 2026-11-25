@@ -76,7 +76,12 @@ fun SchermataCalendario(
             }
             TotaliMese(giorni, Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
         }
-        item { GrigliaMese(mese, giorni, dataOggi, compatta = true, onScegli = { mese = mese.scegli(it) }) }
+        item {
+            // Scorrendo sulla griglia si sfoglia il mese, come con le frecce.
+            androidx.compose.foundation.layout.Box(Modifier.scorriMese { mese = mese.sposta(it, dataOggi) }) {
+                GrigliaMese(mese, giorni, dataOggi, compatta = true, onScegli = { mese = mese.scegli(it) })
+            }
+        }
         item {
             Spacer(Modifier.height(14.dp))
             Text(

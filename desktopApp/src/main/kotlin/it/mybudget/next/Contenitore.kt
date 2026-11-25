@@ -75,6 +75,9 @@ class Contenitore(
     val statistiche: StatsService by lazy { StatsService(db, ledgerId) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val ricerca: SearchService by lazy { SearchService(db, ledgerId) }
+
+    /** Windows Hello, per il blocco all'apertura. */
+    val verificaIdentita: it.mybudget.next.sicurezza.VerificaIdentita by lazy { it.mybudget.next.sicurezza.WindowsHello() }
     val ricorrenze: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val modelli: it.mybudget.core.txn.TemplateService by lazy { it.mybudget.core.txn.TemplateService(db, ledgerId) }
 

@@ -77,6 +77,16 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   grafico entrate/uscite degli ultimi sei mesi, prime categorie di spesa,
   andamento di liquidità e patrimonio, ultimi movimenti. La vista di prima
   (spese ed entrate per categoria) è la scheda "Per categoria".
+- **Windows Hello**: in Impostazioni > Sicurezza si accende il blocco
+  all'apertura e dopo 5 minuti di finestra ridotta a icona (volto, impronta o
+  PIN). Si accende solo dopo una verifica riuscita; se Windows Hello sparisce,
+  MyBudget si apre e lo dice invece di chiudere fuori il proprietario.
+- **Notifiche di Windows**: gli avvisi di Android (stesse regole, stessa scheda
+  di regolazione, ora in comune in `:ui`) escono come notifiche mentre
+  MyBudget è aperto; Impostazioni > Notifiche ha l'interruttore per questo
+  computer e "nascondi gli importi".
+- **Android, calendario**: scorrendo a sinistra o a destra sulla griglia si
+  cambia mese.
 
 ---
 ## v1.2.7 — 2026-09-10

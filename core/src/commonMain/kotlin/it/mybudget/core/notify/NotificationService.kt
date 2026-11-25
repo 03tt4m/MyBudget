@@ -46,6 +46,10 @@ enum class NotificationFrequency(val code: String, val etichetta: String) {
     }
 }
 
+/** Gli importi ("1.234,56 €") diventano "••• €", per chi guarda lo schermo da sopra la spalla. */
+fun senzaImporti(testo: String): String =
+    testo.replace(Regex("-?[0-9][0-9.]*(,[0-9]+)? ?€"), "••• €")
+
 /** I giorni della settimana come li numera lo schema: 1 lunedi', 7 domenica. */
 val GIORNI_DELLA_SETTIMANA: List<String> = listOf(
     "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica",

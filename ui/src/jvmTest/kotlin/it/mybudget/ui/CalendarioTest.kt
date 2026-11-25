@@ -30,3 +30,12 @@ class CalendarioTest {
         assertEquals(listOf("1", "3"), mese.delGiorno(oggi).map { it.txnId })
     }
 }
+
+class ScorrimentoMeseTest {
+    @kotlin.test.Test
+    fun `a sinistra il mese dopo, a destra quello prima, poco non conta`() {
+        kotlin.test.assertEquals(1, direzioneScorrimento(-200f, 100f))
+        kotlin.test.assertEquals(-1, direzioneScorrimento(150f, 100f))
+        kotlin.test.assertEquals(0, direzioneScorrimento(-40f, 100f))
+    }
+}

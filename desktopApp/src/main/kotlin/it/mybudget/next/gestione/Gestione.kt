@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -50,6 +52,8 @@ enum class SchedaGestione(val etichetta: String, val icona: ImageVector) {
     TAG("Tag", Icons.Rounded.LocalOffer),
     PERSONE("Persone", Icons.Rounded.Handshake),
     ASPETTO("Aspetto", Icons.Rounded.Palette),
+    NOTIFICHE("Notifiche", Icons.Rounded.Notifications),
+    SICUREZZA("Sicurezza", Icons.Rounded.Lock),
     BACKUP("Dati e backup", Icons.Rounded.Storage),
     RIMBORSI("Rimborsi storici", Icons.Rounded.SwapHoriz),
     INFORMAZIONI("Informazioni", Icons.Rounded.Info),
@@ -109,6 +113,8 @@ fun Gestione(
                 SchedaGestione.TAG -> PannelloTag(contenitore, dati, operazioni)
                 SchedaGestione.PERSONE -> PannelloPersone(contenitore, dati, operazioni)
                 SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, sistema, onPreferenzeCambiate)
+                SchedaGestione.NOTIFICHE -> PannelloNotifiche(contenitore, preferenze, onPreferenzeCambiate)
+                SchedaGestione.SICUREZZA -> PannelloSicurezza(preferenze, contenitore.verificaIdentita)
                 SchedaGestione.BACKUP -> PannelloBackup(contenitore, onSincronizzaComeBase)
                 SchedaGestione.RIMBORSI -> it.mybudget.next.schermate.MigrazioneRimborsiScreen(contenitore, onIndietro)
                 SchedaGestione.INFORMAZIONI -> SchedaInformazioni("Windows", Modifier.padding(24.dp).widthIn(max = 480.dp))

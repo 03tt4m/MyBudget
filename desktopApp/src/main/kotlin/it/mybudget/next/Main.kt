@@ -25,6 +25,14 @@ import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.rememberTrayState
+import androidx.compose.ui.window.Notification
+import it.mybudget.core.notify.NotificationService
+import it.mybudget.next.sicurezza.AvvisiDesktop
+import it.mybudget.next.sicurezza.SchermataBlocco
+import it.mybudget.next.sicurezza.StatoBlocco
+import it.mybudget.next.sicurezza.WindowsHello
+import kotlinx.coroutines.delay
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
@@ -87,17 +95,53 @@ fun main() = application {
         }
     }
 
-    if (chiudendo) {
-        Tray(icon = painterResource("icon.png"), tooltip = "MyBudget: sincronizzazione in corso…")
+    // Gli avvisi come notifiche di Windows: escono dall'icona nell'area di
+    // notifica, che c'è solo quando serve (avvisi accesi, o chiusura in corso).
+    val statoTray = rememberTrayState()
+    var avvisiAccesi by remember { mutableStateOf(false) }
+    LaunchedEffect(contenitore, revisionePreferenze) {
+        val c = contenitore ?: return@LaunchedEffect
+        val avvisi = AvvisiDesktop(NotificationService(c.db, c.ledgerId), preferenze) {
+            java.time.LocalDateTime.now().let { kotlinx.datetime.LocalDateTime(it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute) }
+        }
+        while (true) {
+            avvisiAccesi = withContext(Dispatchers.IO) { runCatching { avvisi.accesi() }.getOrDefault(false) }
+            // L'icona deve esserci prima della notifica: si aspetta un attimo che compaia.
+            delay(5_000)
+            if (avvisiAccesi) withContext(Dispatchers.IO) {
+                runCatching { avvisi.controlla { titolo, testo -> statoTray.sendNotification(Notification(titolo, testo, Notification.Type.Info)); true } }
+            }
+            delay(55_000)
+        }
+    }
+
+    val statoFinestra = rememberWindowState(width = 1360.dp, height = 860.dp)
+    val blocco = remember { StatoBlocco(WindowsHello(), { preferenze.bloccoWindowsHello }) }
+    LaunchedEffect(statoFinestra.isMinimized) { if (statoFinestra.isMinimized) blocco.ridotta() else blocco.ripristinata() }
+
+    if (chiudendo || avvisiAccesi) {
+        Tray(
+            icon = painterResource("icon.png"),
+            state = statoTray,
+            tooltip = if (chiudendo) "MyBudget: sincronizzazione in corso…" else "MyBudget",
+            onAction = { statoFinestra.isMinimized = false },
+            menu = {
+                if (!chiudendo) {
+                    Item("Apri MyBudget", onClick = { statoFinestra.isMinimized = false })
+                    Item("Esci", onClick = { if (contenutoNonSalvato) { statoFinestra.isMinimized = false; confermaChiusura = true } else chiudiDavvero() })
+                }
+            },
+        )
     }
 
     val comandi = remember { it.mybudget.next.ui.ComandiTastiera() }
 
     Window(
         visible = !chiudendo,
-        onPreviewKeyEvent = { comandi.gestisci(it) },
+        // Da bloccato i tasti non arrivano ai campi rimasti aperti sotto.
+        onPreviewKeyEvent = { if (blocco.bloccato) true else comandi.gestisci(it) },
         onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
-        state = rememberWindowState(width = 1360.dp, height = 860.dp),
+        state = statoFinestra,
         title = TITOLO_FINESTRA,
         icon = painterResource("icon.png"),
     ) {
@@ -118,6 +162,8 @@ fun main() = application {
                         comandi = comandi,
                     )
                 }
+                // Il blocco copre l'app senza toglierla: un movimento a metà resta com'era.
+                if (blocco.bloccato) Surface(Modifier.fillMaxSize()) { SchermataBlocco(blocco) }
                 if (confermaChiusura) {
                     DialogoConfermaUscita(onScarta = { confermaChiusura = false; chiudiDavvero() }, onAnnulla = { confermaChiusura = false })
                 }
