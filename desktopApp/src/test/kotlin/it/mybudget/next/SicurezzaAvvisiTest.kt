@@ -28,6 +28,18 @@ class SicurezzaAvvisiTest {
     }
 
     @Test
+    fun `la risposta di Windows Hello si legge anche fra i messaggi CLIXML di PowerShell`() {
+        val uscita = listOf(
+            "#< CLIXML",
+            "MYBUDGET-ESITO:Available",
+            "<Objs Version=\"1.1.0.1\"><Obj S=\"progress\" RefId=\"0\"></Obj></Objs>",
+            "",
+        )
+        assertEquals("Available", it.mybudget.next.sicurezza.WindowsHello.leggiEsito(uscita))
+        assertEquals(null, it.mybudget.next.sicurezza.WindowsHello.leggiEsito(listOf("Errore qualunque")))
+    }
+
+    @Test
     fun `il blocco si apre solo con la verifica riuscita`() = runBlocking {
         val finta = Finta(EsitoVerifica.ANNULLATA)
         val blocco = StatoBlocco(finta, { true })

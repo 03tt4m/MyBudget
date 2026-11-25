@@ -81,6 +81,11 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   all'apertura e dopo 5 minuti di finestra ridotta a icona (volto, impronta o
   PIN). Si accende solo dopo una verifica riuscita; se Windows Hello sparisce,
   MyBudget si apre e lo dice invece di chiudere fuori il proprietario.
+- **Windows Hello, correzione dopo la alpha.2**: il rilevamento diceva "non
+  disponibile" anche con l'impronta configurata. PowerShell, con l'uscita
+  rediretta, aggiunge messaggi CLIXML e si leggeva l'ultima riga invece della
+  risposta; ora la risposta esce su una riga marcata e, se manca, la
+  schermata mostra cosa ha detto Windows.
 - **Notifiche di Windows**: gli avvisi di Android (stesse regole, stessa scheda
   di regolazione, ora in comune in `:ui`) escono come notifiche mentre
   MyBudget è aperto; Impostazioni > Notifiche ha l'interruttore per questo

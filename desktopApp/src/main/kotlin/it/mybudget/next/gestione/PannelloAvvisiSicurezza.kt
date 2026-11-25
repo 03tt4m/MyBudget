@@ -107,7 +107,8 @@ fun PannelloSicurezza(preferenze: PreferenzeDesktop, verifica: VerificaIdentita)
                 null -> "Controllo di Windows Hello…"
                 Disponibilita.PRONTA -> "All'apertura, e dopo 5 minuti di finestra ridotta a icona, MyBudget chiede volto, impronta o PIN."
                 Disponibilita.DA_CONFIGURARE -> "Windows Hello non è configurato: impostalo in Impostazioni di Windows > Account > Opzioni di accesso."
-                Disponibilita.ASSENTE -> "Windows Hello non è disponibile su questo computer."
+                Disponibilita.ASSENTE -> "Windows Hello non è disponibile su questo computer." +
+                    (verifica.ultimaRisposta?.let { " (Risposta di Windows: $it.)" } ?: "")
             },
             acceso,
             abilitato = acceso || disponibilita == Disponibilita.PRONTA,
