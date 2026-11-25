@@ -106,6 +106,13 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   (tabella `category_plan`, migrazione 9): le versioni 1.x scrivono le
   categorie come documenti interi e cancellerebbero campi aggiunti lì.
   Richiede le regole Firestore aggiornate (`firestore.rules`).
+- **Windows, grafica "Cruscotto"** (scelta di Matteo fra tre bozze): pagina
+  quasi nera e schede un tono sopra, oppure la stessa cosa in chiaro; un
+  accento solo (menta di partenza), entrate in verde e uscite in arancio,
+  titoli e cifre grandi in Space Grotesk (licenza OFL, nelle risorse). La
+  Panoramica mette in evidenza quanto resta del periodo, con liquidità e
+  confronto accanto e i periodi Settimana, Mese, Trimestre, Anno a destra.
+  Le sezioni perdono il pulsante "Home" (c'è la barra laterale) e le emoji.
 - **Windows, Panoramica sul periodo**: si apre sul periodo scelto in
   Impostazioni > Aspetto (mese in corso se non si sceglie) e le frecce lo
   spostano. Indicatori, categorie, tipi di spesa e movimenti sono quelli del
