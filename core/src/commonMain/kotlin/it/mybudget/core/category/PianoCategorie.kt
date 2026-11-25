@@ -64,6 +64,9 @@ data class Avanzamento(
     val superato: Boolean get() = !daRaggiungere && fatto > obiettivo.importo
 }
 
+/** L'obiettivo di una categoria, con il nome per mostrarlo. */
+data class ObiettivoCategoria(val categoryId: String, val nome: String, val avanzamento: Avanzamento)
+
 /**
  * Tipo di spesa e obiettivi delle categorie.
  *
@@ -147,6 +150,15 @@ class PianoCategorieService(
         else uscite(DateRange(o.inizio, fino)).filter { it.first in famiglia }.sumOf { it.second }
         val tipo = piano.tipo ?: tipiEffettivi()[categoryId]
         return Avanzamento(o, fatto.coerceAtLeast(0), daRaggiungere = tipo == TipoSpesa.RISPARMIO, oggi = oggi)
+    }
+
+    /** Gli obiettivi di tutte le categorie che ne hanno uno, in ordine di scadenza. */
+    fun obiettivi(oggi: LocalDate): List<ObiettivoCategoria> {
+        val nomi = db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
+            .associate { it.id to it.name }
+        return piani().values.filter { it.obiettivo != null && it.categoryId in nomi }
+            .mapNotNull { p -> avanzamento(p.categoryId, oggi)?.let { ObiettivoCategoria(p.categoryId, nomi.getValue(p.categoryId), it) } }
+            .sortedBy { it.avanzamento.obiettivo.scadenza }
     }
 
     /** Le righe in uscita dell'intervallo, giroconti esclusi: (categoria, importo positivo). */

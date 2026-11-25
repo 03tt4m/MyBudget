@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.ui.RigaObiettivoCategoria
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -112,6 +114,10 @@ fun SchermataBudget(
         withContext(Dispatchers.IO) {
             value = budget.goals()
         }
+    }
+
+    val obiettiviCategorie by produceState<List<ObiettivoCategoria>>(emptyList(), revisione) {
+        withContext(Dispatchers.IO) { value = container.piani.obiettivi(dataOggi) }
     }
 
     fun aggiornato() {
@@ -249,6 +255,22 @@ fun SchermataBudget(
                             onModifica = { obiettivoInModifica = bozzaDa(obiettivo) },
                             onElimina = { budget.deleteGoal(obiettivo.id); aggiornato() },
                         )
+                    }
+                }
+
+                if (obiettiviCategorie.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Obiettivi delle categorie", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Si impostano in Categorie, aprendone una.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(obiettiviCategorie, key = { "cat-" + it.categoryId }) { oc ->
+                        Card(Modifier.fillMaxWidth()) {
+                            RigaObiettivoCategoria(oc.nome, oc.avanzamento, Modifier.padding(16.dp))
+                        }
                     }
                 }
             }

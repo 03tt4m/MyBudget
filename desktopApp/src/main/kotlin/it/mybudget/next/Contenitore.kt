@@ -67,6 +67,7 @@ class Contenitore(
     val categorie = CategoryService(db, ledgerId)
     val transazioni = TransactionService(db, ledgerId)
     val claims = ClaimService(db, ledgerId)
+    val piani = it.mybudget.core.category.PianoCategorieService(db, ledgerId)
     val suggerimenti = SuggestionService(db, ledgerId)
 
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }

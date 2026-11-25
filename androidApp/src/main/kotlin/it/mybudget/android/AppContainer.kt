@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import it.mybudget.core.category.PianoCategorieService
 import android.content.Context
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.budget.BudgetService
@@ -64,6 +65,7 @@ class AppContainer(private val context: Context) {
     val accounts: AccountService by lazy { AccountService(db, ledgerId, exchangeRates = exchangeRates) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val categories: CategoryService by lazy { CategoryService(db, ledgerId) }
+    val piani: PianoCategorieService by lazy { PianoCategorieService(db, ledgerId) }
     val claims: ClaimService by lazy { ClaimService(db, ledgerId) }
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val transactions: TransactionService by lazy { TransactionService(db, ledgerId) }

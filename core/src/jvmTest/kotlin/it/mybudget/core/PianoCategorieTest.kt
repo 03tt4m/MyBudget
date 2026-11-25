@@ -79,6 +79,17 @@ class PianoCategorieTest {
     }
 
     @Test
+    fun `gli obiettivi si elencano per scadenza, con il nome e senza i piani che non ne hanno`() {
+        val (a, b, c) = famiglie.take(3)
+        piani.salva(PianoCategoria(a.id, TipoSpesa.NECESSARIA, Obiettivo(10_000, LocalDate(2026, 11, 1), LocalDate(2026, 12, 31))))
+        piani.salva(PianoCategoria(b.id, TipoSpesa.DISCREZIONALE, Obiettivo(5_000, LocalDate(2026, 11, 1), LocalDate(2026, 11, 30))))
+        piani.salva(PianoCategoria(c.id, TipoSpesa.NECESSARIA))
+        val elenco = piani.obiettivi(LocalDate(2026, 11, 15))
+        assertEquals(listOf(b.id, a.id), elenco.map { it.categoryId })
+        assertEquals(b.name, elenco.first().nome)
+    }
+
+    @Test
     fun `un piano svuotato diventa un tombstone che si sincronizza`() {
         val f = famiglie.first()
         piani.salva(PianoCategoria(f.id, TipoSpesa.RISPARMIO))

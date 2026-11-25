@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.ui.RigaObiettivoCategoria
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
@@ -72,6 +74,7 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
 
     val budgets = rememberCaricato(revisione, iniziale = emptyList<it.mybudget.core.budget.BudgetView>()) { budgetService.budgets(oggi) }
     val obiettivi = rememberCaricato(revisione, iniziale = emptyList<it.mybudget.core.budget.GoalView>()) { budgetService.goals() }
+    val obiettiviCategorie = rememberCaricato(revisione, iniziale = emptyList<ObiettivoCategoria>()) { container.piani.obiettivi(oggi) }
     var modificaBudget by remember { mutableStateOf<BudgetView?>(null) }
     var nuovoBudget by remember { mutableStateOf(false) }
     var modificaObiettivo by remember { mutableStateOf<GoalView?>(null) }
@@ -186,6 +189,21 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                     }
                     items(obiettivi, key = { it.id }) { o -> RigaObiettivo(o) { modificaObiettivo = o } }
+                    if (obiettiviCategorie.isNotEmpty()) {
+                        item {
+                            Spacer(Modifier.height(12.dp))
+                            Text("Obiettivi delle categorie", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Si impostano in Categorie, aprendone una.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        items(obiettiviCategorie, key = { "cat-" + it.categoryId }) { oc ->
+                            Card(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                                RigaObiettivoCategoria(oc.nome, oc.avanzamento, Modifier.padding(14.dp))
+                            }
+                        }
+                    }
                 }
             }
         }

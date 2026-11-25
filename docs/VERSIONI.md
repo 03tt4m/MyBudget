@@ -90,6 +90,17 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   visualizzazione (`titoloMovimento` in `:ui`): i dati non cambiano.
 - **Android, calendario**: scorrendo a sinistra o a destra sulla griglia si
   cambia mese.
+- **Tipo di spesa e obiettivi per categoria** (Android e Windows). Aprendo una
+  categoria di uscita si sceglie se è necessaria, discrezionale o di
+  risparmio, e si può dare un obiettivo con scadenza: per il risparmio la
+  cifra da raggiungere, per le altre il tetto da non superare. Una figlia
+  senza tipo prende quello della famiglia. Statistiche > Spese per categoria
+  mostra la barra "Necessarie, discrezionali, risparmio"; Budget e obiettivi
+  elenca gli obiettivi delle categorie con il ritmo (in linea, indietro,
+  sopra il ritmo). Su Firestore stanno nella collezione nuova `categoryPlans`
+  (tabella `category_plan`, migrazione 9): le versioni 1.x scrivono le
+  categorie come documenti interi e cancellerebbero campi aggiunti lì.
+  Richiede le regole Firestore aggiornate (`firestore.rules`).
 
 ---
 ## v1.2.7 — 2026-09-10

@@ -43,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import it.mybudget.core.category.CategoryDraft
 import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.model.CategoryKind
+import it.mybudget.core.category.PianoCategoria
+import it.mybudget.core.home.oggi
+import it.mybudget.ui.StatoModuloPiano
+import it.mybudget.ui.ModuloPianoCategoria
 import it.mybudget.next.Contenitore
 import it.mybudget.next.editor.SchedaTipo
 import it.mybudget.next.ui.DialogoConfermaUscita
@@ -74,8 +78,16 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
         val draft = esistente?.asDraft() ?: CategoryDraft(
             name = "", kind = genere, parentId = (qual as? CategoriaAperta.NuovaFiglia)?.famigliaId,
         )
+        // Il piano (tipo e obiettivo) c'e' solo per le uscite gia' create.
+        val conPiano = esistente != null && esistente.kind == CategoryKind.EXPENSE
+        val piano by androidx.compose.runtime.produceState<PianoCategoria?>(null, esistente?.id) {
+            value = if (conPiano) withContext(Dispatchers.IO) { c.piani.piano(esistente!!.id) } else null
+        }
+        if (conPiano && piano == null) return@let
         DialogoCategoria(
             draft = draft,
+            piano = piano,
+            onSalvaPiano = { p -> scrivi { c.piani.salva(p) } },
             famiglie = albero.filter { !it.archived && it.id != esistente?.id },
             conMovimenti = (esistente?.movements ?: 0) > 0,
             archiviata = esistente?.archived == true,
@@ -156,6 +168,8 @@ fun PannelloCategorie(c: Contenitore, dati: DatiGestione, operazioni: Operazioni
 @Composable
 private fun DialogoCategoria(
     draft: CategoryDraft,
+    piano: PianoCategoria?,
+    onSalvaPiano: suspend (PianoCategoria) -> List<String>,
     famiglie: List<CategoryNode>,
     conMovimenti: Boolean,
     archiviata: Boolean,
@@ -172,8 +186,10 @@ private fun DialogoCategoria(
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
     var confermaElimina by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
+    val statoPiano = remember(piano) { piano?.let { p -> StatoModuloPiano(p, oggi()) } }
 
-    val modificato = nome != draft.name || padre != draft.parentId || colore != draft.color || icona != draft.icon
+    val modificato = nome != draft.name || padre != draft.parentId || colore != draft.color || icona != draft.icon ||
+        statoPiano?.modificato == true
     fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
 
     if (confermaUscita) DialogoConfermaUscita(onScarta = { confermaUscita = false; onChiudi() }, onAnnulla = { confermaUscita = false })
@@ -191,7 +207,16 @@ private fun DialogoCategoria(
     FinestraModulo(
         titolo = if (draft.id == null) "Nuova categoria" else "Modifica categoria",
         onChiudi = { chiudiVerificando() },
-        onSalva = { scope.launch { problemi = onSalva(draft.copy(name = nome, parentId = padre, color = colore, icon = icona)) } },
+        onSalva = {
+            scope.launch {
+                val (nuovoPiano, problemiPiano) = statoPiano?.risultato() ?: (null to emptyList())
+                problemi = problemiPiano.ifEmpty {
+                    // Prima il piano: se la categoria si salva e chiude il dialogo, il piano deve essere gia' scritto.
+                    nuovoPiano?.takeIf { statoPiano?.modificato == true }?.let { onSalvaPiano(it) }.orEmpty()
+                        .ifEmpty { onSalva(draft.copy(name = nome, parentId = padre, color = colore, icon = icona)) }
+                }
+            }
+        },
         problemi = problemi, larghezzaMax = 460,
         azioniASinistra = {
             if (onArchivia != null) TextButton(onClick = onArchivia) { Text(if (archiviata) "Riattiva" else "Archivia") }
@@ -212,6 +237,10 @@ private fun DialogoCategoria(
         TavolozzaColori(colore) { colore = it }
         Spacer(Modifier.height(12.dp)); Etichetta("ICONA"); Spacer(Modifier.height(4.dp))
         SelettoreIcone(ICONE_CATEGORIA, icona) { icona = it }
+        statoPiano?.let { sp ->
+            Spacer(Modifier.height(16.dp))
+            ModuloPianoCategoria(sp)
+        }
     }
 }
 

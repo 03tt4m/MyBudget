@@ -1,5 +1,8 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.core.category.PianoCategorieService
+import it.mybudget.core.category.TipoSpesa
+import it.mybudget.ui.GraficoTipiSpesa
 import it.mybudget.ui.*
 
 import android.content.Intent
@@ -109,6 +112,7 @@ private enum class SezioneStats(val etichetta: String) {
 @Composable
 fun SchermataStatistiche(
     stats: StatsService,
+    piani: PianoCategorieService,
     onApriTransazione: (String) -> Unit,
 ) {
     val dataOggi = remember { oggi() }
@@ -175,6 +179,10 @@ fun SchermataStatistiche(
         withContext(Dispatchers.IO) {
             value = stats.monthlyTrends(months = 12, toDate = range.to, includeTransfers = includiGiroconti)
         }
+    }
+
+    val tipiSpesa by produceState<Map<TipoSpesa?, Long>>(emptyMap(), range, revisione) {
+        withContext(Dispatchers.IO) { value = piani.ripartizione(range) }
     }
 
     val topSpese by produceState<List<TopTxn>>(
@@ -532,6 +540,20 @@ fun SchermataStatistiche(
                                 } else {
                                     GraficoDonut(categorie = categorie, totale = kpis.totalExpense)
                                 }
+                            }
+                        }
+                    }
+
+                    item {
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Necessarie, discrezionali, risparmio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(12.dp))
+                                GraficoTipiSpesa(tipiSpesa)
                             }
                         }
                     }

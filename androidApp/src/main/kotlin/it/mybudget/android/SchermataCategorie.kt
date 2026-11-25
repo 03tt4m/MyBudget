@@ -1,5 +1,10 @@
 package it.mybudget.android
 
+import it.mybudget.core.category.PianoCategoria
+import it.mybudget.core.category.PianoCategorieService
+import it.mybudget.core.home.oggi
+import it.mybudget.ui.ModuloPianoCategoria
+import it.mybudget.ui.StatoModuloPiano
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -65,6 +70,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SchermataCategorie(
     categorie: CategoryService,
+    piani: PianoCategorieService,
     onModificato: () -> Unit,
 ) {
     // Sale da sola a ogni scrittura nel database (vedi Modifiche).
@@ -100,8 +106,16 @@ fun SchermataCategorie(
 
     val modulo = inModifica
     if (modulo != null) {
+        // Il piano (tipo e obiettivo) c'e' solo per le uscite gia' create.
+        val conPiano = modulo.id != null && modulo.kind == CategoryKind.EXPENSE
+        val piano by produceState<PianoCategoria?>(null, modulo.id) {
+            value = if (conPiano) withContext(Dispatchers.IO) { piani.piano(modulo.id!!) } else null
+        }
+        if (conPiano && piano == null) return
         SchedaCategoria(
             draft = modulo,
+            piano = piano,
+            onSalvaPiano = { p -> piani.salva(p) },
             famiglie = remember(genere, revisione) {
                 categorie.tree(genere).filter { !it.archived }
             },
@@ -472,6 +486,8 @@ private fun MenuCategoria(
 @Composable
 private fun SchedaCategoria(
     draft: CategoryDraft,
+    piano: PianoCategoria?,
+    onSalvaPiano: (PianoCategoria) -> List<String>,
     famiglie: List<CategoryNode>,
     onChiudi: () -> Unit,
     onSalva: (CategoryDraft) -> List<String>,
@@ -484,8 +500,10 @@ private fun SchedaCategoria(
     var menuFamiglie by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
 
+    val statoPiano = remember(piano) { piano?.let { p -> StatoModuloPiano(p, oggi()) } }
+
     val modificato = nome != draft.name || padre != draft.parentId ||
-        icona != draft.icon || colore != draft.color
+        icona != draft.icon || colore != draft.color || statoPiano?.modificato == true
     fun chiudiVerificando() { if (modificato) confermaUscita = true else onChiudi() }
 
     BackHandler(enabled = true) { chiudiVerificando() }
@@ -576,6 +594,8 @@ private fun SchedaCategoria(
                 SelettoreIcone(ICONE_CATEGORIA, icona) { icona = it }
             }
 
+            statoPiano?.let { sp -> item { ModuloPianoCategoria(sp) } }
+
             if (problemi.isNotEmpty()) {
                 item {
                     Box(
@@ -595,9 +615,12 @@ private fun SchedaCategoria(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        problemi = onSalva(
-                            draft.copy(name = nome, parentId = padre, icon = icona, color = colore)
-                        )
+                        val (nuovoPiano, problemiPiano) = statoPiano?.risultato() ?: (null to emptyList())
+                        problemi = problemiPiano.ifEmpty {
+                            // Prima il piano: se la categoria si salva, la scheda si chiude.
+                            nuovoPiano?.takeIf { statoPiano?.modificato == true }?.let(onSalvaPiano).orEmpty()
+                                .ifEmpty { onSalva(draft.copy(name = nome, parentId = padre, icon = icona, color = colore)) }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {

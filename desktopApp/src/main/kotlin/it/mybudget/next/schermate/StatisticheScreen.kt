@@ -52,6 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import it.mybudget.core.category.TipoSpesa
+import it.mybudget.ui.GraficoTipiSpesa
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -171,6 +173,10 @@ fun StatisticheScreen(
         withContext(Dispatchers.IO) {
             value = stats.monthlyTrends(months = 12, toDate = range.to, includeTransfers = includiGiroconti)
         }
+    }
+
+    val tipiSpesa by produceState<Map<TipoSpesa?, Long>>(emptyMap(), range, revisione) {
+        withContext(Dispatchers.IO) { value = container.piani.ripartizione(range) }
     }
 
     val topSpese by produceState<List<TopTxn>>(
@@ -567,6 +573,20 @@ fun StatisticheScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            ) {
+                                Column(Modifier.padding(20.dp)) {
+                                    Text("Necessarie, discrezionali, risparmio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(12.dp))
+                                    GraficoTipiSpesa(tipiSpesa)
                                 }
                             }
                         }

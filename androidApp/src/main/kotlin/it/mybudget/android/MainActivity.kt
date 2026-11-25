@@ -459,6 +459,7 @@ private fun Root(
 
             SezioneMenu.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
+                piani = container.piani,
                 onModificato = ::dopoScrittura,
             )
 
@@ -491,6 +492,7 @@ private fun Root(
 
             SezioneMenu.STATISTICHE -> SchermataStatistiche(
                 stats = container.stats,
+                piani = container.piani,
                 onApriTransazione = { id -> editor = Editor(id, oggi()) },
             )
 
