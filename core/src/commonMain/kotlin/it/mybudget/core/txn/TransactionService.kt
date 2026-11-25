@@ -202,10 +202,10 @@ class TransactionService(
         if (txnIds.isEmpty() || tagIds.isEmpty()) return 0
         val istante = now()
         db.transaction {
+            // Il movimento si alza da solo (trigger su txn_tag).
             txnIds.forEach { txnId ->
                 tagIds.forEach { tagId -> db.txnQueries.insertTxnTag(Txn_tag(txnId, tagId, istante, null, null)) }
             }
-            db.txnQueries.touchTxns(istante, txnIds.toList())
         }
         return txnIds.size
     }

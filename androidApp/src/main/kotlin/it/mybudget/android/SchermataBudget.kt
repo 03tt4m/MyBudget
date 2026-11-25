@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -92,8 +91,8 @@ fun SchermataBudget(
     onModificato: () -> Unit,
 ) {
     val budget = container.budget
-    var revisioneLocale by remember { mutableIntStateOf(0) }
-    val revisione = revisioneLocale + LocalVersioneDb.current
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<BudgetDraft?>(null) }
     var obiettivoInModifica by remember { mutableStateOf<GoalDraft?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -117,7 +116,6 @@ fun SchermataBudget(
     }
 
     fun aggiornato() {
-        revisioneLocale++
         problemi = emptyList()
         onModificato()
     }

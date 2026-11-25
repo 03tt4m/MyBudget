@@ -1,6 +1,4 @@
-package it.mybudget.android
-
-import it.mybudget.ui.*
+package it.mybudget.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -22,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import it.mybudget.core.budget.BudgetView
 import it.mybudget.core.budget.StatoBudget
 
-/** Da qui in su un budget si colora d'ambra: la stessa soglia della schermata Budget. */
-internal const val SOGLIA_BUDGET = 80
+/** Da qui in su un budget si colora d'ambra: la stessa su telefono e desktop. */
+const val SOGLIA_BUDGET = 80
 
 @Composable
 fun coloreBudget(b: BudgetView): Color = when (b.stato(SOGLIA_BUDGET)) {

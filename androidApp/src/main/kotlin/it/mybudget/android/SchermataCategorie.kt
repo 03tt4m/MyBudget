@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -69,8 +68,8 @@ fun SchermataCategorie(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisioneLocale by remember { mutableIntStateOf(0) }
-    val revisione = revisioneLocale + LocalVersioneDb.current
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var genere by remember { mutableStateOf(CategoryKind.EXPENSE) }
     var mostraArchiviate by remember { mutableStateOf(false) }
     var inModifica by remember { mutableStateOf<CategoryDraft?>(null) }
@@ -97,7 +96,6 @@ fun SchermataCategorie(
     }
 
     fun aggiornato() {
-        revisioneLocale++
         onModificato()
     }
 

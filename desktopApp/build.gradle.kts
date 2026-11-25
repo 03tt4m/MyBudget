@@ -44,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "MyBudget"
-            packageVersion = "1.5.1"
+            packageVersion = "1.5.2"
             description = "Gestione delle spese personali"
             vendor = "Matteo"
             modules("java.sql", "java.naming", "java.management", "jdk.unsupported", "jdk.httpserver", "java.xml", "java.net.http")

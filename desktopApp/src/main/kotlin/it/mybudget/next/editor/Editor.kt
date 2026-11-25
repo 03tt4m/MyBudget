@@ -63,11 +63,8 @@ import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.NoteSuggestion
 import it.mybudget.next.Contenitore
-import it.mybudget.next.ui.rememberCaricato
 import it.mybudget.core.txn.Modello
 import it.mybudget.core.txn.TemplateDraft
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.InputChip
 import it.mybudget.next.ui.DialogoConfermaUscita
 import it.mybudget.next.ui.DialogoTesto
 import it.mybudget.next.ui.DialogoCalendario
@@ -196,21 +193,17 @@ private fun ModuloEditor(
         )
     }
     modelloDaEliminare?.let { m ->
-        AlertDialog(
-            onDismissRequest = { modelloDaEliminare = null },
-            title = { Text("Eliminare il modello \"${m.name}\"?") },
-            text = { Text("I movimenti già fatti con questo modello restano.") },
-            confirmButton = {
-                Button(onClick = {
-                    modelloDaEliminare = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) { c.modelli.elimina(m.id) }
-                        c.store.invalida()
-                        revisioneModelli++
-                    }
-                }) { Text("Elimina") }
+        DialogoEliminaModello(
+            modello = m,
+            onConferma = {
+                modelloDaEliminare = null
+                scope.launch {
+                    withContext(Dispatchers.IO) { c.modelli.elimina(m.id) }
+                    c.store.invalida()
+                    revisioneModelli++
+                }
             },
-            dismissButton = { TextButton(onClick = { modelloDaEliminare = null }) { Text("Annulla") } },
+            onAnnulla = { modelloDaEliminare = null },
         )
     }
 
@@ -407,28 +400,12 @@ private fun ModuloEditor(
             Column(
                 Modifier.widthIn(max = 620.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(28.dp),
             ) {
-                if (modelli.isNotEmpty()) {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        modelli.forEach { m ->
-                            InputChip(
-                                selected = false,
-                                onClick = { stato.applicaModello(m) },
-                                label = { Text(m.name, maxLines = 1) },
-                                trailingIcon = {
-                                    Text(
-                                        "×",
-                                        Modifier.clickable { modelloDaEliminare = m }.padding(horizontal = 2.dp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+                FilaModelli(
+                    modelli = modelli,
+                    onApplica = stato::applicaModello,
+                    onElimina = { modelloDaEliminare = it },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
                 CorpoModulo(
                     stato = stato,
                     suggerimenti = suggerimenti,

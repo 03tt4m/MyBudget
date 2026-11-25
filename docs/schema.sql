@@ -289,6 +289,32 @@ CREATE TABLE txn_tag (
     PRIMARY KEY (txn_id, tag_id)
 );
 
+-- Il movimento viaggia su Firestore come un documento solo, con dentro righe e
+-- tag, e la sincronizzazione lo vede cambiato soltanto dal suo updated_at.
+-- Chi scrive una riga o un tag lo alza qui, invece di doverselo ricordare in
+-- ogni servizio (e' gia' stato dimenticato due volte). Solo in avanti: una
+-- riga che arriva dal server con lo stesso istante del movimento non lo tocca,
+-- quindi la sincronizzazione non si rimanda indietro i propri documenti.
+CREATE TRIGGER trg_line_ins_tocca_txn AFTER INSERT ON txn_line
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_line_upd_tocca_txn AFTER UPDATE ON txn_line
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_tag_ins_tocca_txn AFTER INSERT ON txn_tag
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
+CREATE TRIGGER trg_tag_upd_tocca_txn AFTER UPDATE ON txn_tag
+BEGIN
+    UPDATE txn SET updated_at = new.updated_at WHERE id = new.txn_id AND updated_at < new.updated_at;
+END;
+
 -- -----------------------------------------------------------------------------
 -- Allegati su Google Drive: qui resta solo il riferimento, mai il file.
 -- -----------------------------------------------------------------------------

@@ -313,10 +313,9 @@ class CategoryService(
     fun recategorise(lineIds: Set<String>, categoryId: String): Int {
         if (lineIds.isEmpty()) return 0
         val istante = now()
-        db.transaction {
-            db.categoryQueries.recategoriseLines(categoryId, istante, lineIds.toList())
-            db.categoryQueries.touchTxnsOfLines(istante, lineIds.toList())
-        }
+        // Il movimento si alza da solo (trigger su txn_line): e' quello che la
+        // sincronizzazione guarda per sapere che va rispedito.
+        db.categoryQueries.recategoriseLines(categoryId, istante, lineIds.toList())
         return lineIds.size
     }
 

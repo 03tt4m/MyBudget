@@ -197,11 +197,22 @@ private fun Root(
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
     // Cambiando questo numero le schermate rileggono i dati. Sale da solo a
-    // ogni scrittura nel database (LocalVersioneDb), anche quelle della
-    // sincronizzazione in sottofondo; `revisioneLocale` resta per i casi che
-    // non passano dalle query generate (lo svuotamento, l'uscita).
+    // ogni scrittura nelle tabelle dei dati (LocalVersioneDb), anche quelle
+    // della sincronizzazione in sottofondo; `revisioneLocale` resta per cio'
+    // che sta fuori da quelle tabelle: lo stato della sincronizzazione
+    // (conflitti, righe bloccate), lo svuotamento e l'uscita dall'account.
     var revisioneLocale by remember { mutableIntStateOf(0) }
     val revisione = revisioneLocale + LocalVersioneDb.current
+
+    // Dopo una scrittura fatta dall'utente: le schermate si aggiornano da sole,
+    // resta da far partire la sincronizzazione.
+    fun dopoScrittura() = container.autoSync.segnala()
+    fun eliminaTransazioni(ids: Set<String>) {
+        ids.forEach { container.transactions.delete(it) }
+        dopoScrittura()
+    }
+    fun aggiungiTag(txnIds: Set<String>, tagIds: Set<String>): Int =
+        container.transactions.aggiungiTag(txnIds, tagIds).also { dopoScrittura() }
 
     fun accedi() {
         accessoInCorso = true
@@ -246,8 +257,7 @@ private fun Root(
                 esitoSync = SyncReport(errore = e.message ?: "Errore sincronizzazione")
             } finally {
                 syncInCorso = false
-                // Quello che e' arrivato dal server cambia i totali di tutte le
-                // schermate: senza, resterebbero ferme su quelli di prima.
+                // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
                 revisioneLocale++
             }
         }
@@ -402,7 +412,6 @@ private fun Root(
                     // dettaglio se si stava guardando quel movimento, fuori se
                     // lo si stava creando adesso.
                     onChiudi = {
-                        revisioneLocale++
                         editor =
                             if (daModificare == null) null
                             else apertura.copy(inModifica = false)
@@ -413,7 +422,7 @@ private fun Root(
                 DettaglioTransazione(
                     container = container,
                     txnId = daModificare,
-                    onIndietro = { editor = null; revisioneLocale++ },
+                    onIndietro = { editor = null },
                     onModifica = { editor = apertura.copy(inModifica = true) },
                     onApriAltro = { editor = Editor(it, apertura.data) },
                 )
@@ -441,17 +450,8 @@ private fun Root(
             revisione = revisione,
             onIndietro = { ricerca = null },
             onApriTransazione = { editor = Editor(it, oggi()) },
-            onEliminaTransazioni = { ids ->
-                ids.forEach { container.transactions.delete(it) }
-                revisioneLocale++
-                container.autoSync.segnala()
-            },
-            onAggiungiTag = { txnIds, tagIds ->
-                container.transactions.aggiungiTag(txnIds, tagIds).also {
-                    revisioneLocale++
-                    container.autoSync.segnala()
-                }
-            },
+            onEliminaTransazioni = ::eliminaTransazioni,
+            onAggiungiTag = ::aggiungiTag,
         )
         return
     }
@@ -521,18 +521,9 @@ private fun Root(
                 budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onRicategorizzate = { revisioneLocale++; container.autoSync.segnala() },
-                onAggiungiTag = { txnIds, tagIds ->
-                    container.transactions.aggiungiTag(txnIds, tagIds).also {
-                        revisioneLocale++
-                        container.autoSync.segnala()
-                    }
-                },
-                onEliminaTransazioni = { ids ->
-                    ids.forEach { container.transactions.delete(it) }
-                    revisioneLocale++
-                    container.autoSync.segnala()
-                },
+                onRicategorizzate = ::dopoScrittura,
+                onAggiungiTag = ::aggiungiTag,
+                onEliminaTransazioni = ::eliminaTransazioni,
                 exchangeRates = container.exchangeRates,
                 stato = statoHome,
             )
@@ -540,19 +531,19 @@ private fun Root(
             Destinazione.CONTI -> SchermataConti(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.TAG -> SchermataTag(
                 categorie = container.categories,
                 onApriMenu = apriMenu,
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.CREDITI -> SchermataCrediti(
@@ -560,19 +551,19 @@ private fun Root(
                 conti = container.accounts,
                 onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.RICORRENTI -> SchermataRicorrenti(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.BUDGET -> SchermataBudget(
                 container = container,
                 onApriMenu = apriMenu,
-                onModificato = { revisioneLocale++; container.autoSync.segnala() },
+                onModificato = ::dopoScrittura,
             )
 
             Destinazione.EXPORT -> SchermataExport(

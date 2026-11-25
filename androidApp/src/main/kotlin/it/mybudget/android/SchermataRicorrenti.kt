@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -83,8 +82,8 @@ fun SchermataRicorrenti(
     onModificato: () -> Unit,
 ) {
     val ricorrenti = container.recurrences
-    var revisioneLocale by remember { mutableIntStateOf(0) }
-    val revisione = revisioneLocale + LocalVersioneDb.current
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<RecurrenceDraft?>(null) }
     var daConfermare by remember { mutableStateOf<RecurrenceView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -100,7 +99,6 @@ fun SchermataRicorrenti(
     }
 
     fun aggiornato() {
-        revisioneLocale++
         problemi = emptyList()
         onModificato()
     }

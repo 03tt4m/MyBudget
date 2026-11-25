@@ -35,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,8 +61,8 @@ fun SchermataTag(
     onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
-    var revisioneLocale by remember { mutableIntStateOf(0) }
-    val revisione = revisioneLocale + LocalVersioneDb.current
+    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
+    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<TagDraft?>(null) }
 
     val tag by produceState<List<TagNode>>(
@@ -78,7 +77,6 @@ fun SchermataTag(
     val archiviati = tag.filter { it.archived }
 
     fun aggiornato() {
-        revisioneLocale++
         onModificato()
     }
 

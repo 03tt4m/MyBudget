@@ -159,11 +159,10 @@ fun SchermataImpostazioni(
 ) {
     val contesto = LocalContext.current
     val scope = rememberCoroutineScope()
-    // La pagina aperta, o nulla per l'indice. Per nome: sopravvive alla rotazione.
     var revisioneRipresa by remember { mutableIntStateOf(0) }
-    var nomePagina by rememberSaveable { mutableStateOf<String?>(null) }
-    val pagina = nomePagina?.let { PaginaImpostazioni.valueOf(it) }
-    BackHandler(enabled = pagina != null) { nomePagina = null }
+    // La pagina aperta, o nulla per l'indice. Salvabile: sopravvive alla rotazione.
+    var pagina by rememberSaveable { mutableStateOf<PaginaImpostazioni?>(null) }
+    BackHandler(enabled = pagina != null) { pagina = null }
     // Tornando dalle impostazioni di sistema (permesso, sveglia esatta) si rilegge.
     val proprietario = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(proprietario) {
@@ -230,59 +229,40 @@ fun SchermataImpostazioni(
     var revisioneLocale by remember { mutableIntStateOf(0) }
 
     val revisione = revisioneLocale + LocalVersioneDb.current
+    // Ogni lettura solo per la pagina che la mostra: aprire "Aspetto" non deve
+    // ricalcolare i saldi di tutti i conti a ogni scrittura nel database.
+    val suMovimenti = pagina == PaginaImpostazioni.MOVIMENTI
     val elenco by produceState(
         initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
-        revisione, quantoCiSta,
+        revisione, quantoCiSta, suMovimenti,
     ) {
-        withContext(Dispatchers.IO) {
-            value = conti.overview()
-        }
+        if (suMovimenti) value = withContext(Dispatchers.IO) { conti.overview() }
     }
     val saldo by produceState(
         initialValue = SelectedBalance(0, "EUR", 0, 0, emptyList()),
-        revisione, quantoCiSta,
+        revisione, quantoCiSta, suMovimenti,
     ) {
-        withContext(Dispatchers.IO) {
-            value = conti.balanceFor()
-        }
+        if (suMovimenti) value = withContext(Dispatchers.IO) { conti.balanceFor() }
     }
     fun cambiata() {
         revisioneLocale++
         onPreferenzeCambiate()
     }
-    val simboli by produceState(
-        initialValue = emptyMap<String, String>(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
-        }
-    }
-    val simbolo = simboli[elenco.baseCurrency] ?: elenco.baseCurrency
 
+    val suNotifiche = pagina == PaginaImpostazioni.NOTIFICHE
     val impostazioni by produceState(
         initialValue = emptyList<NotificationSetting>(),
-        revisione,
+        revisione, suNotifiche,
     ) {
-        withContext(Dispatchers.IO) {
-            value = avvisi.settings()
-        }
+        if (suNotifiche) value = withContext(Dispatchers.IO) { avvisi.settings() }
     }
 
-    fun riprogramma() {
-        if (preferenze.notificheAttive && avvisi.settings().any { it.enabled }) {
-            AvvisiWorker.accendi(contesto)
-            programmaSveglia(contesto)
-        } else {
-            AvvisiWorker.spegni(contesto)
-        }
-    }
+    fun riprogramma() = riprogrammaAvvisi(contesto)
 
     fun aggiorna(nuova: NotificationSetting) {
         scope.launch(Dispatchers.IO) {
             avvisi.update(nuova)
             riprogramma()
-            revisioneLocale++
         }
     }
 
@@ -561,7 +541,7 @@ fun SchermataImpostazioni(
         ) {
             if (pagina == null) {
                 items(PaginaImpostazioni.entries) { voce ->
-                    Card(Modifier.fillMaxWidth().clickable { nomePagina = voce.name }) {
+                    Card(Modifier.fillMaxWidth().clickable { pagina = voce }) {
                         Column(Modifier.padding(16.dp)) {
                             Text(voce.titolo, fontWeight = FontWeight.Medium)
                             Text(
@@ -573,713 +553,722 @@ fun SchermataImpostazioni(
                     }
                 }
             } else {
-                item { TextButton(onClick = { nomePagina = null }) { Text("‹  Impostazioni") } }
+                item { TextButton(onClick = { pagina = null }) { Text("‹  Impostazioni") } }
             }
-            if (pagina == PaginaImpostazioni.ACCOUNT) item {
-                Sezione("Account")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            emailAccount ?: "Non hai fatto l'accesso",
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (emailAccount != null)
-                                "I dati restano su questo dispositivo. L'account servirà a " +
-                                    "sincronizzarli con il computer."
-                            else
-                                "L'app funziona lo stesso: i dati restano su questo dispositivo. " +
-                                    "L'account serve solo a ritrovarli anche sul computer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        erroreAccesso?.let {
-                            Spacer(Modifier.height(10.dp))
-                            Box(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
-                            ) {
+            when (pagina) {
+                null -> Unit
+                PaginaImpostazioni.ACCOUNT -> {
+                    item {
+                        Sezione("Account")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
                                 Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    emailAccount ?: "Non hai fatto l'accesso",
+                                    fontWeight = FontWeight.Medium,
                                 )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        if (accessoInCorso) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text("Accesso in corso…", style = MaterialTheme.typography.bodySmall)
-                            }
-                        } else if (emailAccount != null) {
-                            OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
-                        } else {
-                            OutlinedButton(onClick = onAccedi) { Text("Accedi con Google") }
-                        }
-                    }
-                }
-            }
-
-            // Aspetto e colore erano due sezioni con lo stesso oggetto - come si
-            // vede l'app - e la seconda cambiava altezza da sola quando si
-            // passava al colore scelto a mano, facendo saltare la pagina.
-            if (pagina == PaginaImpostazioni.ASPETTO) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Aspetto")
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        val tema = remember(revisione) { preferenze.tema }
-                        RigaTendina(
-                            etichetta = "Tema",
-                            nota = tema.descrizione,
-                            scelto = tema,
-                            voci = Tema.entries,
-                            nome = { it.etichetta },
-                            onScegli = { preferenze.tema = it; cambiata() },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-
-                        // Il colore di sistema e i colori scelti a mano erano
-                        // due domande - "quale dei due modi" e poi "quale dei
-                        // otto" - e sono una sola: quella che si vede in cima
-                        // all'app. Qui e' una tendina di nove voci.
-                        val diSistema = remember(revisione) { preferenze.coloreDiSistema }
-                        val scelto = remember(revisione) { preferenze.colore }
-                        RigaTendina(
-                            etichetta = "Colore principale",
-                            nota = if (diSistema) "Segue lo sfondo del telefono"
-                            else "Uno degli otto che si leggono sul chiaro e sullo scuro",
-                            scelto = if (diSistema) null else Preferenze.COLORI.firstOrNull { it.hex == scelto },
-                            voci = listOf<ColorePreferito?>(null) + Preferenze.COLORI,
-                            nome = { it?.nome ?: "Quello del sistema" },
-                            tinta = { it?.let { c -> coloreDaHex(c.hex) } },
-                            onScegli = { colore ->
-                                if (colore == null) {
-                                    preferenze.coloreDiSistema = true
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    if (emailAccount != null)
+                                        "I dati restano su questo dispositivo. L'account servirà a " +
+                                            "sincronizzarli con il computer."
+                                    else
+                                        "L'app funziona lo stesso: i dati restano su questo dispositivo. " +
+                                            "L'account serve solo a ritrovarli anche sul computer.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                erroreAccesso?.let {
+                                    Spacer(Modifier.height(10.dp))
+                                    Box(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
+                                    ) {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                if (accessoInCorso) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Accesso in corso…", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                } else if (emailAccount != null) {
+                                    OutlinedButton(onClick = { confermaUscita = true }) { Text("Esci") }
                                 } else {
-                                    preferenze.coloreDiSistema = false
-                                    preferenze.colore = colore.hex
+                                    OutlinedButton(onClick = onAccedi) { Text("Accedi con Google") }
                                 }
-                                cambiata()
-                            },
-                        )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Sincronizzazione")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                if (emailAccount == null) {
+                                    Text(
+                                        "Serve l'accesso con Google: è quello che dice al server " +
+                                            "quale registro è il tuo.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    val guaio = esitoSync?.errore
+                                    Text(
+                                        when {
+                                            guaio != null -> guaio
+                                            esitoSync == null && statoSync.tuttoAPosto ->
+                                                "Non hai ancora sincronizzato da questo telefono."
+                                            esitoSync == null -> "C'è qualcosa in attesa."
+                                            !esitoSync.qualcosaEFatto -> "Era già tutto allineato."
+                                            else ->
+                                                "Mandati ${esitoSync.spedite}, ricevuti " +
+                                                    "${esitoSync.ricevute}."
+                                        },
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (guaio != null) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        // La coda che resta piena non e' un dettaglio
+                                        // tecnico: e' la risposta a "perche' sul
+                                        // computer non lo vedo".
+                                        when {
+                                            statoSync.inCoda == 1 -> "1 modifica ancora da mandare."
+                                            statoSync.inCoda > 1 ->
+                                                "${statoSync.inCoda} modifiche ancora da mandare."
+                                            else -> "Niente in attesa di partire."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (statoSync.conflitti > 0) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "${statoSync.conflitti} " +
+                                                (if (statoSync.conflitti == 1) "modifica è stata"
+                                                else "modifiche sono state") +
+                                                " sovrascritta da una più recente fatta altrove. " +
+                                                "La versione scartata è conservata.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        TextButton(onClick = { mostraConflitti = true }) {
+                                            Text("Guarda cosa è stato sovrascritto")
+                                        }
+                                    }
+                                    if (righeBloccate.isNotEmpty()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            // E' la spiegazione di "il numero in coda non " +
+                                            // scende mai": il server rifiuta queste sempre
+                                            // allo stesso modo, e nessun giro le porta via.
+                                            "${righeBloccate.size} " +
+                                                (if (righeBloccate.size == 1) "modifica è ferma"
+                                                else "modifiche sono ferme") +
+                                                " in coda: il server le rifiuta sempre, e continuano " +
+                                                "a contare senza mai partire.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { mostraBloccate = true }) {
+                                                Text("Guarda cosa è fermo")
+                                            }
+                                            TextButton(onClick = onSbloccaTutte) {
+                                                Text("Sblocca e riprova tutte")
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(12.dp))
+                                    if (syncInCorso) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(18.dp), strokeWidth = 2.dp,
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                "Sto sincronizzando…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    } else {
+                                        OutlinedButton(onClick = onSincronizza) {
+                                            Text("Sincronizza adesso")
+                                        }
+                                    }
+
+                                    val cadenza = remember(revisione) { preferenze.cadenzaSync }
+                                    val allaChiusura = remember(revisione) { preferenze.syncAllaChiusura }
+                                    val daSola = cadenza.attiva || allaChiusura ||
+                                        remember(revisione) { preferenze.syncAllAvvio }
+                                    // L'esito automatico si mostra solo quando e' piu'
+                                    // fresco di quello a mano: il lavoro periodico gira
+                                    // con l'app chiusa, e raccontare il giro di stanotte
+                                    // sopra quello appena chiesto direbbe la cosa
+                                    // sbagliata proprio mentre si guarda.
+                                    val automatico = remember(revisione, esitoSync) {
+                                        preferenze.esitoSyncAutomatica
+                                    }
+                                    if (daSola && automatico != null && esitoSync == null) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            "Da solo, ${quandoEra(automatico.quando)}: " +
+                                                automatico.racconto,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (automatico.riuscita)
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(6.dp))
+                                    HorizontalDivider()
+                                    SpuntaConNota(
+                                        titolo = "Dopo ogni movimento",
+                                        nota = "Un giro parte da solo pochi secondi dopo aver " +
+                                            "segnato o cancellato qualcosa, cosi' non serve premere " +
+                                            "\"Sincronizza adesso\" ogni volta. Segnandone parecchi " +
+                                            "uno via l'altro resta comunque un giro solo.",
+                                        valore = remember(revisione) { preferenze.syncDopoOgniOperazione },
+                                        onCambia = { preferenze.syncDopoOgniOperazione = it; revisioneLocale++ },
+                                    )
+                                    SpuntaConNota(
+                                        titolo = "Quando chiudi l'app",
+                                        nota = "È il momento in cui hai appena finito di segnare, " +
+                                            "quindi quello in cui c'è davvero qualcosa da mandare. " +
+                                            "Un giro solo, non uno per movimento.",
+                                        valore = remember(revisione) { preferenze.syncAllaChiusura },
+                                        onCambia = { preferenze.syncAllaChiusura = it; revisioneLocale++ },
+                                    )
+                                    RigaTendina(
+                                        etichetta = "E poi ogni tanto",
+                                        nota = cadenza.descrizione,
+                                        scelto = cadenza,
+                                        voci = CadenzaSync.entries,
+                                        nome = { it.etichetta },
+                                        onScegli = {
+                                            preferenze.cadenzaSync = it
+                                            SyncWorker.programma(contesto, preferenze)
+                                            revisioneLocale++
+                                        },
+                                    )
+                                    if (daSola) {
+                                        SpuntaConNota(
+                                            titolo = "Solo con il Wi-Fi",
+                                            nota = "Quello che viaggia sono righe di testo, non " +
+                                                "foto: aspettare la rete di casa vuol dire non " +
+                                                "sincronizzare proprio nelle ore in cui segni le spese.",
+                                            valore = remember(revisione) { preferenze.syncSoloWifi },
+                                            onCambia = {
+                                                preferenze.syncSoloWifi = it
+                                                SyncWorker.programma(contesto, preferenze)
+                                                revisioneLocale++
+                                            },
+                                        )
+                                    }
+                                    SpuntaConNota(
+                                        titolo = "Anche all'apertura",
+                                        nota = "Un giro appena apri l'app, per trovarci già quello " +
+                                            "che hai segnato sul computer.",
+                                        valore = remember(revisione) { preferenze.syncAllAvvio },
+                                        onCambia = { preferenze.syncAllAvvio = it; revisioneLocale++ },
+                                    )
+                                    if (daSola) {
+                                        Text(
+                                            "Un giro automatico non fa domande: se i due archivi " +
+                                                "non combaciano si ferma, e te lo racconta qui la " +
+                                                "prossima volta che entri. Due giri a meno di cinque " +
+                                                "minuti l'uno dall'altro diventano uno: aprire e " +
+                                                "chiudere l'app dieci volte è una cosa sola.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            if (pagina == PaginaImpostazioni.ACCOUNT) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Sincronizzazione")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        if (emailAccount == null) {
-                            Text(
-                                "Serve l'accesso con Google: è quello che dice al server " +
-                                    "quale registro è il tuo.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            val guaio = esitoSync?.errore
-                            Text(
-                                when {
-                                    guaio != null -> guaio
-                                    esitoSync == null && statoSync.tuttoAPosto ->
-                                        "Non hai ancora sincronizzato da questo telefono."
-                                    esitoSync == null -> "C'è qualcosa in attesa."
-                                    !esitoSync.qualcosaEFatto -> "Era già tutto allineato."
-                                    else ->
-                                        "Mandati ${esitoSync.spedite}, ricevuti " +
-                                            "${esitoSync.ricevute}."
-                                },
-                                fontWeight = FontWeight.Medium,
-                                color = if (guaio != null) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                // La coda che resta piena non e' un dettaglio
-                                // tecnico: e' la risposta a "perche' sul
-                                // computer non lo vedo".
-                                when {
-                                    statoSync.inCoda == 1 -> "1 modifica ancora da mandare."
-                                    statoSync.inCoda > 1 ->
-                                        "${statoSync.inCoda} modifiche ancora da mandare."
-                                    else -> "Niente in attesa di partire."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (statoSync.conflitti > 0) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "${statoSync.conflitti} " +
-                                        (if (statoSync.conflitti == 1) "modifica è stata"
-                                        else "modifiche sono state") +
-                                        " sovrascritta da una più recente fatta altrove. " +
-                                        "La versione scartata è conservata.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
+                PaginaImpostazioni.ASPETTO -> {
+                    // Aspetto e colore erano due sezioni con lo stesso oggetto - come si
+                    // vede l'app - e la seconda cambiava altezza da sola quando si
+                    // passava al colore scelto a mano, facendo saltare la pagina.
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Aspetto")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
+                                val tema = remember(revisione) { preferenze.tema }
+                                RigaTendina(
+                                    etichetta = "Tema",
+                                    nota = tema.descrizione,
+                                    scelto = tema,
+                                    voci = Tema.entries,
+                                    nome = { it.etichetta },
+                                    onScegli = { preferenze.tema = it; cambiata() },
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                TextButton(onClick = { mostraConflitti = true }) {
-                                    Text("Guarda cosa è stato sovrascritto")
-                                }
-                            }
-                            if (righeBloccate.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    // E' la spiegazione di "il numero in coda non " +
-                                    // scende mai": il server rifiuta queste sempre
-                                    // allo stesso modo, e nessun giro le porta via.
-                                    "${righeBloccate.size} " +
-                                        (if (righeBloccate.size == 1) "modifica è ferma"
-                                        else "modifiche sono ferme") +
-                                        " in coda: il server le rifiuta sempre, e continuano " +
-                                        "a contare senza mai partire.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { mostraBloccate = true }) {
-                                        Text("Guarda cosa è fermo")
-                                    }
-                                    TextButton(onClick = onSbloccaTutte) {
-                                        Text("Sblocca e riprova tutte")
-                                    }
-                                }
-                            }
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
 
-                            Spacer(Modifier.height(12.dp))
-                            if (syncInCorso) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(
-                                        Modifier.size(18.dp), strokeWidth = 2.dp,
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        "Sto sincronizzando…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            } else {
-                                OutlinedButton(onClick = onSincronizza) {
-                                    Text("Sincronizza adesso")
-                                }
-                            }
-
-                            val cadenza = remember(revisione) { preferenze.cadenzaSync }
-                            val allaChiusura = remember(revisione) { preferenze.syncAllaChiusura }
-                            val daSola = cadenza.attiva || allaChiusura ||
-                                remember(revisione) { preferenze.syncAllAvvio }
-                            // L'esito automatico si mostra solo quando e' piu'
-                            // fresco di quello a mano: il lavoro periodico gira
-                            // con l'app chiusa, e raccontare il giro di stanotte
-                            // sopra quello appena chiesto direbbe la cosa
-                            // sbagliata proprio mentre si guarda.
-                            val automatico = remember(revisione, esitoSync) {
-                                preferenze.esitoSyncAutomatica
-                            }
-                            if (daSola && automatico != null && esitoSync == null) {
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "Da solo, ${quandoEra(automatico.quando)}: " +
-                                        automatico.racconto,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (automatico.riuscita)
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.error,
-                                )
-                            }
-
-                            Spacer(Modifier.height(6.dp))
-                            HorizontalDivider()
-                            SpuntaConNota(
-                                titolo = "Dopo ogni movimento",
-                                nota = "Un giro parte da solo pochi secondi dopo aver " +
-                                    "segnato o cancellato qualcosa, cosi' non serve premere " +
-                                    "\"Sincronizza adesso\" ogni volta. Segnandone parecchi " +
-                                    "uno via l'altro resta comunque un giro solo.",
-                                valore = remember(revisione) { preferenze.syncDopoOgniOperazione },
-                                onCambia = { preferenze.syncDopoOgniOperazione = it; revisioneLocale++ },
-                            )
-                            SpuntaConNota(
-                                titolo = "Quando chiudi l'app",
-                                nota = "È il momento in cui hai appena finito di segnare, " +
-                                    "quindi quello in cui c'è davvero qualcosa da mandare. " +
-                                    "Un giro solo, non uno per movimento.",
-                                valore = remember(revisione) { preferenze.syncAllaChiusura },
-                                onCambia = { preferenze.syncAllaChiusura = it; revisioneLocale++ },
-                            )
-                            RigaTendina(
-                                etichetta = "E poi ogni tanto",
-                                nota = cadenza.descrizione,
-                                scelto = cadenza,
-                                voci = CadenzaSync.entries,
-                                nome = { it.etichetta },
-                                onScegli = {
-                                    preferenze.cadenzaSync = it
-                                    SyncWorker.programma(contesto, preferenze)
-                                    revisioneLocale++
-                                },
-                            )
-                            if (daSola) {
-                                SpuntaConNota(
-                                    titolo = "Solo con il Wi-Fi",
-                                    nota = "Quello che viaggia sono righe di testo, non " +
-                                        "foto: aspettare la rete di casa vuol dire non " +
-                                        "sincronizzare proprio nelle ore in cui segni le spese.",
-                                    valore = remember(revisione) { preferenze.syncSoloWifi },
-                                    onCambia = {
-                                        preferenze.syncSoloWifi = it
-                                        SyncWorker.programma(contesto, preferenze)
-                                        revisioneLocale++
+                                // Il colore di sistema e i colori scelti a mano erano
+                                // due domande - "quale dei due modi" e poi "quale dei
+                                // otto" - e sono una sola: quella che si vede in cima
+                                // all'app. Qui e' una tendina di nove voci.
+                                val diSistema = remember(revisione) { preferenze.coloreDiSistema }
+                                val scelto = remember(revisione) { preferenze.colore }
+                                RigaTendina(
+                                    etichetta = "Colore principale",
+                                    nota = if (diSistema) "Segue lo sfondo del telefono"
+                                    else "Uno degli otto che si leggono sul chiaro e sullo scuro",
+                                    scelto = if (diSistema) null else Preferenze.COLORI.firstOrNull { it.hex == scelto },
+                                    voci = listOf<ColorePreferito?>(null) + Preferenze.COLORI,
+                                    nome = { it?.nome ?: "Quello del sistema" },
+                                    tinta = { it?.let { c -> coloreDaHex(c.hex) } },
+                                    onScegli = { colore ->
+                                        if (colore == null) {
+                                            preferenze.coloreDiSistema = true
+                                        } else {
+                                            preferenze.coloreDiSistema = false
+                                            preferenze.colore = colore.hex
+                                        }
+                                        cambiata()
                                     },
                                 )
                             }
-                            SpuntaConNota(
-                                titolo = "Anche all'apertura",
-                                nota = "Un giro appena apri l'app, per trovarci già quello " +
-                                    "che hai segnato sul computer.",
-                                valore = remember(revisione) { preferenze.syncAllAvvio },
-                                onCambia = { preferenze.syncAllAvvio = it; revisioneLocale++ },
-                            )
-                            if (daSola) {
+                        }
+                    }
+                }
+                PaginaImpostazioni.NOTIFICHE -> {
+                    item {
+                        // Rilette a ogni ritorno nella pagina: il permesso e la sveglia
+                        // esatta si cambiano nelle impostazioni di sistema, fuori da qui.
+                        val esatta = remember(revisioneRipresa, permesso) { svegliaEsatta(contesto) }
+                        var esitoProva by remember { mutableStateOf<String?>(null) }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
+                                SpuntaConNota(
+                                    titolo = "Avvisi attivi",
+                                    nota = "Spento, non parte nessun avviso, qualunque cosa sia accesa sotto.",
+                                    valore = remember(revisione) { preferenze.notificheAttive },
+                                    onCambia = {
+                                        preferenze.notificheAttive = it
+                                        scope.launch(Dispatchers.IO) { riprogramma() }
+                                        revisioneLocale++
+                                    },
+                                )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(
+                                        if (permesso) "Permesso di notifica concesso" else "Notifiche bloccate dal sistema",
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (permesso) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                                    )
+                                    Text(
+                                        if (esatta) "Gli avvisi arrivano al minuto che hai scelto."
+                                        else "Senza la sveglia esatta un avviso può arrivare qualche minuto dopo l'orario scelto.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    androidx.compose.foundation.layout.FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (!permesso) OutlinedButton(onClick = onChiediPermesso) { Text("Dai il permesso") }
+                                        OutlinedButton(onClick = {
+                                            contesto.startActivity(
+                                                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, contesto.packageName)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }) { Text("Impostazioni di sistema") }
+                                        if (!esatta) OutlinedButton(onClick = {
+                                            contesto.startActivity(
+                                                Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                                    .setData(android.net.Uri.parse("package:" + contesto.packageName))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }) { Text("Consenti orario esatto") }
+                                        OutlinedButton(onClick = {
+                                            esitoProva = if (notificaDiProva(contesto)) "Inviata: controlla la barra delle notifiche."
+                                            else "Non è partita: manca il permesso."
+                                        }) { Text("Invia notifica di prova") }
+                                    }
+                                    esitoProva?.let {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GRUPPI_AVVISI.forEach { (titolo, tipi) ->
+                        val delGruppo = impostazioni.filter { it.kind in tipi }
+                        if (delGruppo.isNotEmpty()) {
+                            item(key = "gruppo_$titolo") {
+                                Spacer(Modifier.height(6.dp))
+                                Sezione(titolo)
+                            }
+                            items(delGruppo, key = { it.kind.code }) { impostazione ->
+                                RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
+                            }
+                        }
+                    }
+                    // Quelli che un domani si aggiungono al core senza un gruppo qui.
+                    val senzaGruppo = impostazioni.filter { i -> GRUPPI_AVVISI.none { i.kind in it.second } }
+                    items(senzaGruppo, key = { it.kind.code }) { impostazione ->
+                        RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
+                    }
+                }
+                PaginaImpostazioni.SICUREZZA -> {
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Sicurezza")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                val stato = remember { statoBlocco(contesto) }
+                                val acceso = remember(revisione) { preferenze.bloccoConImpronta }
+
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Chiedi di sbloccare", fontWeight = FontWeight.Medium)
+                                        Text(
+                                            when (stato) {
+                                                StatoBlocco.DISPONIBILE ->
+                                                    "All'apertura e ogni volta che l'app torna in " +
+                                                        "primo piano. Vale l'impronta o il codice del " +
+                                                        "telefono: con la sola impronta, un sensore " +
+                                                        "rotto chiuderebbe fuori dai propri conti."
+                                                StatoBlocco.DA_CONFIGURARE ->
+                                                    "Prima serve un'impronta o un codice di sblocco " +
+                                                        "nelle impostazioni del telefono: MyBudget usa " +
+                                                        "quelli, non ne aggiunge di suoi."
+                                                StatoBlocco.ASSENTE ->
+                                                    "Questo telefono non ha nessuna serratura che si " +
+                                                        "possa usare."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Switch(
+                                        checked = acceso && stato == StatoBlocco.DISPONIBILE,
+                                        enabled = stato == StatoBlocco.DISPONIBILE,
+                                        onCheckedChange = {
+                                            preferenze.bloccoConImpronta = it
+                                            cambiata()
+                                        },
+                                    )
+                                }
+
+                                if (acceso && stato == StatoBlocco.DISPONIBILE) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "Comincia dalla prossima apertura: adesso sei già dentro, e " +
+                                            "sbatterti fuori nel momento in cui accendi l'interruttore " +
+                                            "non avrebbe senso.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                if (acceso && stato == StatoBlocco.DISPONIBILE) {
+                                    Spacer(Modifier.height(4.dp))
+                                    RigaTendina(
+                                        etichetta = "Richiedi di nuovo dopo",
+                                        scelto = remember(revisione) { preferenze.graziaBlocco },
+                                        voci = listOf(0, 30, 60, 300),
+                                        nome = {
+                                            when (it) {
+                                                0 -> "Subito"
+                                                60 -> "1 minuto"
+                                                300 -> "5 minuti"
+                                                else -> "$it secondi"
+                                            }
+                                        },
+                                        onScegli = { preferenze.graziaBlocco = it; cambiata() },
+                                        nota = "Quanto puoi stare fuori dall'app (selettore file, un messaggio) " +
+                                            "prima che chieda di nuovo l'impronta.",
+                                        compatta = true,
+                                    )
+                                }
+
+                                Spacer(Modifier.height(10.dp))
                                 Text(
-                                    "Un giro automatico non fa domande: se i due archivi " +
-                                        "non combaciano si ferma, e te lo racconta qui la " +
-                                        "prossima volta che entri. Due giri a meno di cinque " +
-                                        "minuti l'uno dall'altro diventano uno: aprire e " +
-                                        "chiudere l'app dieci volte è una cosa sola.",
+                                    "Tiene fuori chi ha il telefono in mano, non chi sa dove cercare: " +
+                                        "i movimenti stanno in un file non cifrato, e cifrarli è una " +
+                                        "decisione a parte che non è ancora stata presa.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                    }
 
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Riservatezza")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
+                                SpuntaConNota(
+                                    titolo = "Nascondi dalle app recenti",
+                                    nota = "Nella schermata delle app aperte MyBudget appare vuota, " +
+                                        "e gli screenshot dell'app vengono bloccati.",
+                                    valore = remember(revisione) { preferenze.schermoProtetto },
+                                    onCambia = { preferenze.schermoProtetto = it; cambiata() },
+                                )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                SpuntaConNota(
+                                    titolo = "Nascondi gli importi nelle notifiche",
+                                    nota = "Gli avvisi dicono \"••• €\" al posto delle cifre: " +
+                                        "la schermata di blocco la vede chiunque.",
+                                    valore = remember(revisione) { preferenze.nascondiImporti },
+                                    onCambia = { preferenze.nascondiImporti = it; cambiata() },
+                                )
+                            }
                         }
                     }
                 }
-            }
+                PaginaImpostazioni.MOVIMENTI -> {
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Da cosa si parte")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
+                                RigaTendina(
+                                    etichetta = "Periodo della home",
+                                    nota = "Su cosa si apre l'app. Prima ripartiva da “Mese” tutte le volte.",
+                                    scelto = remember(revisione) { preferenze.periodo },
+                                    // Tutti, non piu' i soli quattro sempre in vista:
+                                    // in una tendina ci stanno, e chi guarda sempre il
+                                    // trimestre non aveva modo di dirlo.
+                                    voci = Period.entries.toList(),
+                                    nome = { it.label },
+                                    onScegli = { preferenze.periodo = it; cambiata() },
+                                )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                SceltaConto(
+                                    gruppi = elenco.active,
+                                    scelto = remember(revisione) { preferenze.contoPredefinito },
+                                    onScegli = { preferenze.contoPredefinito = it; cambiata() },
+                                )
+                            }
+                        }
+                    }
 
-            if (pagina == PaginaImpostazioni.SICUREZZA) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Sicurezza")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        val stato = remember { statoBlocco(contesto) }
-                        val acceso = remember(revisione) { preferenze.bloccoConImpronta }
-
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Chiedi di sbloccare", fontWeight = FontWeight.Medium)
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Sezione("Saldo della home")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
                                 Text(
-                                    when (stato) {
-                                        StatoBlocco.DISPONIBILE ->
-                                            "All'apertura e ogni volta che l'app torna in " +
-                                                "primo piano. Vale l'impronta o il codice del " +
-                                                "telefono: con la sola impronta, un sensore " +
-                                                "rotto chiuderebbe fuori dai propri conti."
-                                        StatoBlocco.DA_CONFIGURARE ->
-                                            "Prima serve un'impronta o un codice di sblocco " +
-                                                "nelle impostazioni del telefono: MyBudget usa " +
-                                                "quelli, non ne aggiunge di suoi."
-                                        StatoBlocco.ASSENTE ->
-                                            "Questo telefono non ha nessuna serratura che si " +
-                                                "possa usare."
-                                    },
+                                    "Quali conti entrano nel totale che si legge in cima alla " +
+                                        "home. La scelta si fa dentro ogni singolo conto: " +
+                                        "aprendo il conto, toccando Modifica e accendendo o " +
+                                        "spegnendo la spunta.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Switch(
-                                checked = acceso && stato == StatoBlocco.DISPONIBILE,
-                                enabled = stato == StatoBlocco.DISPONIBILE,
-                                onCheckedChange = {
-                                    preferenze.bloccoConImpronta = it
-                                    cambiata()
-                                },
-                            )
-                        }
-
-                        if (acceso && stato == StatoBlocco.DISPONIBILE) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Comincia dalla prossima apertura: adesso sei già dentro, e " +
-                                    "sbatterti fuori nel momento in cui accendi l'interruttore " +
-                                    "non avrebbe senso.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (acceso && stato == StatoBlocco.DISPONIBILE) {
-                            Spacer(Modifier.height(4.dp))
-                            RigaTendina(
-                                etichetta = "Richiedi di nuovo dopo",
-                                scelto = remember(revisione) { preferenze.graziaBlocco },
-                                voci = listOf(0, 30, 60, 300),
-                                nome = {
-                                    when (it) {
-                                        0 -> "Subito"
-                                        60 -> "1 minuto"
-                                        300 -> "5 minuti"
-                                        else -> "$it secondi"
-                                    }
-                                },
-                                onScegli = { preferenze.graziaBlocco = it; cambiata() },
-                                nota = "Quanto puoi stare fuori dall'app (selettore file, un messaggio) " +
-                                    "prima che chieda di nuovo l'impronta.",
-                                compatta = true,
-                            )
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Tiene fuori chi ha il telefono in mano, non chi sa dove cercare: " +
-                                "i movimenti stanno in un file non cifrato, e cifrarli è una " +
-                                "decisione a parte che non è ancora stata presa.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            if (pagina == PaginaImpostazioni.SICUREZZA) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Riservatezza")
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        SpuntaConNota(
-                            titolo = "Nascondi dalle app recenti",
-                            nota = "Nella schermata delle app aperte MyBudget appare vuota, " +
-                                "e gli screenshot dell'app vengono bloccati.",
-                            valore = remember(revisione) { preferenze.schermoProtetto },
-                            onCambia = { preferenze.schermoProtetto = it; cambiata() },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                        SpuntaConNota(
-                            titolo = "Nascondi gli importi nelle notifiche",
-                            nota = "Gli avvisi dicono \"••• €\" al posto delle cifre: " +
-                                "la schermata di blocco la vede chiunque.",
-                            valore = remember(revisione) { preferenze.nascondiImporti },
-                            onCambia = { preferenze.nascondiImporti = it; cambiata() },
-                        )
-                    }
-                }
-            }
-
-            if (pagina == PaginaImpostazioni.MOVIMENTI) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Da cosa si parte")
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        RigaTendina(
-                            etichetta = "Periodo della home",
-                            nota = "Su cosa si apre l'app. Prima ripartiva da “Mese” tutte le volte.",
-                            scelto = remember(revisione) { preferenze.periodo },
-                            // Tutti, non piu' i soli quattro sempre in vista:
-                            // in una tendina ci stanno, e chi guarda sempre il
-                            // trimestre non aveva modo di dirlo.
-                            voci = Period.entries.toList(),
-                            nome = { it.label },
-                            onScegli = { preferenze.periodo = it; cambiata() },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                        SceltaConto(
-                            gruppi = elenco.active,
-                            scelto = remember(revisione) { preferenze.contoPredefinito },
-                            onScegli = { preferenze.contoPredefinito = it; cambiata() },
-                        )
-                    }
-                }
-            }
-
-            if (pagina == PaginaImpostazioni.NOTIFICHE) item {
-                // Rilette a ogni ritorno nella pagina: il permesso e la sveglia
-                // esatta si cambiano nelle impostazioni di sistema, fuori da qui.
-                val esatta = remember(revisioneRipresa, permesso) { svegliaEsatta(contesto) }
-                var esitoProva by remember { mutableStateOf<String?>(null) }
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        SpuntaConNota(
-                            titolo = "Avvisi attivi",
-                            nota = "Spento, non parte nessun avviso, qualunque cosa sia accesa sotto.",
-                            valore = remember(revisione) { preferenze.notificheAttive },
-                            onCambia = {
-                                preferenze.notificheAttive = it
-                                scope.launch(Dispatchers.IO) { riprogramma() }
-                                revisioneLocale++
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                        Column(Modifier.padding(16.dp)) {
-                            Text(
-                                if (permesso) "Permesso di notifica concesso" else "Notifiche bloccate dal sistema",
-                                fontWeight = FontWeight.Medium,
-                                color = if (permesso) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                if (esatta) "Gli avvisi arrivano al minuto che hai scelto."
-                                else "Senza la sveglia esatta un avviso può arrivare qualche minuto dopo l'orario scelto.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            androidx.compose.foundation.layout.FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (!permesso) OutlinedButton(onClick = onChiediPermesso) { Text("Dai il permesso") }
-                                OutlinedButton(onClick = {
-                                    contesto.startActivity(
-                                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, contesto.packageName)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                Spacer(Modifier.height(10.dp))
+                                if (elenco.outsideBaseCurrency.isNotEmpty()) {
+                                    Text(
+                                        "${elenco.outsideBaseCurrency.size} " +
+                                            (if (elenco.outsideBaseCurrency.size == 1) "conto è"
+                                            else "conti sono") +
+                                            " in una valuta diversa dalla valuta base " +
+                                            "(${elenco.baseCurrency}) e restano fuori dal totale.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                }) { Text("Impostazioni di sistema") }
-                                if (!esatta) OutlinedButton(onClick = {
-                                    contesto.startActivity(
-                                        Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                            .setData(android.net.Uri.parse("package:" + contesto.packageName))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                if (saldo.excluded > 0) {
+                                    Text(
+                                        "${saldo.accounts} conti dentro, ${saldo.excluded} fuori.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                }) { Text("Consenti orario esatto") }
-                                OutlinedButton(onClick = {
-                                    esitoProva = if (notificaDiProva(contesto)) "Inviata: controlla la barra delle notifiche."
-                                    else "Non è partita: manca il permesso."
-                                }) { Text("Invia notifica di prova") }
-                            }
-                            esitoProva?.let {
-                                Spacer(Modifier.height(6.dp))
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                OutlinedButton(onClick = onApriConti) { Text("Vai ai conti") }
                             }
                         }
                     }
                 }
-            }
-
-            if (pagina == PaginaImpostazioni.NOTIFICHE) {
-                GRUPPI_AVVISI.forEach { (titolo, tipi) ->
-                    val delGruppo = impostazioni.filter { it.kind in tipi }
-                    if (delGruppo.isNotEmpty()) {
-                        item(key = "gruppo_$titolo") {
-                            Spacer(Modifier.height(6.dp))
-                            Sezione(titolo)
-                        }
-                        items(delGruppo, key = { it.kind.code }) { impostazione ->
-                            RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
-                        }
-                    }
-                }
-                // Quelli che un domani si aggiungono al core senza un gruppo qui.
-                val senzaGruppo = impostazioni.filter { i -> GRUPPI_AVVISI.none { i.kind in it.second } }
-                items(senzaGruppo, key = { it.kind.code }) { impostazione ->
-                    RigaAvviso(impostazione = impostazione, onCambia = { aggiorna(it) })
-                }
-            }
-
-            if (pagina == PaginaImpostazioni.MOVIMENTI) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("Saldo della home")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "Quali conti entrano nel totale che si legge in cima alla " +
-                                "home. La scelta si fa dentro ogni singolo conto: " +
-                                "aprendo il conto, toccando Modifica e accendendo o " +
-                                "spegnendo la spunta.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                PaginaImpostazioni.DATI -> {
+                    item {
                         Spacer(Modifier.height(10.dp))
-                        if (elenco.outsideBaseCurrency.isNotEmpty()) {
-                            Text(
-                                "${elenco.outsideBaseCurrency.size} " +
-                                    (if (elenco.outsideBaseCurrency.size == 1) "conto è"
-                                    else "conti sono") +
-                                    " in una valuta diversa dalla valuta base " +
-                                    "(${elenco.baseCurrency}) e restano fuori dal totale.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (saldo.excluded > 0) {
-                            Text(
-                                "${saldo.accounts} conti dentro, ${saldo.excluded} fuori.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(onClick = onApriConti) { Text("Vai ai conti") }
-                    }
-                }
-            }
-
-            if (pagina == PaginaImpostazioni.DATI) item {
-                Spacer(Modifier.height(10.dp))
-                Sezione("I tuoi dati (Backup & Ripristino)")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "Backup e ripristino del database completo in formato JSON. " +
-                                "Puoi salvare una copia esatta di tutti i tuoi dati o ripristinarla in qualsiasi momento.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    backupInCorso = true
-                                    try {
-                                        val json = backup.generaBackup()
-                                        condividiBackupJson(json)
-                                        esitoBackup = "Backup JSON generato con successo."
-                                    } catch (e: Exception) {
-                                        esitoBackup = "Errore creazione backup: ${e.message}"
-                                    } finally {
-                                        backupInCorso = false
+                        Sezione("I tuoi dati (Backup & Ripristino)")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(
+                                    "Backup e ripristino del database completo in formato JSON. " +
+                                        "Puoi salvare una copia esatta di tutti i tuoi dati o ripristinarla in qualsiasi momento.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            backupInCorso = true
+                                            try {
+                                                val json = backup.generaBackup()
+                                                condividiBackupJson(json)
+                                                esitoBackup = "Backup JSON generato con successo."
+                                            } catch (e: Exception) {
+                                                esitoBackup = "Errore creazione backup: ${e.message}"
+                                            } finally {
+                                                backupInCorso = false
+                                            }
+                                        },
+                                        enabled = !backupInCorso && !ripristinoInCorso,
+                                    ) {
+                                        Text("Crea Backup JSON")
                                     }
-                                },
-                                enabled = !backupInCorso && !ripristinoInCorso,
-                            ) {
-                                Text("Crea Backup JSON")
+
+                                    OutlinedButton(
+                                        onClick = { selettoreFileBackup.launch("application/json") },
+                                        enabled = !backupInCorso && !ripristinoInCorso,
+                                    ) {
+                                        Text("Ripristina da JSON")
+                                    }
+                                }
+
+                                if (backupInCorso || ripristinoInCorso) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            if (backupInCorso) "Generazione backup…" else "Ripristino in corso…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+
+                                esitoBackup?.let { msg ->
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (msg.startsWith("Errore")) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+
+                                val ultimoSnapshot = remember(revisione) { AutoSnapshotManager.ultimoSnapshot(contesto) }
+                                if (ultimoSnapshot != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "🛡️ Snapshot automatico attivo: salvato il ${ultimoSnapshot.dataFormattata} (${ultimoSnapshot.dimensioneKb} KB)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
                             }
-
-                            OutlinedButton(
-                                onClick = { selettoreFileBackup.launch("application/json") },
-                                enabled = !backupInCorso && !ripristinoInCorso,
-                            ) {
-                                Text("Ripristina da JSON")
-                            }
                         }
-
-                        if (backupInCorso || ripristinoInCorso) {
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    if (backupInCorso) "Generazione backup…" else "Ripristino in corso…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-
-                        esitoBackup?.let { msg ->
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (msg.startsWith("Errore")) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-
-                        val ultimoSnapshot = remember(revisione) { AutoSnapshotManager.ultimoSnapshot(contesto) }
-                        if (ultimoSnapshot != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "🛡️ Snapshot automatico attivo: salvato il ${ultimoSnapshot.dataFormattata} (${ultimoSnapshot.dimensioneKb} KB)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
                     }
                 }
-            }
+                PaginaImpostazioni.AVANZATE -> {
+                    item {
+                        Sezione("Avanzate")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                if (onVerifica != null) {
+                                    PannelloVerifica(onVerifica)
+                                }
 
-            if (pagina == PaginaImpostazioni.AVANZATE) item {
-                Sezione("Avanzate")
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        if (onVerifica != null) {
-                            PannelloVerifica(onVerifica)
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Manutenzione Cloud",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Se hai modifiche bloccate o devi collegare un nuovo dispositivo, " +
-                                "puoi ripulire la coda e caricare uno snapshot pulito con solo i dati attuali.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (ripulituraInCorso) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.height(12.dp))
+                                HorizontalDivider()
+                                Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Ripulitura cloud in corso…",
+                                    "Manutenzione Cloud",
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Se hai modifiche bloccate o devi collegare un nuovo dispositivo, " +
+                                        "puoi ripulire la coda e caricare uno snapshot pulito con solo i dati attuali.",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                        } else {
-                            OutlinedButton(onClick = { confermaRipulituraCloud = true }) {
-                                Text("Ripulisci Cloud e riparti da pulito")
-                            }
-                        }
-                        if (esitoRipulitura != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                esitoRipulitura,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (esitoRipulitura.startsWith("Errore")) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(12.dp))
-                        Text("Ricominciare da capo", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Svuota il registro e lo riporta com'era appena installata " +
-                                "l'app: nessun movimento, nessun conto, categorie e tag di " +
-                                "partenza. Serve a ripartire da un import fatto dal computer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        if (svuotamentoInCorso) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    Modifier.size(18.dp), strokeWidth = 2.dp,
+                                Spacer(Modifier.height(8.dp))
+                                if (ripulituraInCorso) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            "Ripulitura cloud in corso…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { confermaRipulituraCloud = true }) {
+                                        Text("Ripulisci Cloud e riparti da pulito")
+                                    }
+                                }
+                                if (esitoRipulitura != null) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        esitoRipulitura,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (esitoRipulitura.startsWith("Errore")) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                HorizontalDivider()
+                                Spacer(Modifier.height(12.dp))
+                                Text("Ricominciare da capo", fontWeight = FontWeight.Medium)
+                                Text(
+                                    "Svuota il registro e lo riporta com'era appena installata " +
+                                        "l'app: nessun movimento, nessun conto, categorie e tag di " +
+                                        "partenza. Serve a ripartire da un import fatto dal computer.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Spacer(Modifier.width(10.dp))
-                                Text("Sto svuotando…", style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(10.dp))
+                                if (svuotamentoInCorso) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            Modifier.size(18.dp), strokeWidth = 2.dp,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Sto svuotando…", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { confermaSvuota = true }) {
+                                        Text("Svuota tutto", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                                erroreSvuotamento?.let { guaio ->
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        guaio,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
-                        } else {
-                            OutlinedButton(onClick = { confermaSvuota = true }) {
-                                Text("Svuota tutto", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        erroreSvuotamento?.let { guaio ->
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                guaio,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
                         }
                     }
                 }

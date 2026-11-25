@@ -3,7 +3,6 @@ package it.mybudget.next.schermate
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
-import it.mybudget.next.ui.rememberCaricato
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

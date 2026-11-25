@@ -99,21 +99,6 @@ private enum class SezioneStats(val etichetta: String) {
     TOP_SPESE("Top Movimenti"),
 }
 
-private val COLORI_GRAFICO = listOf(
-    Color(0xFF3B82F6), // Blu
-    Color(0xFF10B981), // Smeraldo
-    Color(0xFFF59E0B), // Ambra
-    Color(0xFFEF4444), // Corallo
-    Color(0xFFA16207), // Bronzo
-    Color(0xFFEC4899), // Rosa
-    Color(0xFF06B6D4), // Ciano
-    Color(0xFF84CC16), // Lime
-    Color(0xFFF97316), // Arancio
-    Color(0xFF0369A1), // Blu profondo
-    Color(0xFF14B8A6), // Turchese
-    Color(0xFF64748B), // Ardesia
-)
-
 @Composable
 fun StatisticheScreen(
     container: Contenitore,

@@ -19,7 +19,10 @@ for line in schema.split('\n'):
     if line.startswith('PRAGMA'):
         continue
     buf.append(line)
-    if line.rstrip().endswith(';'):
+    # Il corpo di un trigger ha i suoi ';': il blocco finisce solo a END;.
+    in_trigger = any(re.match(r'\s*CREATE\s+TRIGGER', l, re.I) for l in buf)
+    chiude = line.strip().upper() == 'END;' if in_trigger else line.rstrip().endswith(';')
+    if chiude:
         blocks.append('\n'.join(buf).strip())
         buf = []
 if [l for l in buf if l.strip()]:
@@ -27,12 +30,12 @@ if [l for l in buf if l.strip()]:
 
 
 def obj_name(sql):
-    m = re.search(r'CREATE\s+(TABLE|VIEW|INDEX)\s+(\w+)', sql, re.I)
+    m = re.search(r'CREATE\s+(TABLE|VIEW|INDEX|TRIGGER)\s+(\w+)', sql, re.I)
     return (m.group(1).upper(), m.group(2)) if m else (None, None)
 
 
 def table_of_index(sql):
-    m = re.search(r'CREATE\s+INDEX\s+\w+\s+ON\s+(\w+)', sql, re.I)
+    m = re.search(r'CREATE\s+(?:INDEX|TRIGGER)\s+\w+\s+.*?\bON\s+(\w+)', sql, re.I | re.S)
     return m.group(1) if m else None
 
 
@@ -67,7 +70,7 @@ for b in blocks:
     target = None
     if kind in ('TABLE', 'VIEW'):
         target = where.get(name)
-    elif kind == 'INDEX':
+    elif kind in ('INDEX', 'TRIGGER'):
         target = where.get(table_of_index(b))
     if target:
         files[target].append(b)
@@ -257,14 +260,6 @@ recategoriseLines:
 UPDATE txn_line SET category_id = :categoryId, updated_at = :updatedAt
 WHERE id IN ?;
 
--- La sincronizzazione vede un movimento cambiato dall'updated_at del movimento,
--- non da quello delle sue righe: il documento Firestore e' uno solo e le
--- righe ci viaggiano dentro. Spostare una riga senza toccare il movimento
--- restava solo su questo dispositivo.
-touchTxnsOfLines:
-UPDATE txn SET updated_at = :updatedAt
-WHERE id IN (SELECT txn_id FROM txn_line WHERE id IN :lineIds);
-
 selectAllTags:
 SELECT * FROM tag
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
@@ -330,10 +325,6 @@ SELECT * FROM txn WHERE import_batch_id = :batchId;
 
 softDeleteTxn:
 UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
-
--- Per lo stesso motivo: anche i tag viaggiano dentro il documento del movimento.
-touchTxns:
-UPDATE txn SET updated_at = :updatedAt WHERE id IN :ids;
 
 softDeleteLinesOfTxn:
 UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;

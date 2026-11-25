@@ -2,6 +2,10 @@
 package it.mybudget.android
 
 import it.mybudget.ui.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -352,8 +356,17 @@ fun EditorTransazione(
     // I modelli: solo su un movimento nuovo, dove servono a non riscrivere
     // "Affitto" tutti i mesi.
     var revisioneModelli by remember { mutableIntStateOf(0) }
-    val modelli = remember(revisioneModelli) {
+    val modelli = rememberCaricato(revisioneModelli, iniziale = emptyList<it.mybudget.core.txn.Modello>()) {
         if (esistente == null) container.modelli.modelli() else emptyList()
+    }
+    val scope = rememberCoroutineScope()
+    // Scritture dei modelli fuori dal thread dell'interfaccia, poi si rilegge.
+    fun suiModelli(scrittura: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { scrittura() }
+            container.autoSync.segnala()
+            revisioneModelli++
+        }
     }
     var dialogoModello by remember { mutableStateOf(false) }
     var modelloDaEliminare by remember { mutableStateOf<it.mybudget.core.txn.Modello?>(null) }
@@ -554,7 +567,7 @@ fun EditorTransazione(
     if (selettoreCategorie) {
         SelettoreCategorie(
             categorie = categorie,
-            piuUsate = remember(tipo) { container.suggestions.categoriePiuUsate(tipo, oggi()) },
+            piuUsate = rememberCaricato(tipo, iniziale = emptyList<String>()) { container.suggestions.categoriePiuUsate(tipo, oggi()) },
             selezionata = voceAperta?.categoriaId ?: categoriaId,
             onScegli = { scelta ->
                 val aperta = voceAperta
@@ -786,15 +799,12 @@ fun EditorTransazione(
             },
             confirmButton = {
                 Button(enabled = nome.isNotBlank(), onClick = {
-                    container.modelli.salva(
-                        it.mybudget.core.txn.TemplateDraft(
-                            name = nome, kind = tipo, note = nota, accountId = contoId,
-                            toAccountId = contoDestinazione, categoryId = categoriaId,
-                            amount = calc.value.takeIf { it > 0 },
-                        )
+                    val draft = it.mybudget.core.txn.TemplateDraft(
+                        name = nome, kind = tipo, note = nota, accountId = contoId,
+                        toAccountId = contoDestinazione, categoryId = categoriaId,
+                        amount = calc.value.takeIf { it > 0 },
                     )
-                    container.autoSync.segnala()
-                    revisioneModelli++
+                    suiModelli { container.modelli.salva(draft) }
                     dialogoModello = false
                 }) { Text("Salva") }
             },
@@ -802,19 +812,13 @@ fun EditorTransazione(
         )
     }
     modelloDaEliminare?.let { m ->
-        AlertDialog(
-            onDismissRequest = { modelloDaEliminare = null },
-            title = { Text("Eliminare il modello \"${m.name}\"?") },
-            text = { Text("I movimenti già fatti con questo modello restano.") },
-            confirmButton = {
-                Button(onClick = {
-                    container.modelli.elimina(m.id)
-                    container.autoSync.segnala()
-                    revisioneModelli++
-                    modelloDaEliminare = null
-                }) { Text("Elimina") }
+        DialogoEliminaModello(
+            modello = m,
+            onConferma = {
+                modelloDaEliminare = null
+                suiModelli { container.modelli.elimina(m.id) }
             },
-            dismissButton = { TextButton(onClick = { modelloDaEliminare = null }) { Text("Annulla") } },
+            onAnnulla = { modelloDaEliminare = null },
         )
     }
 
@@ -867,31 +871,12 @@ fun EditorTransazione(
                     }
                 }
 
-                if (modelli.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        modelli.forEach { m ->
-                            Box(
-                                Modifier.combinedClickable(
-                                    onClick = { applicaModello(m) },
-                                    onLongClick = { modelloDaEliminare = m },
-                                )
-                            ) {
-                                androidx.compose.material3.AssistChip(
-                                    onClick = {},
-                                    enabled = false,
-                                    label = { Text(m.name, maxLines = 1) },
-                                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
-                                        disabledLabelColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
+                FilaModelli(
+                    modelli = modelli,
+                    onApplica = ::applicaModello,
+                    onElimina = { modelloDaEliminare = it },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
 
                 // --- l'importo, la cosa piu' grande dello schermo ---
                 Spacer(Modifier.height(18.dp))

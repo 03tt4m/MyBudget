@@ -1,4 +1,4 @@
-package it.mybudget.next.ui
+package it.mybudget.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue

@@ -138,6 +138,24 @@ fun controllaAvvisi(context: Context) {
     programmaSveglia(context)
 }
 
+/**
+ * Mette lavoro periodico e sveglia d'accordo con preferenze e impostazioni:
+ * accesi se c'e' almeno un avviso acceso, spenti altrimenti. L'unico punto da
+ * chiamare dopo un cambio, cosi' avvio e impostazioni non decidono ognuno a
+ * modo suo.
+ */
+fun riprogrammaAvvisi(context: Context) {
+    val app = context.applicationContext as? MyBudgetApp ?: return
+    val accesi = Preferenze(context).notificheAttive &&
+        NotificationService(app.container.db, app.container.ledgerId).settings().any { it.enabled }
+    if (accesi) {
+        AvvisiWorker.accendi(context)
+        programmaSveglia(context)
+    } else {
+        AvvisiWorker.spegni(context)
+    }
+}
+
 /** Gli importi ("1.234,56 €") diventano "••• €", per chi guarda il telefono da sopra la spalla. */
 internal fun senzaImporti(testo: String): String =
     testo.replace(Regex("-?[0-9][0-9.]*(,[0-9]+)? ?€"), "••• €")
