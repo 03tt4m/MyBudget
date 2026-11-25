@@ -22,6 +22,9 @@ data class CategorySlice(
     val averagePerMovement: Long get() = if (movements == 0) 0 else amount / movements
 }
 
+/** Un giorno del calendario: quanto e' entrato, quanto e' uscito, in quanti movimenti. */
+data class GiornoCalendario(val epochDay: Long, val entrate: Long, val uscite: Long, val movimenti: Int)
+
 /**
  * Un movimento da mostrare in un elenco.
  *
@@ -36,9 +39,6 @@ data class CategorySlice(
  * rientrano in cio' che si sta guardando: aprendo Rimborsi e spostando, si
  * muovono le voci di rimborso e non le altre.
  */
-/** Un giorno del calendario: quanto e' entrato, quanto e' uscito, in quanti movimenti. */
-data class GiornoCalendario(val epochDay: Long, val entrate: Long, val uscite: Long, val movimenti: Int)
-
 data class TxnRow(
     val lineIds: List<String>,
     val txnId: String,

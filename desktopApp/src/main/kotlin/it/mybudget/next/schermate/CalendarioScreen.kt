@@ -67,6 +67,13 @@ fun CalendarioScreen(
     var scelto by remember { mutableStateOf(dataOggi) }
     val snapshot by container.store.snapshot.collectAsState()
     val mese = DateRange(primoDelMese, primoDelMese.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1)))
+    // Cambiando mese il giorno scelto lo segue: oggi se ci cade, se no il primo.
+    fun vaiAlMese(delta: Int) {
+        val nuovo = primoDelMese.plus(DatePeriod(months = delta))
+        primoDelMese = nuovo
+        val fine = nuovo.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
+        scelto = if (dataOggi in nuovo..fine) dataOggi else nuovo
+    }
 
     val giorni = rememberCaricato(primoDelMese, snapshot, iniziale = emptyMap<Long, GiornoCalendario>()) {
         container.home.calendario(mese)
@@ -85,12 +92,12 @@ fun CalendarioScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("Calendario", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { primoDelMese = primoDelMese.minus(DatePeriod(months = 1)) }) { Text("‹", fontSize = 20.sp) }
+                TextButton(onClick = { vaiAlMese(-1) }) { Text("‹", fontSize = 20.sp) }
                 Text(
                     meseBreve(primoDelMese).replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
-                TextButton(onClick = { primoDelMese = primoDelMese.plus(DatePeriod(months = 1)) }) { Text("›", fontSize = 20.sp) }
+                TextButton(onClick = { vaiAlMese(1) }) { Text("›", fontSize = 20.sp) }
                 TextButton(onClick = {
                     primoDelMese = LocalDate(dataOggi.year, dataOggi.month, 1)
                     scelto = dataOggi

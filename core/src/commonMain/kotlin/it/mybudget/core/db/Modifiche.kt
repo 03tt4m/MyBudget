@@ -16,10 +16,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * cambiava schermata. Qui ascolta SQLDelight, che a ogni scrittura fatta con le
  * query generate avvisa i listener delle tabelle toccate.
  *
+ * Ascolta solo le tabelle dei dati ([TABELLE_DATI]): quelle della
+ * sincronizzazione scrivono a ogni giro anche quando non arriva niente, e
+ * farebbero rileggere tutte le schermate (e azzerare le selezioni) per nulla.
+ *
  * Durante una sincronizzazione arrivano migliaia di avvisi: chi lo usa per
  * rileggere deve rallentarlo (`debounce`), non rileggere a ogni passo.
  */
-class Modifiche(driver: SqlDriver, tabelle: Array<String> = TABELLE) {
+class Modifiche(driver: SqlDriver, tabelle: Array<String> = TABELLE_DATI) {
     private val stato = MutableStateFlow(0L)
     val versione: StateFlow<Long> = stato.asStateFlow()
 
@@ -27,15 +31,5 @@ class Modifiche(driver: SqlDriver, tabelle: Array<String> = TABELLE) {
 
     init {
         driver.addListener(*tabelle, listener = listener)
-    }
-
-    companion object {
-        /** Tutte le tabelle dello schema: un cambiamento ovunque puo' spostare un totale. */
-        val TABELLE = arrayOf(
-            "account", "account_type", "attachment", "budget", "category", "claim", "claim_settlement",
-            "currency", "device", "exchange_rate", "import_batch", "ledger", "ledger_member",
-            "notification_setting", "person", "recurrence", "savings_goal", "sync_ack", "sync_conflict",
-            "sync_deferred", "sync_outbox", "sync_state", "tag", "txn", "txn_line", "txn_tag", "txn_template", "valuation",
-        )
     }
 }

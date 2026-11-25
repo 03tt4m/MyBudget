@@ -168,10 +168,13 @@ private fun Root(
     }
     var destinazione by remember { mutableStateOf(Destinazione.HOME) }
     var editor by remember { mutableStateOf<Editor?>(null) }
-    // Dal widget: si apre subito il modulo, oggi, del tipo chiesto.
+    // Dal widget: si apre subito il modulo, oggi, del tipo chiesto. Se un
+    // modulo e' gia' aperto resta quello: sostituirlo butterebbe via quello
+    // che si stava scrivendo senza chiedere niente.
     LaunchedEffect(richiestaNuovo) {
-        richiestaNuovo?.let { editor = Editor(null, oggi(), it) }
-        if (richiestaNuovo != null) onRichiestaGestita()
+        val tipo = richiestaNuovo ?: return@LaunchedEffect
+        if (editor == null) editor = Editor(null, oggi(), tipo)
+        onRichiestaGestita()
     }
     // Come si stava guardando la home (sezione, conti, categoria aperta,
     // posizione): vive qui perché aprendo l'editor la home esce dalla

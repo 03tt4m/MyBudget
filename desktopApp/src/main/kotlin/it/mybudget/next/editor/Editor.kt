@@ -178,15 +178,17 @@ private fun ModuloEditor(
             onAnnulla = { salvaModello = false },
             onConferma = { nome ->
                 if (nome.isBlank()) listOf("Serve un nome.") else {
-                    c.modelli.salva(
-                        TemplateDraft(
-                            name = nome, kind = stato.tipo, note = stato.nota.ifBlank { null },
-                            accountId = stato.contoId, toAccountId = stato.contoDestinazione,
-                            categoryId = stato.categoriaId,
-                            amount = stato.importoLetto()?.takeIf { it > 0 },
-                        )
+                    val draft = TemplateDraft(
+                        name = nome, kind = stato.tipo, note = stato.nota.ifBlank { null },
+                        accountId = stato.contoId, toAccountId = stato.contoDestinazione,
+                        categoryId = stato.categoriaId,
+                        amount = stato.importoLetto()?.takeIf { it > 0 },
                     )
-                    revisioneModelli++
+                    scope.launch {
+                        withContext(Dispatchers.IO) { c.modelli.salva(draft) }
+                        c.store.invalida()
+                        revisioneModelli++
+                    }
                     salvaModello = false
                     emptyList()
                 }
@@ -199,7 +201,14 @@ private fun ModuloEditor(
             title = { Text("Eliminare il modello \"${m.name}\"?") },
             text = { Text("I movimenti già fatti con questo modello restano.") },
             confirmButton = {
-                Button(onClick = { c.modelli.elimina(m.id); revisioneModelli++; modelloDaEliminare = null }) { Text("Elimina") }
+                Button(onClick = {
+                    modelloDaEliminare = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { c.modelli.elimina(m.id) }
+                        c.store.invalida()
+                        revisioneModelli++
+                    }
+                }) { Text("Elimina") }
             },
             dismissButton = { TextButton(onClick = { modelloDaEliminare = null }) { Text("Annulla") } },
         )
@@ -210,9 +219,12 @@ private fun ModuloEditor(
         // La bozza si costruisce qui, sul thread dell'interfaccia, dove lo
         // stato è coerente; la scrittura va altrove.
         val richiesta = stato.richiesta()
+        val modello = stato.modelloApplicato
         inSalvataggio = true
         scope.launch {
-            val guai = withContext(Dispatchers.IO) { scrivi(c, richiesta) }
+            val guai = withContext(Dispatchers.IO) {
+                scrivi(c, richiesta).also { if (it.isEmpty()) modello?.let(c.modelli::usa) }
+            }
             inSalvataggio = false
             if (guai.isEmpty()) {
                 c.store.invalida()
@@ -404,7 +416,7 @@ private fun ModuloEditor(
                         modelli.forEach { m ->
                             InputChip(
                                 selected = false,
-                                onClick = { stato.applicaModello(m); c.modelli.usa(m.id) },
+                                onClick = { stato.applicaModello(m) },
                                 label = { Text(m.name, maxLines = 1) },
                                 trailingIcon = {
                                     Text(

@@ -23,8 +23,8 @@ android {
         applicationId = "it.mybudget"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 13
-        versionName = "1.5.0"
+        versionCode = 14
+        versionName = "1.5.1"
     }
 
     signingConfigs {

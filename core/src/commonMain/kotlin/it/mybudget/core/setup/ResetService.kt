@@ -3,6 +3,7 @@ package it.mybudget.core.setup
 import it.mybudget.core.auth.AuthSession
 import it.mybudget.core.oraDiSistema
 import it.mybudget.core.db.MyBudgetDb
+import it.mybudget.core.db.svuotaDatiDelRegistro
 
 /**
  * Che cosa e' stato buttato via.
@@ -78,47 +79,7 @@ class ResetService(
         val quanto = conta()
 
         db.transaction {
-            // L'ordine e' quello generato dallo schema: figli prima dei
-            // genitori. Con le chiavi esterne accese il verso sbagliato non
-            // fallisce in silenzio, fallisce - e la transazione torna indietro.
-            db.ledgerQueries.svuotaSyncOutbox()
-            db.ledgerQueries.svuotaSyncState()
-            // Le ricevute con quello che il server ha gia': senza toglierle,
-            // dopo lo svuotamento il motore crederebbe che il server
-            // conosca gia' righe che qui non esistono piu'.
-            db.ledgerQueries.svuotaSyncAck()
-            db.ledgerQueries.svuotaSyncConflict()
-            db.ledgerQueries.svuotaSyncDeferred()
-            db.ledgerQueries.svuotaDevice()
-
-            db.ledgerQueries.svuotaClaimSettlement()
-            db.ledgerQueries.svuotaClaim()
-
-            db.ledgerQueries.svuotaTxnTag()
-            db.ledgerQueries.svuotaAttachment()
-            db.ledgerQueries.svuotaTxnLine()
-            db.ledgerQueries.svuotaTxn()
-
-            db.ledgerQueries.svuotaValuation()
-            db.ledgerQueries.svuotaBudget()
-            db.ledgerQueries.svuotaSavingsGoal()
-            db.ledgerQueries.svuotaRecurrence()
-            db.ledgerQueries.svuotaNotificationSetting()
-            db.ledgerQueries.svuotaImportBatch()
-            db.ledgerQueries.svuotaTxnTemplate()
-
-            db.ledgerQueries.svuotaAccount()
-            db.ledgerQueries.svuotaAccountType()
-
-            // Le figlie prima delle madri: la categoria punta a se stessa, e
-            // cancellarle tutte in un colpo farebbe sparire una madre mentre
-            // una figlia la indica ancora. Si ripete perche' l'albero e' a due
-            // livelli oggi, e non e' una cosa da dare per scontata qui.
-            repeat(PROFONDITA_MASSIMA) { db.ledgerQueries.svuotaCategorieFiglie() }
-            db.ledgerQueries.svuotaCategory()
-
-            db.ledgerQueries.svuotaTag()
-            db.ledgerQueries.svuotaPerson()
+            db.svuotaDatiDelRegistro()
             db.ledgerQueries.svuotaExchangeRate()
             db.ledgerQueries.svuotaLedgerMember()
             db.ledgerQueries.svuotaLedger()
@@ -159,10 +120,5 @@ class ResetService(
             crediti = db.claimQueries.claimsWithContext(registro.id).executeAsList().size,
             budget = db.budgetQueries.selectBudgets(registro.id).executeAsList().size,
         )
-    }
-
-    private companion object {
-        /** Quanti livelli di categorie si sbucciano prima di togliere le radici. */
-        const val PROFONDITA_MASSIMA = 8
     }
 }

@@ -357,6 +357,35 @@ fun EditorTransazione(
     }
     var dialogoModello by remember { mutableStateOf(false) }
     var modelloDaEliminare by remember { mutableStateOf<it.mybudget.core.txn.Modello?>(null) }
+    // Conta come uso solo se poi si salva: un tocco annullato non e' un uso.
+    var modelloApplicato by remember { mutableStateOf<String?>(null) }
+
+    // Cambiare il conto di partenza si porta dietro la valuta (se non e'
+    // stata scelta a mano) e le voci; un giroconto verso lo stesso conto non
+    // ha senso, quindi l'arrivo uguale si toglie. Un posto solo, perche' ci
+    // passano sia il selettore sia i modelli.
+    fun cambiaConto(scelta: String) {
+        contoId = scelta
+        val valutaConto = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
+        if (!valutaManuale) valuta = valutaConto
+        voci = voci.map { v -> v.copy(accountId = scelta, currency = valutaConto) }
+        if (tipo == TxnKind.TRANSFER && contoDestinazione == scelta) contoDestinazione = null
+    }
+
+    // Riempie il modulo da un modello, come [cambiaConto] per il conto. Il tipo
+    // prima di tutto, perche' la categoria dipende dal tipo.
+    fun applicaModello(m: it.mybudget.core.txn.Modello) {
+        modelloApplicato = m.id
+        tipo = m.kind
+        nota = m.note.orEmpty()
+        contoDestinazione = m.toAccountId
+        m.accountId?.let(::cambiaConto)
+        categoriaId = m.categoryId
+        m.amount?.let { centesimi ->
+            calc.imposta(centesimi)
+            versioneCalc++
+        }
+    }
     val modificato = remember(
         tipo, data, nota, contoId, contoDestinazione, categoriaId, voci, tagScelti,
         rimborso, saldature, versioneCalc, valuta, valutaManuale, baseManuale, arrivoManuale,
@@ -585,16 +614,7 @@ fun EditorTransazione(
                             if (idx == indiceRipartizione) cq.copy(contoId = scelta) else cq
                         }
                     }
-                    qualeConto == 0 -> {
-                        contoId = scelta
-                        val valutaConto = conti.firstOrNull { it.id == scelta }?.currency ?: valuta
-                        if (!valutaManuale) {
-                            valuta = valutaConto
-                        }
-                        voci = voci.map { v ->
-                            v.copy(accountId = scelta, currency = valutaConto)
-                        }
-                    }
+                    qualeConto == 0 -> cambiaConto(scelta)
                     else -> contoDestinazione = scelta
                 }
                 selettoreConti = null
@@ -856,19 +876,7 @@ fun EditorTransazione(
                         modelli.forEach { m ->
                             Box(
                                 Modifier.combinedClickable(
-                                    onClick = {
-                                        tipo = m.kind
-                                        nota = m.note.orEmpty()
-                                        m.accountId?.let { contoId = it }
-                                        contoDestinazione = m.toAccountId
-                                        categoriaId = m.categoryId
-                                        m.amount?.let { centesimi ->
-                                            calc.clear()
-                                            centesimi.toString().forEach { calc.digit(it.digitToInt()) }
-                                            versioneCalc++
-                                        }
-                                        container.modelli.usa(m.id)
-                                    },
+                                    onClick = { applicaModello(m) },
                                     onLongClick = { modelloDaEliminare = m },
                                 )
                             ) {
@@ -1312,6 +1320,7 @@ fun EditorTransazione(
                                 saldature = saldature,
                             )
                             if (guai.isEmpty()) {
+                                modelloApplicato?.let(container.modelli::usa)
                                 container.autoSync.segnala()
                                 onChiudi()
                             } else problemi = guai

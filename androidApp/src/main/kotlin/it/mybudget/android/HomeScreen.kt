@@ -184,8 +184,10 @@ fun HomeScreen(
     val budgetAttivi by produceState(emptyList<it.mybudget.core.budget.BudgetView>(), revisione) {
         value = withContext(Dispatchers.IO) { budget?.budgets(dataOggi, includeInactive = false).orEmpty() }
     }
-    val budgetPerCategoria = remember(budgetAttivi) {
-        budgetAttivi.filter { it.categoryId != null }.associateBy { it.categoryId }
+    // Per famiglia: un budget su una sottocategoria sta sotto la fetta della
+    // sua radice, che e' quella che la home mostra.
+    val budgetPerFamiglia = remember(budgetAttivi) {
+        budgetAttivi.filter { it.familyId != null }.groupBy { it.familyId }
     }
     val precedente = remember(periodo) { periodo.previous(dataOggi) }
     val riepilogoPrima by produceState<HomeSummary?>(
@@ -237,7 +239,7 @@ fun HomeScreen(
     }
 
     // I movimenti scelti con la pressione lunga nella vista "sotto ogni categoria".
-    var selezioneMovimenti by remember(movimentiPerFamiglia) { mutableStateOf(emptySet<String>()) }
+    var selezioneMovimenti by rememberSelezione(movimentiPerFamiglia) { m -> m.values.flatten().map { it.txnId } }
     var confermaEliminaMovimenti by remember { mutableStateOf(false) }
     var tagSuMovimenti by remember { mutableStateOf(false) }
     if (tagSuMovimenti && onAggiungiTag != null) {
@@ -482,7 +484,7 @@ fun HomeScreen(
                                 fetta = fetta,
                                 posizione = posto,
                                 totale = totale,
-                                budget = if (entrate) null else budgetPerCategoria[fetta.categoryId],
+                                budget = if (entrate) emptyList() else budgetPerFamiglia[fetta.categoryId].orEmpty(),
                                 onClick = { categoriaAperta = fetta },
                             )
                         }
@@ -1200,8 +1202,8 @@ private fun RigaCategoria(
     /** Il posto che occupa nell'elenco: da li' esce il colore, quando non ne ha uno. */
     posizione: Int,
     totale: Long,
-    /** Il budget di questa categoria, se ne ha uno: aggiunge la sua barra sotto. */
-    budget: it.mybudget.core.budget.BudgetView? = null,
+    /** I budget di questa famiglia (sua o delle sottocategorie): una barra per ciascuno. */
+    budget: List<it.mybudget.core.budget.BudgetView> = emptyList(),
     onClick: () -> Unit,
 ) {
     val quota by animateFloatAsState(fetta.share(totale), label = "quota")
@@ -1245,9 +1247,14 @@ private fun RigaCategoria(
                         .clip(RoundedCornerShape(2.dp)).background(tinta)
                 )
             }
-            if (budget != null) {
+            budget.forEach { b ->
                 Spacer(Modifier.height(10.dp))
-                BarraBudget(budget)
+                // Il nome solo per le sottocategorie: sulla radice e' gia' il titolo.
+                if (b.categoryId != fetta.categoryId) {
+                    Text(b.categoryName ?: b.name, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                }
+                BarraBudget(b)
             }
         }
     }
@@ -1274,7 +1281,7 @@ private fun DettaglioCategoria(
     // La selezione multipla si accende tenendo premuta una riga, come ci si
     // aspetta da un elenco. Un pulsante fisso "seleziona" starebbe li' a
     // ingombrare tutte le volte che non serve, che sono quasi tutte.
-    var selezione by remember(righe) { mutableStateOf(emptySet<String>()) }
+    var selezione by rememberSelezione(righe) { r -> r.map { it.txnId } }
     var scegliCategoria by remember { mutableStateOf(false) }
     var scegliTag by remember { mutableStateOf(false) }
     var confermaEliminaBulk by remember { mutableStateOf(false) }

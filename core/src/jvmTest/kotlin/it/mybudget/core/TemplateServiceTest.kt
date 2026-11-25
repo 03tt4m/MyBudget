@@ -64,4 +64,39 @@ class TemplateServiceTest {
         kotlin.test.assertTrue(adattatore.scrivi(record))
         assertEquals(record, adattatore.leggi(id))
     }
+
+    @Test
+    fun `il ripristino da backup con dei modelli non viola le chiavi esterne e li riporta`() {
+        val db1 = openDatabase(DriverFactory())
+        val ledger1 = LedgerService(db1).currentLedger(now).id
+        TemplateService(db1, ledger1) { now }.salva(
+            TemplateDraft(name = "Caffè", kind = TxnKind.EXPENSE, categoryId = Ids.scoped(ledger1, "bar-e-ristoranti-ristorante"))
+        )
+        val json = it.mybudget.core.export.BackupService(db1, ledger1) { now }.generaBackup()
+
+        // Il dispositivo che ripristina ha gia' un suo modello su una sua categoria.
+        val db2 = openDatabase(DriverFactory())
+        val ledger2 = LedgerService(db2).currentLedger(now).id
+        TemplateService(db2, ledger2) { now }.salva(
+            TemplateDraft(name = "Vecchio", kind = TxnKind.EXPENSE, categoryId = Ids.scoped(ledger2, "bar-e-ristoranti-ristorante"))
+        )
+        it.mybudget.core.export.BackupService(db2, ledger2) { now }.ripristinaDaJson(json)
+
+        assertEquals(listOf("Caffè"), TemplateService(db2, ledger2) { now }.modelli().map { it.name })
+    }
+
+    @Test
+    fun `un modello con un tipo sconosciuto si salta invece di far cadere l'editor`() {
+        val db = openDatabase(DriverFactory())
+        val ledgerId = LedgerService(db).currentLedger(now).id
+        val modelli = TemplateService(db, ledgerId) { now }
+        val id = modelli.salva(TemplateDraft(name = "Dal futuro", kind = TxnKind.EXPENSE))!!
+        // Come arriverebbe dalla sincronizzazione, scritto da una versione futura.
+        val adattatore = it.mybudget.core.sync.AdattatoreModelli(db, ledgerId)
+        val record = adattatore.leggi(id)!!
+        adattatore.scrivi(record.copy(fields = record.fields + ("kind" to it.mybudget.core.sync.SyncValue.Testo("futuro"))))
+
+        assertEquals(emptyList(), modelli.modelli())
+    }
 }
+

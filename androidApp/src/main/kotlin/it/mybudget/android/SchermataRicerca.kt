@@ -122,7 +122,7 @@ fun SchermataRicerca(
     val esito = remember(indice, filtri) { container.search.filtra(indice, filtri) }
 
     // I movimenti scelti con la pressione lunga, per eliminarli insieme.
-    var selezione by remember(esito.rows) { mutableStateOf(emptySet<String>()) }
+    var selezione by rememberSelezione(esito.rows) { r -> r.map { it.txnId } }
     var confermaElimina by remember { mutableStateOf(false) }
     var scegliTag by remember { mutableStateOf(false) }
 

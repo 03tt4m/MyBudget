@@ -44,6 +44,10 @@ class EditorStato(
     var tipo by mutableStateOf(esistente?.kind ?: tipoProposto)
     var data by mutableStateOf(esistente?.date ?: dataProposta)
     var nota by mutableStateOf(esistente?.note.orEmpty())
+
+    /** L'ultimo modello usato per riempire il modulo: conta come uso solo se si salva. */
+    var modelloApplicato: String? = null
+        private set
     var contoId by mutableStateOf(esistente?.lines?.firstOrNull()?.accountId)
     var contoDestinazione by mutableStateOf(esistente?.lines?.getOrNull(1)?.accountId)
     var categoriaId by mutableStateOf(esistente?.lines?.firstOrNull()?.categoryId)
@@ -318,6 +322,7 @@ class EditorStato(
      * portarsi dietro la valuta.
      */
     fun applicaModello(m: it.mybudget.core.txn.Modello) {
+        modelloApplicato = m.id
         tipoCambiato(m.kind)
         nota = m.note.orEmpty()
         m.accountId?.let { id -> conti.firstOrNull { it.id == id }?.let { contoCambiato(it) } }

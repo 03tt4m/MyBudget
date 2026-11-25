@@ -771,7 +771,7 @@ UPDATE txn_line SET deleted_at = :quando, updated_at = :quando
 WHERE txn_id = :txnId AND deleted_at IS NULL;
 
 syncTagsOfTxn:
-SELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL;
+SELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL ORDER BY tag_id;
 
 syncClearTagsOfTxn:
 UPDATE txn_tag SET deleted_at = :quando, updated_at = :quando WHERE txn_id = :txnId;

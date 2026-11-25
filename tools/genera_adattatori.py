@@ -27,8 +27,9 @@ comportarsi. Tre casi:
     cambi il significato. `scrivi()` restituisce `false` invece di scrivere una
     riga rotta: il chiamante mette da parte il record e lo ritenta piu' avanti.
   - opzionale: il riferimento e' gia' nullable nello schema (un budget senza
-    categoria e' un budget complessivo), quindi si azzera se non e' (ancora)
-    valido invece di puntare a una riga che non c'e'.
+    categoria e' un budget complessivo). Se non e' ancora arrivato si aspetta
+    (`scrivi()` = false); il motore chiede di azzerarlo
+    (`SeMancaRiferimento.AZZERA`) solo dopo troppi giri a vuoto.
   - valuta: la colonna `currency` ha un ripiego a EUR se il codice ricevuto non
     e' fra quelli conosciuti in locale.
 
@@ -270,6 +271,10 @@ def blocco_convalide(tabella):
         )
         sostituzioni[ripiego["colonna"]] = ripiego["risultato"]
 
+    if opzionali:
+        # Un record cancellato non aspetta niente: i suoi riferimenti non
+        # servono a nessuno, e farlo attendere lo terrebbe in coda per sempre.
+        righe.append("        val aspetta = !record.deleted && seManca == SeMancaRiferimento.ASPETTA")
     for o in opzionali:
         righe.append('        val %s = campi.testo("%s")' % (o["raw"], o["colonna"]))
         if o["stile"] == "blocco":
@@ -279,7 +284,7 @@ def blocco_convalide(tabella):
         else:
             righe.append("        val %s = %s?.takeIf { %s -> %s }" % (
                 o["risultato"], o["raw"], o["parametro"], o["controllo"]))
-        righe.append("        if (%s != null && %s == null) return false" % (o["raw"], o["risultato"]))
+        righe.append("        if (aspetta && %s != null && %s == null) return false" % (o["raw"], o["risultato"]))
         sostituzioni[o["colonna"]] = o["risultato"]
 
     if valuta:
@@ -327,7 +332,7 @@ def adattatore(schema, tabella, voce, classe):
     righe.append("    override fun leggi(id: String): SyncRecord? =")
     righe.append("        db.syncQueries.sync%sById(id).executeAsOneOrNull()?.let { comeRecord(it) }" % nome)
     righe.append("")
-    righe.append("    override fun scrivi(record: SyncRecord): Boolean {")
+    righe.append("    override fun scrivi(record: SyncRecord, seManca: SeMancaRiferimento): Boolean {")
     righe.append("        val campi = record.fields")
     convalide, sostituzioni = blocco_convalide(tabella)
     righe.extend(convalide)

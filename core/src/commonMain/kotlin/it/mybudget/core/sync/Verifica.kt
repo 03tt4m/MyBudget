@@ -1,5 +1,9 @@
 package it.mybudget.core.sync
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 /**
  * Quanto la copia locale e quella su Firestore coincidono, collezione per
  * collezione.
@@ -34,51 +38,30 @@ class VerificaAllineamento(
     private val transport: SyncTransport,
     private val adattatori: List<SyncAdapter>,
     private val ledgerId: String,
+    /**
+     * L'ultimo svuotamento onorato: i documenti precedenti restano sul server
+     * ma la sincronizzazione li ignora apposta, quindi non sono differenze.
+     */
+    private val wipedAt: Long = 0L,
     private val lotto: Int = 300,
 ) {
 
-    suspend fun verifica(): SyncCall<RapportoVerifica> {
-        val esiti = adattatori.map { adattatore ->
-            val remoti = when (val r = tuttiSulServer(adattatore.entity)) {
-                is SyncCall.Ok -> r.value
-                is SyncCall.Errore -> return r
+    /** Le collezioni si leggono in parallelo: il tempo e' quello della piu' lunga. */
+    suspend fun verifica(): SyncCall<RapportoVerifica> = coroutineScope {
+        val letture = adattatori.map { adattatore ->
+            async { adattatore to transport.pagine(ledgerId, adattatore.entity, null, lotto) }
+        }
+        val esiti = letture.awaitAll().map { (adattatore, letto) ->
+            when (letto) {
+                is SyncCall.Ok -> confronta(adattatore, letto.value.flatten().filter { it.updatedAt > wipedAt })
+                is SyncCall.Errore -> return@coroutineScope letto
             }
-            confronta(adattatore, remoti)
         }
-        return SyncCall.Ok(RapportoVerifica(esiti))
-    }
-
-    private suspend fun tuttiSulServer(entity: SyncEntity): SyncCall<List<SyncRecord>> {
-        val tutti = mutableListOf<SyncRecord>()
-        var cursore: CursoreServer? = null
-        while (true) {
-            val pagina = when (val r = transport.cambiate(ledgerId, entity, cursore, lotto)) {
-                is SyncCall.Ok -> r.value
-                is SyncCall.Errore -> return r
-            }
-            tutti += pagina
-            val ultimo = pagina.lastOrNull() ?: break
-            if (pagina.size < lotto) break
-            cursore = ultimo.serverAt?.let { CursoreServer(it, ultimo.id) } ?: break
-        }
-        return SyncCall.Ok(tutti)
-    }
-
-    private fun tuttiInLocale(adattatore: SyncAdapter): List<SyncRecord> {
-        val tutti = mutableListOf<SyncRecord>()
-        var dopo = Posizione.dallInizio
-        while (true) {
-            val pagina = adattatore.cambiate(dopo, lotto)
-            tutti += pagina
-            val ultimo = pagina.lastOrNull() ?: break
-            if (pagina.size < lotto) break
-            dopo = Posizione(ultimo.updatedAt, ultimo.id)
-        }
-        return tutti
+        SyncCall.Ok(RapportoVerifica(esiti))
     }
 
     private fun confronta(adattatore: SyncAdapter, remoti: List<SyncRecord>): EsitoCollezione {
-        val locali = tuttiInLocale(adattatore).associateBy { it.id }
+        val locali = adattatore.tutte(lotto).associateBy { it.id }
         val perId = remoti.associateBy { it.id }
         val diversi = perId.values.filter { r -> locali[r.id]?.let { !uguali(it, r) } ?: false }.map { it.id }
         return EsitoCollezione(
@@ -109,7 +92,10 @@ class VerificaAllineamento(
         private fun normalizza(campi: Map<String, SyncValue>): Map<String, Any> =
             (campi - SOLO_LOCALI).filterValues { it != SyncValue.Niente }.mapValues { (_, v) ->
                 when (v) {
-                    is SyncValue.Elenco -> v.values.map { normalizza(it) }.sortedBy { it["id"].toString() }
+                    // Ordinate per tutto il contenuto e non per "id": i tag di un
+                    // movimento non ce l'hanno, e un ordine diverso fra server e
+                    // locale li faceva sembrare diversi.
+                    is SyncValue.Elenco -> v.values.map { normalizza(it) }.sortedBy { it.toString() }
                     else -> v
                 }
             }.toSortedMap()

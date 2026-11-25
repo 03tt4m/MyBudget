@@ -108,6 +108,27 @@ DELETE FROM savings_goal WHERE ledger_id = :ledgerId;
 hardDeleteLedgerRecurrences:
 DELETE FROM recurrence WHERE ledger_id = :ledgerId;
 
+hardDeleteLedgerTemplates:
+DELETE FROM txn_template WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTxnTags:
+DELETE FROM txn_tag WHERE txn_id IN (SELECT id FROM txn WHERE ledger_id = :ledgerId);
+
+hardDeleteLedgerAttachments:
+DELETE FROM attachment WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerValuations:
+DELETE FROM valuation WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerPeople:
+DELETE FROM person WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerImportBatches:
+DELETE FROM import_batch WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerNotificationSettings:
+DELETE FROM notification_setting WHERE ledger_id = :ledgerId;
+
 hardDeleteLedgerContents:
 DELETE FROM category WHERE ledger_id = :ledgerId;
 

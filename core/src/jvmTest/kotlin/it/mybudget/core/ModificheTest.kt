@@ -25,4 +25,17 @@ class ModificheTest {
         db.categoryQueries.selectAllTags(ledgerId).executeAsList()
         assertEquals(dopoScrittura, modifiche.versione.value)
     }
+
+    @Test
+    fun `le tabelle della sincronizzazione non fanno rileggere le schermate`() {
+        val driver = DriverFactory().create(null)
+        val db = MyBudgetDb(driver)
+        val modifiche = Modifiche(driver)
+
+        val prima = modifiche.versione.value
+        db.ledgerQueries.svuotaSyncOutbox()
+        db.ledgerQueries.svuotaSyncAck()
+        db.ledgerQueries.svuotaDevice()
+        assertEquals(prima, modifiche.versione.value)
+    }
 }

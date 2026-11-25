@@ -409,7 +409,9 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
   AND l.category_id IS NOT NULL
   AND t.txn_date >= :fromDay
 GROUP BY l.category_id
-ORDER BY uses DESC
+-- A parita' di uso vince la piu' recente, poi l'id: un ordine stabile, se no
+-- con il LIMIT una categoria entra ed esce dai chip da un'apertura all'altra.
+ORDER BY uses DESC, MAX(t.txn_date) DESC, l.category_id
 LIMIT :limit;
 
 -- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".
@@ -705,6 +707,27 @@ DELETE FROM savings_goal WHERE ledger_id = :ledgerId;
 
 hardDeleteLedgerRecurrences:
 DELETE FROM recurrence WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTemplates:
+DELETE FROM txn_template WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerTxnTags:
+DELETE FROM txn_tag WHERE txn_id IN (SELECT id FROM txn WHERE ledger_id = :ledgerId);
+
+hardDeleteLedgerAttachments:
+DELETE FROM attachment WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerValuations:
+DELETE FROM valuation WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerPeople:
+DELETE FROM person WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerImportBatches:
+DELETE FROM import_batch WHERE ledger_id = :ledgerId;
+
+hardDeleteLedgerNotificationSettings:
+DELETE FROM notification_setting WHERE ledger_id = :ledgerId;
 
 hardDeleteLedgerContents:
 DELETE FROM category WHERE ledger_id = :ledgerId;
@@ -1063,3 +1086,19 @@ for fname, _ in GROUPS:
 print("\ntotale oggetti collocati: %d su %d" % (total_obj, len([b for b in blocks if obj_name(b)[0]])))
 if orphans:
     print("NON COLLOCATI:", orphans)
+
+# Le tabelle dei dati, per Modifiche: una lista scritta a mano si
+# dimenticava la tabella nuova (e' successo con txn_template), e una tabella
+# dimenticata smette di aggiornare le schermate senza nessun errore. Le
+# tabelle della sincronizzazione restano fuori: scrivono a ogni giro anche
+# quando non arriva niente, e farebbero rileggere tutto per nulla.
+TABELLE_KT = os.path.join(ROOT, "core", "src", "commonMain", "kotlin", "it", "mybudget", "core", "db", "TabelleDati.kt")
+tabelle_dati = sorted(t for fname, tables in GROUPS if fname not in ("Sync", "Views") for t in tables)
+righe_kt = ['    "%s",' % t for t in tabelle_dati]
+io.open(TABELLE_KT, 'w', encoding='utf-8', newline='\n').write(
+    u"package it.mybudget.core.db\n\n"
+    u"// Generato da tools/genera_sq.py a partire da docs/schema.sql: non modificare a mano.\n\n"
+    u"/** Le tabelle con i dati dell'utente, senza quelle della sincronizzazione. */\n"
+    u"val TABELLE_DATI: Array<String> = arrayOf(\n" + "\n".join(righe_kt) + u"\n)\n"
+)
+print("TabelleDati.kt: %d tabelle" % len(tabelle_dati))

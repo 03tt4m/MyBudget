@@ -65,4 +65,27 @@ class VerificaTest {
 
         assertTrue((esito as SyncCall.Ok<RapportoVerifica>).value.allineato)
     }
+
+    @Test
+    fun `i documenti precedenti a uno svuotamento non sono differenze`() = runTest {
+        val db = openDatabase(DriverFactory())
+        val ledgerId = LedgerService(db).currentLedger(now).id
+        val adattatore = AdattatoreCategorie(db, ledgerId)
+        val tutte = adattatore.cambiate(it.mybudget.core.sync.Posizione.dallInizio, 1000)
+        val vecchia = categoria("di-prima-dello-svuotamento", updatedAt = now - 10)
+
+        val esito = VerificaAllineamento(FintoServer(tutte + vecchia), listOf(adattatore), ledgerId, wipedAt = now - 1).verifica()
+
+        assertTrue((esito as SyncCall.Ok<RapportoVerifica>).value.allineato)
+    }
+
+    @Test
+    fun `l'ordine dei tag di un movimento non conta`() {
+        fun movimento(vararg tag: String) = SyncRecord(
+            entity = SyncEntity.TRANSACTION, id = "t", updatedAt = now, deleted = false,
+            fields = mapOf("tags" to SyncValue.Elenco(tag.map { mapOf("tag_id" to SyncValue.Testo(it)) })),
+        )
+        assertTrue(VerificaAllineamento.uguali(movimento("b", "a"), movimento("a", "b")))
+    }
 }
+

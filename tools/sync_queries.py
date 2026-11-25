@@ -134,7 +134,7 @@ def genera(schema):
         "WHERE txn_id = :txnId AND deleted_at IS NULL;"
     )
     pezzi.append(
-        "syncTagsOfTxn:\nSELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL;"
+        "syncTagsOfTxn:\nSELECT tag_id FROM txn_tag WHERE txn_id = :txnId AND deleted_at IS NULL ORDER BY tag_id;"
     )
     pezzi.append(
         "syncClearTagsOfTxn:\n"

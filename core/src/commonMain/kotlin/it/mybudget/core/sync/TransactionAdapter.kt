@@ -96,7 +96,7 @@ class TransactionAdapter(
 
     // ------------------------------------------------------------ in entrata
 
-    override fun scrivi(record: SyncRecord): Boolean {
+    override fun scrivi(record: SyncRecord, seManca: SeMancaRiferimento): Boolean {
         val campi = record.fields
 
         // account_id e' obbligatorio su ogni riga e non ha un ripiego che non
@@ -116,9 +116,10 @@ class TransactionAdapter(
         // Stessa regola per categoria, persona e tag: sono facoltativi, ma se il
         // documento ne porta uno che qui non c'e' ancora, azzerarlo vorrebbe
         // dire perderlo - e alla prima modifica fatta su questo dispositivo il
-        // movimento tornerebbe sul server senza. Non si cancellano mai davvero,
-        // quindi prima o poi arrivano: si aspetta.
-        if (!record.deleted && mancaUnRiferimento(campi)) return false
+        // movimento tornerebbe sul server senza. Si aspetta, finche' il motore
+        // non decide che si e' aspettato abbastanza (AZZERA).
+        val aspetta = !record.deleted && seManca == SeMancaRiferimento.ASPETTA
+        if (aspetta && mancaUnRiferimento(campi)) return false
 
         // Tutto o niente: un movimento scritto a meta' - la testa senza le
         // righe - sarebbe un saldo sbagliato che sembra a posto.
@@ -136,27 +137,21 @@ class TransactionAdapter(
         return true
     }
 
-    private fun mancaUnRiferimento(campi: Map<String, SyncValue>): Boolean {
-        val categoriaMancante = campi.elenco("lines").any { linea ->
-            linea.testo("category_id")?.let { id ->
-                db.categoryQueries.selectCategoryById(id).executeAsOneOrNull() == null
-            } ?: false
-        }
-        val personaMancante = campi.testo("person_id")?.let { id ->
-            db.personQueries.selectPersonById(id).executeAsOneOrNull() == null
-        } ?: false
-        val tagRichiesti = campi.elenco("tags").mapNotNull { it.testo("tag_id") }
-        val tagMancante = tagRichiesti.isNotEmpty() && run {
-            val esistenti = db.categoryQueries.selectAllTags(ledgerId).executeAsList().map { it.id }.toSet()
-            tagRichiesti.any { it !in esistenti }
-        }
-        return categoriaMancante || personaMancante || tagMancante
-    }
+    private fun mancaUnRiferimento(campi: Map<String, SyncValue>): Boolean =
+        campi.elenco("lines").mapNotNull { it.testo("category_id") }.any { !esisteCategoria(it) } ||
+            campi.testo("person_id")?.let { !esistePersona(it) } == true ||
+            campi.elenco("tags").mapNotNull { it.testo("tag_id") }.any { !esisteTag(it) }
+
+    // Esistenza della riga, archiviata o cancellata comprese: un tag archiviato
+    // e' ancora un tag valido per i movimenti vecchi che lo portano.
+    private fun esisteCategoria(id: String) = db.categoryQueries.selectCategoryById(id).executeAsOneOrNull() != null
+    private fun esistePersona(id: String) = db.personQueries.selectPersonById(id).executeAsOneOrNull() != null
+    private fun esisteTag(id: String) = db.categoryQueries.selectTagById(id).executeAsOneOrNull() != null
 
     private fun scriviTesta(record: SyncRecord, campi: Map<String, SyncValue>) {
-        val personId = campi.testo("person_id")?.takeIf { id ->
-            db.personQueries.selectPersonById(id).executeAsOneOrNull() != null
-        }
+        // Nullo solo se il motore ha chiesto di azzerare, o se il record e'
+        // una cancellazione: negli altri casi scrivi() ha gia' aspettato.
+        val personId = campi.testo("person_id")?.takeIf(::esistePersona)
         val importBatchId = campi.testo("import_batch_id")?.takeIf { id ->
             db.importBatchQueries.selectBatches(ledgerId).executeAsList().any { it.id == id }
         }
@@ -190,9 +185,7 @@ class TransactionAdapter(
         quando: Long,
     ): List<String> = righe.mapIndexed { posto, linea ->
         val id = linea.testo("id") ?: "$txnId-$posto"
-        val categoryId = linea.testo("category_id")?.takeIf { catId ->
-            db.categoryQueries.selectCategoryById(catId).executeAsOneOrNull() != null
-        }
+        val categoryId = linea.testo("category_id")?.takeIf(::esisteCategoria)
         val rawCurrency = linea.testo("currency") ?: "EUR"
         val currencyValida = if (db.currencyQueries.selectCurrencyByCode(rawCurrency).executeAsOneOrNull() != null) rawCurrency else "EUR"
         val rawEntered = linea.testo("entered_currency")
@@ -250,9 +243,8 @@ class TransactionAdapter(
      */
     private fun scriviTag(txnId: String, etichette: List<Map<String, SyncValue>>, quando: Long) {
         db.syncQueries.syncClearTagsOfTxn(quando, txnId)
-        val tagEsistenti = db.categoryQueries.selectAllTags(ledgerId).executeAsList().map { it.id }.toSet()
         etichette.mapNotNull { it.testo("tag_id") }
-            .filter { it in tagEsistenti }
+            .filter(::esisteTag)
             .forEach { tagId ->
                 db.txnQueries.insertTxnTag(Txn_tag(txnId, tagId, quando, null, null))
             }

@@ -70,8 +70,10 @@ class SyncFactory(
      * da nessuna parte (vedi [VerificaAllineamento]).
      */
     suspend fun verifica(): SyncCall<RapportoVerifica> {
-        val id = ledgerId()
-        return VerificaAllineamento(client, tuttiGliAdattatori(db, id), id).verifica()
+        val registro = ledgers.currentLedger(now())
+        return VerificaAllineamento(
+            client, tuttiGliAdattatori(db, registro.id), registro.id, wipedAt = registro.wiped_at ?: 0L,
+        ).verifica()
     }
 
     /** Se ha senso anche solo provarci: senza accesso non si va da nessuna parte. */

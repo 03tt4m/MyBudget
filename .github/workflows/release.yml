@@ -28,18 +28,31 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      gia_pubblicata: ${{ steps.v.outputs.gia_pubblicata }}
     steps:
       - uses: actions/checkout@v4
       - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            TAG="$GITHUB_REF_NAME"
           else
-            echo "tag=v$(tr -d '[:space:]' < RELEASE)" >> "$GITHUB_OUTPUT"
+            TAG="v$(tr -d '[:space:]' < RELEASE)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # Il merge su main tocca RELEASE e rifarebbe la stessa versione da un
+          # altro commit: una release che esiste gia' non si ripubblica.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "gia_pubblicata=true" >> "$GITHUB_OUTPUT"
+            echo "La release $TAG esiste gia': niente da fare."
+          else
+            echo "gia_pubblicata=false" >> "$GITHUB_OUTPUT"
           fi
 
   android:
     needs: versione
+    if: needs.versione.outputs.gia_pubblicata != 'true'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.versione.outputs.tag }}
@@ -75,6 +88,7 @@ jobs:
 
   windows:
     needs: versione
+    if: needs.versione.outputs.gia_pubblicata != 'true'
     runs-on: windows-latest
     env:
       TAG: ${{ needs.versione.outputs.tag }}
@@ -107,6 +121,7 @@ jobs:
 
   release:
     needs: [versione, android, windows]
+    if: needs.versione.outputs.gia_pubblicata != 'true'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.versione.outputs.tag }}

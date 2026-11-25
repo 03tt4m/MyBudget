@@ -42,8 +42,13 @@ class TemplateService(
     private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
 
-    /** I piu' usati per primi. */
-    fun modelli(): List<Modello> = db.templateQueries.selectTemplates(ledgerId).executeAsList().map { it.modello() }
+    /**
+     * I piu' usati per primi. Un modello arrivato dalla sincronizzazione con un
+     * tipo sconosciuto (scritto da una versione futura) si salta invece di far
+     * cadere l'editor.
+     */
+    fun modelli(): List<Modello> =
+        db.templateQueries.selectTemplates(ledgerId).executeAsList().mapNotNull { it.modello() }
 
     /** @return l'id del modello, o nullo se manca il nome. */
     fun salva(draft: TemplateDraft): String? {
@@ -67,8 +72,10 @@ class TemplateService(
 
     fun elimina(id: String) = db.templateQueries.softDeleteTemplate(now(), id)
 
-    private fun Txn_template.modello() = Modello(
-        id = id, name = name, kind = TxnKind.from(kind), note = note,
-        accountId = account_id, toAccountId = to_account_id, categoryId = category_id, amount = amount,
-    )
+    private fun Txn_template.modello(): Modello? = TxnKind.fromOrNull(kind)?.let { tipo ->
+        Modello(
+            id = id, name = name, kind = tipo, note = note,
+            accountId = account_id, toAccountId = to_account_id, categoryId = category_id, amount = amount,
+        )
+    }
 }

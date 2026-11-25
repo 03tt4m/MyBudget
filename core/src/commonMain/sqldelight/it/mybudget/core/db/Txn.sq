@@ -226,7 +226,9 @@ WHERE t.ledger_id = :ledgerId AND t.kind = :kind
   AND l.category_id IS NOT NULL
   AND t.txn_date >= :fromDay
 GROUP BY l.category_id
-ORDER BY uses DESC
+-- A parita' di uso vince la piu' recente, poi l'id: un ordine stabile, se no
+-- con il LIMIT una categoria entra ed esce dai chip da un'apertura all'altra.
+ORDER BY uses DESC, MAX(t.txn_date) DESC, l.category_id
 LIMIT :limit;
 
 -- La data dell'ultimo movimento inserito, per il tasto "come l'ultima".

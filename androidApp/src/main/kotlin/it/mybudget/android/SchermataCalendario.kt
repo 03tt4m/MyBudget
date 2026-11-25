@@ -73,6 +73,13 @@ fun SchermataCalendario(
     val primoDelMese = LocalDate.fromEpochDays(primoGiorno)
     val scelto = LocalDate.fromEpochDays(sceltoGiorno)
     val mese = DateRange(primoDelMese, primoDelMese.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1)))
+    // Cambiando mese il giorno scelto lo segue: oggi se ci cade, se no il primo.
+    fun vaiAlMese(delta: Int) {
+        val nuovo = primoDelMese.plus(DatePeriod(months = delta))
+        primoGiorno = nuovo.toEpochDays()
+        val fine = nuovo.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
+        sceltoGiorno = (if (dataOggi in nuovo..fine) dataOggi else nuovo).toEpochDays()
+    }
 
     BackHandler(onBack = onIndietro)
 
@@ -89,12 +96,12 @@ fun SchermataCalendario(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onIndietro) { Text("‹  Indietro") }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { primoGiorno = primoDelMese.minus(DatePeriod(months = 1)).toEpochDays() }) { Text("‹", fontSize = 20.sp) }
+                TextButton(onClick = { vaiAlMese(-1) }) { Text("‹", fontSize = 20.sp) }
                 Text(
                     meseBreve(primoDelMese).replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
-                TextButton(onClick = { primoGiorno = primoDelMese.plus(DatePeriod(months = 1)).toEpochDays() }) { Text("›", fontSize = 20.sp) }
+                TextButton(onClick = { vaiAlMese(1) }) { Text("›", fontSize = 20.sp) }
             }
             val entrate = giorni.values.sumOf { it.entrate }
             val uscite = giorni.values.sumOf { it.uscite }
