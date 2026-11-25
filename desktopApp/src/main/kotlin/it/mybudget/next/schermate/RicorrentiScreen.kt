@@ -140,15 +140,7 @@ fun RicorrentiScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onChiudi) { Text("‹  Home") }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Spese e Pagamenti Ricorrenti",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Spacer(Modifier.width(1.dp))
 
                 Button(onClick = { nuovaRicorrenza = true }) {
                     Text("+  Nuovo Pagamento Ricorrente")
@@ -197,8 +189,8 @@ fun RicorrentiScreen(
 
                         Card(
                             Modifier.fillMaxWidth().clickable { modificaRicorrenza = r },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(16.dp),
@@ -292,7 +284,7 @@ private fun DialogoRicorrenza(
     Dialog(onDismissRequest = onChiudi) {
         Card(
             Modifier.widthIn(min = 440.dp, max = 500.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             Column(Modifier.padding(24.dp)) {
                 Text(

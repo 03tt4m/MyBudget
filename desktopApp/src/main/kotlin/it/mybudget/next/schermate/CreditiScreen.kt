@@ -125,15 +125,7 @@ fun CreditiScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onChiudi) { Text("‹  Home") }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Crediti, Debiti e Rimborsi",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Spacer(Modifier.width(1.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Totale da farsi rimborsare: ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -265,8 +257,8 @@ fun CreditiScreen(
                         items(crediti, key = { it.id }) { c ->
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(16.dp),
@@ -352,7 +344,7 @@ private fun DialogoRegistraRimborso(
     }
 
     Dialog(onDismissRequest = onChiudi) {
-        Card(Modifier.widthIn(min = 400.dp, max = 480.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.widthIn(min = 400.dp, max = 480.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(24.dp)) {
                 Text("Registra rimborso", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(

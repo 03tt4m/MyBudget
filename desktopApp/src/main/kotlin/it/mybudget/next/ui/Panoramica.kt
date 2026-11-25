@@ -257,16 +257,7 @@ private fun BarraPeriodo(
     oggi: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.OutlinedIconButton(onClick = { indietro?.invoke() }, enabled = indietro != null) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo precedente")
-            }
-            Text(nome, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
-            androidx.compose.material3.OutlinedIconButton(onClick = { avanti?.invoke() }, enabled = avanti != null) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo successivo")
-            }
-            if (oggi != null) TextButton(onClick = oggi) { Text("Torna a oggi") }
-        }
+        NavigazionePeriodo(nome, indietro, avanti, oggi, Modifier.weight(1f))
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(Period.WEEK, Period.MONTH, Period.QUARTER, Period.YEAR).forEach { p ->

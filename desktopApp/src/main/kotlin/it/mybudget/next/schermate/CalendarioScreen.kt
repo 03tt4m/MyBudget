@@ -64,17 +64,12 @@ fun CalendarioScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onChiudi) { Text("‹  Home") }
-                Spacer(Modifier.width(12.dp))
-                Text("Calendario", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { mese = mese.sposta(-1, dataOggi) }) { Text("‹", fontSize = 20.sp) }
-                Text(
-                    meseBreve(mese.primo).replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                it.mybudget.next.ui.NavigazionePeriodo(
+                    nome = meseBreve(mese.primo).replaceFirstChar { it.uppercase() },
+                    indietro = { mese = mese.sposta(-1, dataOggi) },
+                    avanti = { mese = mese.sposta(1, dataOggi) },
+                    oggi = if (mese.primo != MeseCalendario.di(dataOggi).primo) ({ mese = MeseCalendario.di(dataOggi) }) else null,
                 )
-                TextButton(onClick = { mese = mese.sposta(1, dataOggi) }) { Text("›", fontSize = 20.sp) }
-                TextButton(onClick = { mese = MeseCalendario.di(dataOggi) }) { Text("Oggi") }
             }
             TotaliMese(giorni, Modifier.padding(horizontal = 36.dp), disposizione = Arrangement.spacedBy(28.dp))
             Spacer(Modifier.height(10.dp))

@@ -145,15 +145,6 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onChiudi) { Text("‹  Home") }
-                Text("Esporta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(80.dp))
-            }
-            HorizontalDivider()
 
             Column(
                 Modifier.fillMaxSize()

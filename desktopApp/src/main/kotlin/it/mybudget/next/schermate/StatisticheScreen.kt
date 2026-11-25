@@ -211,19 +211,9 @@ fun StatisticheScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = onChiudi) { Text("‹  Home") }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Statistiche",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
+                            Spacer(Modifier.width(1.dp))
                             Button(onClick = ::copiaReportNegliAppunti) {
-                                Text("📋 Copia Report", maxLines = 1, softWrap = false)
+                                Text("Copia report", maxLines = 1, softWrap = false)
                             }
                         }
                         Row(
@@ -259,17 +249,7 @@ fun StatisticheScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = onChiudi) { Text("‹  Home") }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                "Statistiche e Analisi Finanziaria",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                        Spacer(Modifier.width(1.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             TipoPeriodoStats.entries.forEach { p ->
@@ -296,7 +276,7 @@ fun StatisticheScreen(
 
                             Spacer(Modifier.width(12.dp))
                             Button(onClick = ::copiaReportNegliAppunti) {
-                                Text("📋 Copia Report", maxLines = 1, softWrap = false)
+                                Text("Copia report", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -443,7 +423,7 @@ fun StatisticheScreen(
                             TipoPeriodoStats.PERSONALIZZATO -> {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(onClick = { mostraDialogoIntervallo = true }) {
-                                        Text("📅 Scegli date…")
+                                        Text("Scegli le date…")
                                     }
                                     Text(
                                         "${dataItaliana(range.from)} – ${dataItaliana(range.to)}",
@@ -524,8 +504,8 @@ fun StatisticheScreen(
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text(
@@ -580,8 +560,8 @@ fun StatisticheScreen(
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text("Necessarie, discrezionali, risparmio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -644,12 +624,12 @@ fun StatisticheScreen(
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text("Andamento Storico Entrate vs Uscite (12 Mesi)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("Verde: Entrate · Rosso: Uscite", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Entrate e uscite di ogni mese", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.height(24.dp))
 
                                     if (trends.isEmpty()) {
@@ -666,8 +646,8 @@ fun StatisticheScreen(
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text("Tabella Mensile Storica", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -704,8 +684,8 @@ fun StatisticheScreen(
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
                                     Text("Movimenti di Spesa più Consistenti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -851,8 +831,8 @@ private fun CardKpiDesktop(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(
@@ -909,8 +889,8 @@ private fun CardKpiDesktop(
 private fun CardConfrontoMoMDesktop(kpis: StatsKpis, periodo: String) {
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
