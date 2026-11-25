@@ -5,6 +5,7 @@ import it.mybudget.ui.*
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -80,7 +81,7 @@ class InterfacciaTest {
     @Test
     fun `la panoramica mostra gli indicatori e gli ultimi movimenti`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite del mese").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithContentDescription("Periodo precedente").fetchSemanticsNodes().isNotEmpty() }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
         kotlin.test.assertTrue(onAllNodesWithText("35,40 €").fetchSemanticsNodes().isNotEmpty())
         onNodeWithText("Spesa Conad").performScrollTo().performClick()

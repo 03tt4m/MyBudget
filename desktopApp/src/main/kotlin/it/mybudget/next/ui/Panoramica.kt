@@ -2,6 +2,8 @@ package it.mybudget.next.ui
 
 import it.mybudget.ui.titolo
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import it.mybudget.core.category.ObiettivoCategoria
 import it.mybudget.core.category.PianoCategorieService
 import it.mybudget.core.category.TipoSpesa
@@ -53,6 +55,9 @@ import it.mybudget.core.home.CategorySlice
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.home.Period
+import it.mybudget.core.home.PeriodSelection
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
 import it.mybudget.core.home.variazione
@@ -75,13 +80,14 @@ import kotlinx.datetime.plus
  * altri due per riga. Quelli non [predefinito] si accendono a mano.
  */
 enum class RiquadroPanoramica(val titolo: String, val predefinito: Boolean = true) {
-    INDICATORI("Indicatori del mese"),
-    ENTRATE_USCITE("Entrate e uscite"),
+    INDICATORI("Indicatori del periodo"),
     CATEGORIE("Dove vanno i soldi"),
-    ANDAMENTO("Liquidità e patrimonio"),
-    ULTIMI_MOVIMENTI("Ultimi movimenti"),
-    TIPI_SPESA("Necessarie, discrezionali, risparmio", predefinito = false),
-    OBIETTIVI("Obiettivi delle categorie", predefinito = false);
+    TIPI_SPESA("Necessarie, discrezionali, risparmio"),
+    ULTIMI_MOVIMENTI("Movimenti del periodo"),
+    OBIETTIVI("Obiettivi delle categorie"),
+    // Lo storico dei mesi resta disponibile, ma all'avvio si guarda il periodo.
+    ENTRATE_USCITE("Entrate e uscite, ultimi sei mesi", predefinito = false),
+    ANDAMENTO("Liquidità e patrimonio, ultimo anno", predefinito = false);
 
     companion object {
         val predefiniti: List<RiquadroPanoramica> get() = entries.filter { it.predefinito }
@@ -92,43 +98,60 @@ enum class RiquadroPanoramica(val titolo: String, val predefinito: Boolean = tru
 data class MeseGrafico(val primo: LocalDate, val entrate: Long, val uscite: Long)
 
 /**
- * I numeri della panoramica, calcolati sulla fotografia in memoria.
+ * I numeri della panoramica per il periodo guardato, calcolati sulla
+ * fotografia in memoria.
  *
- * Il confronto col mese scorso si fa allo stesso punto del mese: a meta'
- * novembre, "meta' ottobre" e non "ottobre intero", altrimenti ogni mese
- * sembrerebbe migliore del precedente fino all'ultima settimana.
+ * Il periodo in corso si ferma a oggi (un movimento programmato non e'
+ * ancora successo) e si confronta con lo stesso punto del periodo prima: a
+ * meta' novembre, "meta' ottobre" e non "ottobre intero", altrimenti ogni
+ * mese sembrerebbe migliore del precedente fino all'ultima settimana. Un
+ * periodo gia' finito si confronta con il precedente intero.
  */
 data class DatiPanoramica(
-    val mese: HomeSummary,
-    val mesePrimaStessoPunto: HomeSummary,
-    val nomeMesePrima: String,
+    val periodo: HomeSummary,
+    /** Nullo quando un prima non c'e' (tutti i tempi). */
+    val primaStessoPunto: HomeSummary?,
+    val nomePeriodo: String,
+    val nomePrima: String?,
     val mesi: List<MeseGrafico>,
     val ultimi: List<TxnRow>,
 ) {
-    val variazioneUscite: Int? get() = variazione(mese.expense, mesePrimaStessoPunto.expense)
-    val variazioneEntrate: Int? get() = variazione(mese.income, mesePrimaStessoPunto.income)
+    val variazioneUscite: Int? get() = primaStessoPunto?.let { variazione(periodo.expense, it.expense) }
+    val variazioneEntrate: Int? get() = primaStessoPunto?.let { variazione(periodo.income, it.income) }
 
-    /** Quanto delle entrate del mese resta, in percentuale; nullo senza entrate. */
-    val tassoRisparmio: Int? get() = if (mese.income <= 0) null else ((mese.income - mese.expense) * 100 / mese.income).toInt()
+    /** Quanto delle entrate del periodo resta, in percentuale; nullo senza entrate. */
+    val tassoRisparmio: Int? get() = if (periodo.income <= 0) null else ((periodo.income - periodo.expense) * 100 / periodo.income).toInt()
 
     companion object {
-        fun da(snapshot: Snapshot, oggi: LocalDate, mesiGrafico: Int = 6, quantiUltimi: Int = 8): DatiPanoramica {
-            val questo = Period.MONTH.range(oggi)
-            val prima = Period.MONTH.range(oggi, -1)
-            val giorniTrascorsi = oggi.day - 1
-            val primaStessoPunto = DateRange(prima.from, minOf(prima.to, prima.from.plus(DatePeriod(days = giorniTrascorsi))))
+        fun da(
+            snapshot: Snapshot,
+            oggi: LocalDate,
+            selezione: PeriodSelection = PeriodSelection.Calendar(Period.MONTH),
+            mesiGrafico: Int = 6,
+            quantiUltimi: Int = 8,
+        ): DatiPanoramica {
+            val intero = selezione.range(oggi)
+            val fino = minOf(intero.to, oggi)
+            val guardato = DateRange(intero.from, maxOf(intero.from, fino))
+            val precedente = selezione.previous(oggi)
+            val primaStessoPunto = precedente?.range(oggi)?.let { prima ->
+                if (oggi in intero) {
+                    val giorni = guardato.to.toEpochDays() - guardato.from.toEpochDays()
+                    DateRange(prima.from, minOf(prima.to, prima.from.plus(DatePeriod(days = giorni.toInt()))))
+                } else prima
+            }
             val mesi = (mesiGrafico - 1 downTo 0).map { indietro ->
-                val r = Period.MONTH.range(oggi, -indietro)
+                val r = Period.MONTH.range(guardato.to, -indietro)
                 val s = snapshot.riepilogo(r)
                 MeseGrafico(r.from, s.income, s.expense)
             }
-            // Fino a oggi: un movimento programmato per la settimana prossima non e' "ultimo".
-            val ultimi = snapshot.movimenti(DateRange(oggi.minus(DatePeriod(months = 3)), oggi), includeTransfers = true)
+            val ultimi = snapshot.movimenti(guardato, includeTransfers = true)
                 .sortedByDescending { it.date }.take(quantiUltimi)
             return DatiPanoramica(
-                mese = snapshot.riepilogo(DateRange(questo.from, oggi)),
-                mesePrimaStessoPunto = snapshot.riepilogo(primaStessoPunto),
-                nomeMesePrima = Period.mese(prima.from.month.ordinal + 1),
+                periodo = snapshot.riepilogo(guardato),
+                primaStessoPunto = primaStessoPunto?.let { snapshot.riepilogo(it) },
+                nomePeriodo = selezione.describe(oggi),
+                nomePrima = precedente?.describe(oggi),
                 mesi = mesi,
                 ultimi = ultimi,
             )
@@ -144,6 +167,8 @@ data class DatiPanoramica(
 fun Panoramica(
     store: LedgerStore,
     riquadri: List<RiquadroPanoramica> = RiquadroPanoramica.predefiniti,
+    /** Il periodo da cui si parte all'apertura; le frecce lo spostano. */
+    periodoIniziale: Period = Period.MONTH,
     /** Per tipi di spesa e obiettivi; senza, quei riquadri restano vuoti. */
     piani: PianoCategorieService? = null,
     onApriMovimento: (String) -> Unit,
@@ -152,11 +177,13 @@ fun Panoramica(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val dataOggi = remember { oggi() }
-    val dati = remember(snapshot) { DatiPanoramica.da(snapshot, dataOggi) }
+    var selezione by remember(periodoIniziale) { mutableStateOf(PeriodSelection.Calendar(periodoIniziale)) }
+    val dati = remember(snapshot, selezione) { DatiPanoramica.da(snapshot, dataOggi, selezione) }
+    val intervallo = remember(selezione) { selezione.range(dataOggi) }
     val andamento by produceState(emptyList<PatrimonioPunto>(), snapshot) { value = store.andamento(dataOggi, mesi = 12) }
-    val tipi by produceState(emptyMap<TipoSpesa?, Long>(), snapshot, piani) {
+    val tipi by produceState(emptyMap<TipoSpesa?, Long>(), snapshot, piani, intervallo) {
         if (piani != null && RiquadroPanoramica.TIPI_SPESA in riquadri)
-            value = withContext(Dispatchers.IO) { piani.ripartizione(Period.MONTH.range(dataOggi)) }
+            value = withContext(Dispatchers.IO) { piani.ripartizione(intervallo) }
     }
     val obiettivi by produceState(emptyList<ObiettivoCategoria>(), snapshot, piani) {
         if (piani != null && RiquadroPanoramica.OBIETTIVI in riquadri)
@@ -170,7 +197,7 @@ fun Panoramica(
         RiquadroPanoramica.INDICATORI -> Indicatori(dati, snapshot, simbolo, modifier)
         RiquadroPanoramica.ENTRATE_USCITE -> Scheda(r.titolo, modifier) { GraficoMesi(dati.mesi, simbolo) }
         RiquadroPanoramica.CATEGORIE -> Scheda(r.titolo, modifier, azione = "Dettaglio" to onVaiACategorie) {
-            BarreCategorie(dati.mese.expenseByCategory, dati.mese.expense, simbolo)
+            BarreCategorie(dati.periodo.expenseByCategory, dati.periodo.expense, simbolo)
         }
         RiquadroPanoramica.ANDAMENTO -> Scheda(r.titolo, modifier) {
             if (andamento.size >= 2) {
@@ -195,6 +222,12 @@ fun Panoramica(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        BarraPeriodo(
+            nome = dati.nomePeriodo,
+            indietro = if (selezione.supportsNavigation) ({ selezione = selezione.shifted(-1, dataOggi) }) else null,
+            avanti = if (selezione.canGoForward(dataOggi)) ({ selezione = selezione.shifted(1, dataOggi) }) else null,
+            oggi = if (selezione.offset != 0) ({ selezione = selezione.copy(offset = 0) }) else null,
+        )
         val (pieni, affiancati) = riquadri.partition { it == RiquadroPanoramica.INDICATORI }
         pieni.forEach { riquadro(it, Modifier.fillMaxWidth()) }
         affiancati.chunked(2).forEach { coppia ->
@@ -208,9 +241,24 @@ fun Panoramica(
 
 // --------------------------------------------------------------- riquadri
 
+/** Il nome del periodo guardato, grande, con le frecce per spostarsi. */
+@Composable
+private fun BarraPeriodo(nome: String, indietro: (() -> Unit)?, avanti: (() -> Unit)?, oggi: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.IconButton(onClick = { indietro?.invoke() }, enabled = indietro != null) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo precedente")
+        }
+        Text(nome, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        androidx.compose.material3.IconButton(onClick = { avanti?.invoke() }, enabled = avanti != null) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo successivo")
+        }
+        if (oggi != null) TextButton(onClick = oggi) { Text("Torna a oggi") }
+    }
+}
+
 @Composable
 private fun Indicatori(dati: DatiPanoramica, snapshot: Snapshot, simbolo: String, modifier: Modifier) {
-    val mese = dati.mese
+    val mese = dati.periodo
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Indicatore(
             "Liquidità", importo(snapshot.panoramica?.liquidity ?: 0, simbolo = simbolo),
@@ -218,24 +266,25 @@ private fun Indicatori(dati: DatiPanoramica, snapshot: Snapshot, simbolo: String
             Modifier.weight(1f),
         )
         Indicatore(
-            "Entrate del mese", importo(mese.income, simbolo = simbolo),
-            nota = confronto(dati.variazioneEntrate, dati.nomeMesePrima, piuEBene = true),
+            "Entrate", importo(mese.income, simbolo = simbolo),
+            nota = confronto(dati.variazioneEntrate, dati.nomePrima, piuEBene = true),
             Modifier.weight(1f), colore = MaterialTheme.soldi.entrata,
         )
         Indicatore(
-            "Uscite del mese", importo(mese.expense, simbolo = simbolo),
-            nota = confronto(dati.variazioneUscite, dati.nomeMesePrima, piuEBene = false),
+            "Uscite", importo(mese.expense, simbolo = simbolo),
+            nota = confronto(dati.variazioneUscite, dati.nomePrima, piuEBene = false),
             Modifier.weight(1f), colore = MaterialTheme.soldi.uscita,
         )
         Indicatore(
             "Risparmio", importoConSegno(mese.balance, simbolo = simbolo),
-            nota = dati.tassoRisparmio?.let { "$it% delle entrate" } ?: "Nessuna entrata nel mese",
+            nota = dati.tassoRisparmio?.let { "$it% delle entrate" } ?: "Nessuna entrata nel periodo",
             Modifier.weight(1f), colore = if (mese.balance >= 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
         )
     }
 }
 
-private fun confronto(percento: Int?, mesePrima: String, piuEBene: Boolean): String = when {
+private fun confronto(percento: Int?, mesePrima: String?, piuEBene: Boolean): String? = when {
+    mesePrima == null -> null
     percento == null -> "Niente allo stesso punto di $mesePrima"
     percento == 0 -> "Come a $mesePrima"
     else -> (if (percento > 0) "+" else "") + "$percento% rispetto a $mesePrima"

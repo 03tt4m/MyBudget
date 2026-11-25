@@ -4,6 +4,7 @@ import it.mybudget.ui.*
 
 import androidx.compose.ui.graphics.Color
 import it.mybudget.next.ui.RiquadroPanoramica
+import it.mybudget.core.home.Period
 import java.io.File
 import java.io.StringReader
 import java.util.Properties
@@ -62,6 +63,14 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
         get() = props.getProperty("colore", COLORI.first().hex).takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(v) {
             props.setProperty("colore", v)
+            salva()
+        }
+
+    /** Il periodo su cui si apre la Panoramica. */
+    var periodoHome: Period
+        get() = Period.entries.firstOrNull { it.name == props.getProperty("home_periodo") } ?: Period.MONTH
+        set(v) {
+            props.setProperty("home_periodo", v.name)
             salva()
         }
 

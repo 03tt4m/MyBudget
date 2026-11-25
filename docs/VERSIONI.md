@@ -106,6 +106,12 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   (tabella `category_plan`, migrazione 9): le versioni 1.x scrivono le
   categorie come documenti interi e cancellerebbero campi aggiunti lì.
   Richiede le regole Firestore aggiornate (`firestore.rules`).
+- **Windows, Panoramica sul periodo**: si apre sul periodo scelto in
+  Impostazioni > Aspetto (mese in corso se non si sceglie) e le frecce lo
+  spostano. Indicatori, categorie, tipi di spesa e movimenti sono quelli del
+  periodo; il confronto è con lo stesso punto del periodo prima (intero se
+  il periodo è finito). I grafici storici (sei mesi, ultimo anno) restano
+  come riquadri da accendere.
 - **Home componibile**. Windows: in Impostazioni > Aspetto si scelgono i
   riquadri della Panoramica e il loro ordine; due nuovi, spenti all'inizio:
   "Necessarie, discrezionali, risparmio" del mese e gli obiettivi delle

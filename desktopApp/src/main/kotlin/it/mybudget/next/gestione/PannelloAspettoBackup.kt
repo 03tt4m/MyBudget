@@ -58,22 +58,34 @@ import it.mybudget.next.ui.RiquadroPanoramica
 import it.mybudget.ui.RegolaComposizione
 import java.io.File
 
-/** Tema e colore dell'app. */
+/** Tema e colore dell'app, e come si apre la Panoramica. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onModificato: () -> Unit) {
     var temaScelto by remember { mutableStateOf(preferenze.tema) }
     var coloreDiSistema by remember { mutableStateOf(preferenze.coloreDiSistema) }
     var coloreScelto by remember { mutableStateOf(preferenze.colore) }
     var riquadri by remember { mutableStateOf(preferenze.riquadriHome) }
+    var periodoHome by remember { mutableStateOf(preferenze.periodoHome) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item {
             Text("Panoramica", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Quali riquadri si vedono nella prima pagina e in che ordine.",
+                "Il periodo da cui parte la prima pagina, quali riquadri si vedono e in che ordine.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                it.mybudget.core.home.Period.entries.forEach { p ->
+                    androidx.compose.material3.FilterChip(
+                        selected = p == periodoHome,
+                        onClick = { periodoHome = p; preferenze.periodoHome = p },
+                        label = { Text(p.label) },
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.widthIn(max = 520.dp)) {
                 RegolaComposizione(RiquadroPanoramica.entries, { it.titolo }, riquadri, riordinabile = true) {

@@ -175,6 +175,7 @@ fun Guscio(
                         ) else Panoramica(
                             store = contenitore.store,
                             riquadri = preferenze.riquadriHome,
+                            periodoIniziale = preferenze.periodoHome,
                             piani = contenitore.piani,
                             onApriMovimento = apriMovimento,
                             onVaiAMovimenti = { voce = SezioneMenu.MOVIMENTI },
