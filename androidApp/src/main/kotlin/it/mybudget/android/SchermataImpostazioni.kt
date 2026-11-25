@@ -106,7 +106,7 @@ enum class PaginaImpostazioni(val titolo: String, val descrizione: String) {
     ACCOUNT("Account e sincronizzazione", "Accesso con Google, sincronizzazione con il cloud"),
     ASPETTO("Aspetto", "Tema, colore, AMOLED"),
     NOTIFICHE("Notifiche", "Permesso e avvisi, uno per uno"),
-    SICUREZZA("Sicurezza", "Blocco con impronta o PIN"),
+    SICUREZZA("Sicurezza", "Blocco con impronta o PIN, app recenti, importi nelle notifiche"),
     MOVIMENTI("Movimenti e home", "Da cosa si parte, conto predefinito, saldo della home"),
     DATI("Dati e backup", "Backup e ripristino JSON, snapshot automatici"),
     AVANZATE("Avanzate", "Verifica con il cloud, ripulitura, svuota tutto"),
@@ -921,6 +921,27 @@ fun SchermataImpostazioni(
                             )
                         }
 
+                        if (acceso && stato == StatoBlocco.DISPONIBILE) {
+                            Spacer(Modifier.height(4.dp))
+                            RigaTendina(
+                                etichetta = "Richiedi di nuovo dopo",
+                                scelto = remember(revisione) { preferenze.graziaBlocco },
+                                voci = listOf(0, 30, 60, 300),
+                                nome = {
+                                    when (it) {
+                                        0 -> "Subito"
+                                        60 -> "1 minuto"
+                                        300 -> "5 minuti"
+                                        else -> "$it secondi"
+                                    }
+                                },
+                                onScegli = { preferenze.graziaBlocco = it; cambiata() },
+                                nota = "Quanto puoi stare fuori dall'app (selettore file, un messaggio) " +
+                                    "prima che chieda di nuovo l'impronta.",
+                                compatta = true,
+                            )
+                        }
+
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Tiene fuori chi ha il telefono in mano, non chi sa dove cercare: " +
@@ -928,6 +949,30 @@ fun SchermataImpostazioni(
                                 "decisione a parte che non è ancora stata presa.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (pagina == PaginaImpostazioni.SICUREZZA) item {
+                Spacer(Modifier.height(10.dp))
+                Sezione("Riservatezza")
+                Card(Modifier.fillMaxWidth()) {
+                    Column {
+                        SpuntaConNota(
+                            titolo = "Nascondi dalle app recenti",
+                            nota = "Nella schermata delle app aperte MyBudget appare vuota, " +
+                                "e gli screenshot dell'app vengono bloccati.",
+                            valore = remember(revisione) { preferenze.schermoProtetto },
+                            onCambia = { preferenze.schermoProtetto = it; cambiata() },
+                        )
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        SpuntaConNota(
+                            titolo = "Nascondi gli importi nelle notifiche",
+                            nota = "Gli avvisi dicono \"••• €\" al posto delle cifre: " +
+                                "la schermata di blocco la vede chiunque.",
+                            valore = remember(revisione) { preferenze.nascondiImporti },
+                            onCambia = { preferenze.nascondiImporti = it; cambiata() },
                         )
                     }
                 }

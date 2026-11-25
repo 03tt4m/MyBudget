@@ -91,6 +91,12 @@ class MainActivity : FragmentActivity() {
             val tema = remember(revisionePreferenze) { preferenze.tema }
             val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
             val colore = remember(revisionePreferenze) { preferenze.colore }
+            // Niente anteprima nelle app recenti e niente screenshot, se richiesto.
+            val protetto = remember(revisionePreferenze) { preferenze.schermoProtetto }
+            androidx.compose.runtime.LaunchedEffect(protetto) {
+                if (protetto) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
 
             MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
                 Surface(Modifier.fillMaxSize()) {
@@ -103,6 +109,7 @@ class MainActivity : FragmentActivity() {
                         // blocco quando l'app e' partita, e non deve cambiare
                         // sotto i piedi quando lo si accende dalle impostazioni.
                         attivoAllAvvio = remember { preferenze.bloccoConImpronta },
+                        graziaSecondi = remember(revisionePreferenze) { preferenze.graziaBlocco },
                     ) {
                         // Le migliaia di scritture di un giro di sincronizzazione
                         // diventano una rilettura sola.
