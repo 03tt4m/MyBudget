@@ -17,7 +17,8 @@ on:
   push:
     tags: ["v*"]
     branches: ["**"]
-    paths: ["RELEASE"]
+    # Anche il workflow stesso: correggerlo ripubblica la versione in RELEASE.
+    paths: ["RELEASE", ".github/workflows/release.yml"]
 
 permissions:
   contents: write
@@ -62,7 +63,7 @@ jobs:
           printf '%s\n' "$GS" > androidApp/google-services.json
           printf '%s\n' "$SP" > secrets.properties
       - name: APK firmato
-        run: ./gradlew --no-daemon :androidApp:assembleRelease
+        run: sh ./gradlew --no-daemon :androidApp:assembleRelease
       - name: Rinomina
         run: |
           mkdir out
@@ -93,7 +94,7 @@ jobs:
           echo '{}' > androidApp/google-services.json
       - name: Installer EXE
         shell: bash
-        run: ./gradlew --no-daemon :desktopApp:packageExe
+        run: sh ./gradlew --no-daemon :desktopApp:packageExe
       - name: Rinomina
         shell: bash
         run: |
