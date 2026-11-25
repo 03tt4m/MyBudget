@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,6 +100,17 @@ import kotlinx.datetime.LocalDate
  * e' dentro il conto, ed era la stessa. Due interruttori per la stessa cosa
  * sono il modo piu' rapido di non sapere piu' quale dei due valga.
  */
+/** Le pagine delle impostazioni: una per argomento, invece di un'unica pagina lunghissima. */
+enum class PaginaImpostazioni(val titolo: String, val descrizione: String) {
+    ACCOUNT("Account e sincronizzazione", "Accesso con Google, sincronizzazione con il cloud"),
+    ASPETTO("Aspetto", "Tema, colore, AMOLED"),
+    NOTIFICHE("Notifiche", "Permesso e avvisi, uno per uno"),
+    SICUREZZA("Sicurezza", "Blocco con impronta o PIN"),
+    MOVIMENTI("Movimenti e home", "Da cosa si parte, conto predefinito, saldo della home"),
+    DATI("Dati e backup", "Backup e ripristino JSON, snapshot automatici"),
+    AVANZATE("Avanzate", "Verifica con il cloud, ripulitura, svuota tutto"),
+}
+
 @Composable
 fun SchermataImpostazioni(
     conti: AccountService,
@@ -145,6 +158,10 @@ fun SchermataImpostazioni(
 ) {
     val contesto = LocalContext.current
     val scope = rememberCoroutineScope()
+    // La pagina aperta, o nulla per l'indice. Per nome: sopravvive alla rotazione.
+    var nomePagina by rememberSaveable { mutableStateOf<String?>(null) }
+    val pagina = nomePagina?.let { PaginaImpostazioni.valueOf(it) }
+    BackHandler(enabled = pagina != null) { nomePagina = null }
     var confermaSvuota by remember { mutableStateOf(false) }
     var confermaRipulituraCloud by remember { mutableStateOf(false) }
     var confermaUscita by remember { mutableStateOf(false) }
@@ -517,14 +534,30 @@ fun SchermataImpostazioni(
     }
 
     Column(Modifier.fillMaxSize()) {
-        BarraSuperiore(titolo = "Impostazioni", onApriMenu = onApriMenu)
+        BarraSuperiore(titolo = pagina?.titolo ?: "Impostazioni", onApriMenu = onApriMenu)
 
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
+            if (pagina == null) {
+                items(PaginaImpostazioni.entries) { voce ->
+                    Card(Modifier.fillMaxWidth().clickable { nomePagina = voce.name }) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(voce.titolo, fontWeight = FontWeight.Medium)
+                            Text(
+                                voce.descrizione,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                item { TextButton(onClick = { nomePagina = null }) { Text("‹  Impostazioni") } }
+            }
+            if (pagina == PaginaImpostazioni.ACCOUNT) item {
                 Sezione("Account")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
@@ -575,7 +608,7 @@ fun SchermataImpostazioni(
             // Aspetto e colore erano due sezioni con lo stesso oggetto - come si
             // vede l'app - e la seconda cambiava altezza da sola quando si
             // passava al colore scelto a mano, facendo saltare la pagina.
-            item {
+            if (pagina == PaginaImpostazioni.ASPETTO) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Aspetto")
                 Card(Modifier.fillMaxWidth()) {
@@ -619,7 +652,7 @@ fun SchermataImpostazioni(
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.ACCOUNT) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Sincronizzazione")
                 Card(Modifier.fillMaxWidth()) {
@@ -809,58 +842,12 @@ fun SchermataImpostazioni(
                                 )
                             }
 
-                            if (onVerifica != null) {
-                                Spacer(Modifier.height(12.dp))
-                                HorizontalDivider()
-                                Spacer(Modifier.height(8.dp))
-                                PannelloVerifica(onVerifica)
-                            }
-
-                            Spacer(Modifier.height(12.dp))
-                            HorizontalDivider()
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Manutenzione Cloud",
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Se hai modifiche bloccate o devi collegare un nuovo dispositivo, " +
-                                    "puoi ripulire la coda e caricare uno snapshot pulito con solo i dati attuali.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            if (ripulituraInCorso) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        "Ripulitura cloud in corso…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            } else {
-                                OutlinedButton(onClick = { confermaRipulituraCloud = true }) {
-                                    Text("Ripulisci Cloud e riparti da pulito")
-                                }
-                            }
-                            if (esitoRipulitura != null) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    esitoRipulitura,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (esitoRipulitura.startsWith("Errore")) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.primary,
-                                )
-                            }
                         }
                     }
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.SICUREZZA) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Sicurezza")
                 Card(Modifier.fillMaxWidth()) {
@@ -928,7 +915,7 @@ fun SchermataImpostazioni(
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.MOVIMENTI) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Da cosa si parte")
                 Card(Modifier.fillMaxWidth()) {
@@ -954,7 +941,7 @@ fun SchermataImpostazioni(
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.NOTIFICHE) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Promemoria")
                 if (!permesso) {
@@ -994,7 +981,7 @@ fun SchermataImpostazioni(
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.MOVIMENTI) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("Saldo della home")
                 Card(Modifier.fillMaxWidth()) {
@@ -1032,7 +1019,7 @@ fun SchermataImpostazioni(
                 }
             }
 
-            item {
+            if (pagina == PaginaImpostazioni.DATI) item {
                 Spacer(Modifier.height(10.dp))
                 Sezione("I tuoi dati (Backup & Ripristino)")
                 Card(Modifier.fillMaxWidth()) {
@@ -1103,6 +1090,57 @@ fun SchermataImpostazioni(
                             )
                         }
 
+                    }
+                }
+            }
+
+            if (pagina == PaginaImpostazioni.AVANZATE) item {
+                Sezione("Avanzate")
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        if (onVerifica != null) {
+                            PannelloVerifica(onVerifica)
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Manutenzione Cloud",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Se hai modifiche bloccate o devi collegare un nuovo dispositivo, " +
+                                "puoi ripulire la coda e caricare uno snapshot pulito con solo i dati attuali.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (ripulituraInCorso) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "Ripulitura cloud in corso…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(onClick = { confermaRipulituraCloud = true }) {
+                                Text("Ripulisci Cloud e riparti da pulito")
+                            }
+                        }
+                        if (esitoRipulitura != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                esitoRipulitura,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (esitoRipulitura.startsWith("Errore")) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         Spacer(Modifier.height(16.dp))
                         HorizontalDivider()
                         Spacer(Modifier.height(12.dp))
