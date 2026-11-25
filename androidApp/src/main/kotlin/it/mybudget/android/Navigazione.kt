@@ -95,16 +95,3 @@ fun BarraSuperiore(
     }
 }
 
-/** Importa: c'e' nel menu come su Windows; l'import di un CSV arriva con la 2.0. */
-@Composable
-fun SchermataImportaInArrivo(onIndietro: () -> Unit) {
-    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth()) {
-        BarraSuperiore(titolo = SezioneMenu.IMPORTA.titolo, onIndietro = onIndietro)
-        Text(
-            "Qui arriva l'import di un file CSV dalla banca, con la scelta delle colonne " +
-                "e il controllo dei movimenti gia' presenti.",
-            Modifier.padding(24.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}

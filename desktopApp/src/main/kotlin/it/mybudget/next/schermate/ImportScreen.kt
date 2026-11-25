@@ -66,6 +66,8 @@ import java.io.File
 @Composable
 fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var csv by remember { mutableStateOf<Pair<String, List<List<String>>>?>(null) }
+    var esitoCsv by remember { mutableStateOf<String?>(null) }
     var file by remember { mutableStateOf<File?>(null) }
     var lettura by remember { mutableStateOf<ParsedWorkbook?>(null) }
     var anteprima by remember { mutableStateOf<ImportPreview?>(null) }
@@ -98,6 +100,39 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
                 }
             inCorso = false
         }
+    }
+
+    fun scegliCsv() {
+        val dialogo = FileDialog(null as Frame?, "Scegli il CSV della banca", FileDialog.LOAD)
+        dialogo.setFilenameFilter { _, nome -> nome.endsWith(".csv", ignoreCase = true) || nome.endsWith(".txt", ignoreCase = true) }
+        dialogo.isVisible = true
+        val scelto = dialogo.file?.let { File(dialogo.directory, it) } ?: return
+        errore = null
+        esitoCsv = null
+        runCatching { it.mybudget.core.importer.leggiCsv(testoCsv(scelto.readBytes())) }
+            .onSuccess { celle ->
+                if (celle.isEmpty()) errore = "Il file e' vuoto." else csv = scelto.name to celle
+            }
+            .onFailure { errore = "Non e' stato possibile leggere il file: ${it.message}" }
+    }
+
+    csv?.let { (nome, celle) ->
+        val conti = remember { container.conti.overview().all.filterNot { it.closed }.map { ContoImport(it.id, it.name, it.currency) } }
+        val uscite = remember { categorieImport(container.categorie.tree(it.mybudget.core.model.CategoryKind.EXPENSE, includeArchived = false)) }
+        val entrate = remember { categorieImport(container.categorie.tree(it.mybudget.core.model.CategoryKind.INCOME, includeArchived = false)) }
+        val servizio = remember { it.mybudget.core.importer.ImportCsvService(container.db, container.ledgerId, container.transazioni, container.suggerimenti) }
+        ImportaCsv(
+            nomeFile = nome, celle = celle, conti = conti,
+            categorieUscite = uscite, categorieEntrate = entrate, servizio = servizio,
+            onImportato = { e ->
+                container.store.invalida()
+                esitoCsv = "Importati ${e.importati} movimenti da $nome." +
+                    if (e.problemi.isEmpty()) "" else " Non importati: " + e.problemi.take(5).joinToString("; ") + if (e.problemi.size > 5) "…" else ""
+                csv = null
+            },
+            onAnnulla = { csv = null },
+        )
+        return
     }
 
     fun conferma() {
@@ -147,7 +182,7 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
             ) {
                 Column {
                     Text(
-                        "Importa lo storico",
+                        "Importa movimenti",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -163,7 +198,10 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { scegliFile() }, enabled = !inCorso) {
-                    Text(if (file == null) "Scegli il file..." else "Scegli un altro file...")
+                    Text(if (file == null) "Export dell'app precedente (.xlsx)" else "Scegli un altro file...")
+                }
+                OutlinedButton(onClick = { scegliCsv() }, enabled = !inCorso) {
+                    Text("CSV della banca")
                 }
                 if (anteprima != null && esito == null) {
                     Button(onClick = { conferma() }, enabled = !inCorso) {
@@ -186,6 +224,11 @@ fun ImportScreen(container: Contenitore, onChiudi: () -> Unit) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Text("Un attimo...", style = MaterialTheme.typography.bodySmall)
                 }
+            }
+
+            esitoCsv?.let {
+                Spacer(Modifier.height(16.dp))
+                Riquadro(it, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
             }
 
             errore?.let {
@@ -322,4 +365,9 @@ private fun Riquadro(testo: String, sfondo: androidx.compose.ui.graphics.Color, 
     }
 }
 
-
+/** UTF-8 se il file lo e', altrimenti Windows-1252: molte banche esportano cosi'. */
+internal fun testoCsv(byte: ByteArray): String = try {
+    Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(byte)).toString()
+} catch (_: java.nio.charset.CharacterCodingException) {
+    String(byte, charset("windows-1252"))
+}

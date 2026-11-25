@@ -126,6 +126,16 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   accendono saldo, obiettivi, confronto col periodo prima, grafico per
   categoria e la barra per tipo di spesa. La scelta è del dispositivo
   (`leggiComposizione` in `:ui`): un riquadro tolto in futuro si salta.
+- **Import di un CSV della banca** (Android e Windows, menu Importa). Il
+  separatore, le virgolette e le colonne si riconoscono dai nomi e si
+  possono correggere: data (con il formato), descrizione, importo con il
+  segno oppure addebiti e accrediti separati. L'anteprima toglie la spunta
+  ai movimenti che sembrano già registrati (stesso conto, stesso importo,
+  data entro un giorno; ogni movimento ne copre uno solo, così due spese
+  uguali nello stesso giorno restano due). La categoria viene dalle note già
+  usate che compaiono nella descrizione; per le altre si sceglie una
+  categoria di ripiego, oppure restano fuori. File UTF-8 o Windows-1252.
+  Logica in `core/importer/ImportCsv.kt`, schermata comune `ImportaCsv` in `:ui`.
 
 ---
 ## v1.2.7 — 2026-09-10

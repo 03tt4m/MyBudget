@@ -549,8 +549,7 @@ private fun Root(
                 onApriTransazione = apriMovimento,
             )
 
-            // L'import di un CSV arriva con la 2.0 anche qui (passo 5).
-            SezioneMenu.IMPORTA -> SchermataImportaInArrivo(onIndietro = tornaIndietro)
+            SezioneMenu.IMPORTA -> SchermataImporta(container = container, onIndietro = tornaIndietro)
         }
         }
         BarraNavigazione(
