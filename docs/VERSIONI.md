@@ -72,6 +72,11 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   la data di oggi, seleziona, elimina), frecce per spostarsi, spazio per
   spuntare, Canc per eliminare. La griglia resta come "Inserimento rapido";
   la vecchia schermata Cerca è assorbita dalla tabella.
+- **Windows, Home con Panoramica**: indicatori del mese (liquidità, entrate,
+  uscite, risparmio; il confronto col mese scorso si ferma allo stesso giorno),
+  grafico entrate/uscite degli ultimi sei mesi, prime categorie di spesa,
+  andamento di liquidità e patrimonio, ultimi movimenti. La vista di prima
+  (spese ed entrate per categoria) è la scheda "Per categoria".
 
 ---
 ## v1.2.7 — 2026-09-10

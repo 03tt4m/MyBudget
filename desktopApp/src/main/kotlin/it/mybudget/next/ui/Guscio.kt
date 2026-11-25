@@ -88,6 +88,8 @@ fun Guscio(
     val statoGriglia = remember { StatoGriglia() }
     val statoElenco = remember { it.mybudget.next.movimenti.StatoElenco() }
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
+    /** Home: la panoramica, oppure l'analisi per categoria. */
+    var analisi by remember { mutableStateOf(false) }
 
     val aperto = editor
     if (aperto != null) {
@@ -158,14 +160,25 @@ fun Guscio(
                     onIndietro = tornaAllaHome,
                 )
                 when (voce) {
-                    SezioneMenu.HOME -> Home(
-                        store = contenitore.store,
-                        categorie = contenitore.categorie,
-                        transazioni = contenitore.transazioni,
-                        stato = statoHome,
-                        onApriTransazione = { apri(it) },
-                        onNuovo = { apri(null) },
-                    )
+                    SezioneMenu.HOME -> Column(Modifier.fillMaxSize()) {
+                        androidx.compose.material3.SecondaryTabRow(selectedTabIndex = if (analisi) 1 else 0, modifier = Modifier.width(360.dp)) {
+                            androidx.compose.material3.Tab(!analisi, { analisi = false }, text = { Text("Panoramica") })
+                            androidx.compose.material3.Tab(analisi, { analisi = true }, text = { Text("Per categoria") })
+                        }
+                        if (analisi) Home(
+                            store = contenitore.store,
+                            categorie = contenitore.categorie,
+                            transazioni = contenitore.transazioni,
+                            stato = statoHome,
+                            onApriTransazione = { apri(it) },
+                            onNuovo = { apri(null) },
+                        ) else Panoramica(
+                            store = contenitore.store,
+                            onApriMovimento = apriMovimento,
+                            onVaiAMovimenti = { voce = SezioneMenu.MOVIMENTI },
+                            onVaiACategorie = { analisi = true },
+                        )
+                    }
                     SezioneMenu.MOVIMENTI -> Movimenti(
                         contenitore = contenitore, statoElenco = statoElenco, statoGriglia = statoGriglia,
                         onApriMovimento = apriMovimento, onModificato = onModificato,

@@ -78,6 +78,16 @@ class InterfacciaTest {
     }
 
     @Test
+    fun `la panoramica mostra gli indicatori e gli ultimi movimenti`() = runComposeUiTest {
+        setContent { TemaMyBudget { GuscioDiProva(c) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite del mese").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
+        kotlin.test.assertTrue(onAllNodesWithText("35,40 €").fetchSemanticsNodes().isNotEmpty())
+        onNodeWithText("Spesa Conad").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Modifica movimento").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun `dalla home si passa alla griglia e si apre il giroconto`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
@@ -172,6 +182,8 @@ class InterfacciaTest {
     @Test
     fun `dalla home si spuntano piu' movimenti e si eliminano insieme`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Per categoria").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Per categoria").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Seleziona tutti (2)").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Seleziona tutti (2)").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Elimina (2)").fetchSemanticsNodes().isNotEmpty() }

@@ -649,7 +649,7 @@ private fun NumeroGrande(etichetta: String, valore: Long, valuta: String, simbol
 }
 
 @Composable
-private fun GraficoAndamento(punti: List<PatrimonioPunto>, tintaPatrimonio: Color, tintaLiquidita: Color, simbolo: String) {
+internal fun GraficoAndamento(punti: List<PatrimonioPunto>, tintaPatrimonio: Color, tintaLiquidita: Color, simbolo: String) {
     val valori = punti.map { it.netWorth } + punti.map { it.liquidity }
     val massimo = valori.max()
     val minimo = valori.min()
