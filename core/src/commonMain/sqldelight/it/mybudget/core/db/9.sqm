@@ -1,0 +1,17 @@
+-- MyBudget - migrazione 9 -> 10
+--
+-- Il piano delle categorie (2.0). Solo una tabella nuova (copia di
+-- docs/schema.sql): niente di quello che c'era cambia, ne' qui ne' su
+-- Firestore, dove viaggia nella collezione nuova `categoryPlans`.
+CREATE TABLE category_plan (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    category_id  TEXT    NOT NULL REFERENCES category(id),
+    spend_type   TEXT,
+    goal_amount  INTEGER,
+    goal_start   INTEGER,
+    goal_date    INTEGER,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);

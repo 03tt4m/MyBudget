@@ -27,7 +27,7 @@ import re
 SYNC_TABLES = [
     "account_type", "account", "category", "tag", "person",
     "txn", "txn_line", "claim", "claim_settlement", "recurrence",
-    "budget", "savings_goal", "txn_template", "notification_setting",
+    "budget", "savings_goal", "txn_template", "category_plan", "notification_setting",
 ]
 
 TIPI = ("TEXT", "INTEGER", "REAL", "BLOB")

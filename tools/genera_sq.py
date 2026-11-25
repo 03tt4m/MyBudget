@@ -50,7 +50,7 @@ GROUPS = [
     ("Claim",        ["claim", "claim_settlement"]),
     ("Valuation",    ["valuation"]),
     ("Recurrence",   ["recurrence"]),
-    ("Budget",       ["budget", "savings_goal"]),
+    ("Budget",       ["budget", "savings_goal", "category_plan"]),
     ("Template",     ["txn_template"]),
     ("Notification", ["notification_setting"]),
     ("Sync",         ["sync_outbox", "sync_state", "sync_ack", "sync_conflict", "sync_deferred", "device"]),
@@ -702,6 +702,9 @@ DELETE FROM recurrence WHERE ledger_id = :ledgerId;
 hardDeleteLedgerTemplates:
 DELETE FROM txn_template WHERE ledger_id = :ledgerId;
 
+hardDeleteLedgerCategoryPlans:
+DELETE FROM category_plan WHERE ledger_id = :ledgerId;
+
 hardDeleteLedgerTxnTags:
 DELETE FROM txn_tag WHERE txn_id IN (SELECT id FROM txn WHERE ledger_id = :ledgerId);
 
@@ -952,6 +955,23 @@ softDeleteRecurrence:
 UPDATE recurrence SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id;
 """,
     "Budget": """
+-- Il piano (tipo di spesa e obiettivo) di ogni categoria che ne ha uno.
+selectCategoryPlans:
+SELECT * FROM category_plan
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL;
+
+selectCategoryPlan:
+SELECT * FROM category_plan WHERE id = :id;
+
+-- Un piano per categoria, con lo stesso id: si scrive sempre per intero.
+upsertCategoryPlan:
+INSERT INTO category_plan VALUES ?
+ON CONFLICT(id) DO UPDATE SET
+    spend_type = excluded.spend_type, goal_amount = excluded.goal_amount,
+    goal_start = excluded.goal_start, goal_date = excluded.goal_date,
+    updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
+
 -- Anche quelli spenti: la schermata li elenca sotto, e uno spento che
 -- sparisse dall'elenco si potrebbe solo ricreare da capo.
 selectBudgets:
