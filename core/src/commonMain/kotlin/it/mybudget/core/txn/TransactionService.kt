@@ -194,6 +194,22 @@ class TransactionService(
         }
     }
 
+    /**
+     * Aggiunge dei tag a piu' movimenti in una volta. Solo aggiunge: i tag che
+     * i movimenti avevano gia' restano. Restituisce quanti movimenti ha toccato.
+     */
+    fun aggiungiTag(txnIds: Set<String>, tagIds: Set<String>): Int {
+        if (txnIds.isEmpty() || tagIds.isEmpty()) return 0
+        val istante = now()
+        db.transaction {
+            txnIds.forEach { txnId ->
+                tagIds.forEach { tagId -> db.txnQueries.insertTxnTag(Txn_tag(txnId, tagId, istante, null, null)) }
+            }
+            db.txnQueries.touchTxns(istante, txnIds.toList())
+        }
+        return txnIds.size
+    }
+
     /** Ricarica una transazione per la modifica. */
     fun load(id: String): TransactionDraft? {
         val txn = db.txnQueries.selectTxnById(id).executeAsOneOrNull() ?: return null

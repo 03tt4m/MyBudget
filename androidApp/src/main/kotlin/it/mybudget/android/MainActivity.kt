@@ -436,6 +436,12 @@ private fun Root(
                 revisioneLocale++
                 container.autoSync.segnala()
             },
+            onAggiungiTag = { txnIds, tagIds ->
+                container.transactions.aggiungiTag(txnIds, tagIds).also {
+                    revisioneLocale++
+                    container.autoSync.segnala()
+                }
+            },
         )
         return
     }
@@ -506,6 +512,12 @@ private fun Root(
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onRicategorizzate = { revisioneLocale++; container.autoSync.segnala() },
+                onAggiungiTag = { txnIds, tagIds ->
+                    container.transactions.aggiungiTag(txnIds, tagIds).also {
+                        revisioneLocale++
+                        container.autoSync.segnala()
+                    }
+                },
                 onEliminaTransazioni = { ids ->
                     ids.forEach { container.transactions.delete(it) }
                     revisioneLocale++

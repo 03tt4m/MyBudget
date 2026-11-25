@@ -437,6 +437,45 @@ class CategoryServiceTest {
     }
 
     @Test
+    fun `ricategorizzare e aggiungere tag in blocco segnano il movimento per la sincronizzazione`() {
+        // La sync si accorge dei movimenti cambiati dal loro updated_at.
+        var orologio = now
+        val cat = CategoryService(db, ledgerId) { orologio }
+        val mov = TransactionService(db, ledgerId) { orologio }
+        val id = spesa(slug("alimentari"))
+        val altro = spesa(slug("alimentari"), nota = "Fuori")
+        fun quando(t: String) = db.txnQueries.selectTxnById(t).executeAsOne().updated_at
+
+        orologio = now + 1_000
+        cat.recategorise(righeDi(slug("alimentari")).single { it.txnId == id }.lineIds.toSet(), slug("casa"))
+        assertEquals(now + 1_000, quando(id))
+        assertEquals(now, quando(altro), "quello non spostato resta com'era")
+
+        val tag = (categorie.createTag(TagDraft(name = "Viaggio")) as CategoryResult.Saved).id
+        orologio = now + 2_000
+        assertEquals(2, mov.aggiungiTag(setOf(id, altro), setOf(tag)))
+        assertEquals(now + 2_000, quando(id))
+        assertEquals(now + 2_000, quando(altro))
+        assertEquals(listOf(tag), db.txnQueries.tagsOfTxn(altro).executeAsList().map { it.id })
+    }
+
+    @Test
+    fun `aggiungere tag in blocco lascia quelli che c'erano`() {
+        val primo = (categorie.createTag(TagDraft(name = "Lavoro")) as CategoryResult.Saved).id
+        val secondo = (categorie.createTag(TagDraft(name = "Viaggio")) as CategoryResult.Saved).id
+        val id = (movimenti.save(
+            TransactionDraft(
+                kind = TxnKind.EXPENSE, date = oggi, note = "Treno", tagIds = setOf(primo),
+                lines = listOf(LineDraft("A_BANCA", slug("alimentari"), amount = -1_000)),
+            )
+        ) as SaveResult.Saved).id
+
+        movimenti.aggiungiTag(setOf(id), setOf(secondo))
+
+        assertEquals(setOf(primo, secondo), movimenti.load(id)!!.tagIds)
+    }
+
+    @Test
     fun `ricategorizzare niente non fa niente`() {
         assertEquals(0, categorie.recategorise(emptySet(), slug("alimentari")))
     }

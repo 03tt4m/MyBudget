@@ -95,6 +95,8 @@ fun SchermataRicerca(
     onApriTransazione: (String) -> Unit,
     /** Elimina in blocco i movimenti scelti: chi la compone scrive e aggiorna le schermate. */
     onEliminaTransazioni: (Set<String>) -> Unit,
+    /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
 ) {
     val filtri = stato.filtri
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
@@ -119,6 +121,20 @@ fun SchermataRicerca(
     // I movimenti scelti con la pressione lunga, per eliminarli insieme.
     var selezione by remember(esito.rows) { mutableStateOf(emptySet<String>()) }
     var confermaElimina by remember { mutableStateOf(false) }
+    var scegliTag by remember { mutableStateOf(false) }
+
+    if (scegliTag && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { etichette.filter { !it.archived } },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                if (onAggiungiTag(selezione, tagIds) > 0) selezione = emptySet()
+                scegliTag = false
+            },
+            onChiudi = { scegliTag = false },
+        )
+        return
+    }
 
     BackHandler(enabled = true) { if (selezione.isNotEmpty()) selezione = emptySet() else onIndietro() }
 
@@ -326,6 +342,7 @@ fun SchermataRicerca(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         TextButton(onClick = { selezione = esito.rows.map { it.txnId }.toSet() }) { Text("Tutti") }
                                         TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
+                                        if (onAggiungiTag != null) TextButton(onClick = { scegliTag = true }) { Text("Tag") }
                                         TextButton(onClick = { confermaElimina = true }) {
                                             Text("Elimina", color = MaterialTheme.colorScheme.error)
                                         }

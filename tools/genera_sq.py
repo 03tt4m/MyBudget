@@ -257,6 +257,14 @@ recategoriseLines:
 UPDATE txn_line SET category_id = :categoryId, updated_at = :updatedAt
 WHERE id IN ?;
 
+-- La sincronizzazione vede un movimento cambiato dall'updated_at del movimento,
+-- non da quello delle sue righe: il documento Firestore e' uno solo e le
+-- righe ci viaggiano dentro. Spostare una riga senza toccare il movimento
+-- restava solo su questo dispositivo.
+touchTxnsOfLines:
+UPDATE txn SET updated_at = :updatedAt
+WHERE id IN (SELECT txn_id FROM txn_line WHERE id IN :lineIds);
+
 selectAllTags:
 SELECT * FROM tag
 WHERE ledger_id = :ledgerId AND deleted_at IS NULL AND archived = 0
@@ -322,6 +330,10 @@ SELECT * FROM txn WHERE import_batch_id = :batchId;
 
 softDeleteTxn:
 UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
+
+-- Per lo stesso motivo: anche i tag viaggiano dentro il documento del movimento.
+touchTxns:
+UPDATE txn SET updated_at = :updatedAt WHERE id IN :ids;
 
 softDeleteLinesOfTxn:
 UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;

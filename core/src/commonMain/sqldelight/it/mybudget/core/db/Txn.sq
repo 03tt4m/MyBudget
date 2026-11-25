@@ -148,6 +148,10 @@ SELECT * FROM txn WHERE import_batch_id = :batchId;
 softDeleteTxn:
 UPDATE txn SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id;
 
+-- Per lo stesso motivo: anche i tag viaggiano dentro il documento del movimento.
+touchTxns:
+UPDATE txn SET updated_at = :updatedAt WHERE id IN :ids;
+
 softDeleteLinesOfTxn:
 UPDATE txn_line SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE txn_id = :txnId;
 

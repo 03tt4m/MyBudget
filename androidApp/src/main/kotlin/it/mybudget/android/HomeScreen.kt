@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -132,6 +133,8 @@ fun HomeScreen(
     onApriTransazione: (String) -> Unit,
     onRicategorizzate: () -> Unit,
     onEliminaTransazioni: ((Set<String>) -> Unit)? = null,
+    /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
     exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
     stato: StatoHome = remember { StatoHome() },
 ) {
@@ -236,6 +239,19 @@ fun HomeScreen(
     // I movimenti scelti con la pressione lunga nella vista "sotto ogni categoria".
     var selezioneMovimenti by remember(movimentiPerFamiglia) { mutableStateOf(emptySet<String>()) }
     var confermaEliminaMovimenti by remember { mutableStateOf(false) }
+    var tagSuMovimenti by remember { mutableStateOf(false) }
+    if (tagSuMovimenti && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { categorie.tags(includeArchived = false) },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                if (onAggiungiTag(selezioneMovimenti, tagIds) > 0) selezioneMovimenti = emptySet()
+                tagSuMovimenti = false
+            },
+            onChiudi = { tagSuMovimenti = false },
+        )
+        return
+    }
     if (confermaEliminaMovimenti && selezioneMovimenti.isNotEmpty()) {
         val quanti = selezioneMovimenti.size
         AlertDialog(
@@ -278,6 +294,7 @@ fun HomeScreen(
             onApri = onApriTransazione,
             onRicategorizzate = onRicategorizzate,
             onEliminaTransazioni = onEliminaTransazioni ?: {},
+            onAggiungiTag = onAggiungiTag,
         )
         return
     }
@@ -432,6 +449,7 @@ fun HomeScreen(
                                 Text("${selezioneMovimenti.size} selezionati", fontWeight = FontWeight.Medium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(onClick = { selezioneMovimenti = emptySet() }) { Text("Annulla") }
+                                    if (onAggiungiTag != null) TextButton(onClick = { tagSuMovimenti = true }) { Text("Tag") }
                                     TextButton(onClick = { confermaEliminaMovimenti = true }) {
                                         Text("Elimina", color = MaterialTheme.colorScheme.error)
                                     }
@@ -1251,12 +1269,14 @@ private fun DettaglioCategoria(
     onApri: (String) -> Unit,
     onRicategorizzate: () -> Unit,
     onEliminaTransazioni: (Set<String>) -> Unit,
+    onAggiungiTag: ((Set<String>, Set<String>) -> Int)?,
 ) {
     // La selezione multipla si accende tenendo premuta una riga, come ci si
     // aspetta da un elenco. Un pulsante fisso "seleziona" starebbe li' a
     // ingombrare tutte le volte che non serve, che sono quasi tutte.
     var selezione by remember(righe) { mutableStateOf(emptySet<String>()) }
     var scegliCategoria by remember { mutableStateOf(false) }
+    var scegliTag by remember { mutableStateOf(false) }
     var confermaEliminaBulk by remember { mutableStateOf(false) }
     var esito by remember { mutableStateOf<String?>(null) }
     val inSelezione = selezione.isNotEmpty()
@@ -1289,6 +1309,23 @@ private fun DettaglioCategoria(
                     " in " + nuova.name + "."
                 onRicategorizzate()
             },
+        )
+        return
+    }
+
+    if (scegliTag && onAggiungiTag != null) {
+        SelettoreTag(
+            tutti = remember { categorie.tags(includeArchived = false) },
+            scelti = emptySet(),
+            onConferma = { tagIds ->
+                val quanti = onAggiungiTag(selezione, tagIds)
+                scegliTag = false
+                if (quanti > 0) {
+                    selezione = emptySet()
+                    esito = if (quanti == 1) "Tag aggiunti al movimento." else "Tag aggiunti a $quanti movimenti."
+                }
+            },
+            onChiudi = { scegliTag = false },
         )
         return
     }
@@ -1327,27 +1364,31 @@ private fun DettaglioCategoria(
     Scaffold(
         bottomBar = {
             if (inSelezione) {
+                // Su due righe: su una sola, con tre pulsanti, "Elimina" finiva
+                // schiacciato a una lettera per riga.
                 Surface(tonalElevation = 3.dp) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${selezione.size} selezionati",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${selezione.size} selezionati",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            TextButton(onClick = { selezione = righe.map { it.txnId }.toSet() }) { Text("Tutti") }
                             TextButton(onClick = { selezione = emptySet() }) { Text("Annulla") }
-                            Spacer(Modifier.width(4.dp))
-                            Button(onClick = { scegliCategoria = true }) { Text("Sposta in…") }
-                            Spacer(Modifier.width(4.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { scegliCategoria = true }, Modifier.weight(1f)) { Text("Categoria", maxLines = 1) }
+                            if (onAggiungiTag != null) {
+                                OutlinedButton(onClick = { scegliTag = true }, Modifier.weight(1f)) { Text("Tag", maxLines = 1) }
+                            }
                             Button(
                                 onClick = { confermaEliminaBulk = true },
+                                modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             ) {
-                                Text(if (selezione.size == 1) "Elimina" else "Elimina (${selezione.size})")
+                                Text("Elimina", maxLines = 1)
                             }
                         }
                     }

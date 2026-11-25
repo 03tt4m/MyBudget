@@ -120,6 +120,9 @@ fun SelettoreTag(
     // Si lavora su una copia e si conferma alla fine: chiudendo con il tasto
     // indietro il movimento resta con i tag che aveva, che e' quello che ci si
     // aspetta da una schermata che ha un pulsante per confermare.
+    // Indietro chiude il selettore e basta: senza, lo prendeva la schermata
+    // sotto, che magari annullava la selezione dei movimenti.
+    androidx.activity.compose.BackHandler(onBack = onChiudi)
     var selezione by remember(scelti) { mutableStateOf(scelti) }
     var cerca by remember { mutableStateOf("") }
     var dialogoNuovo by remember { mutableStateOf(false) }

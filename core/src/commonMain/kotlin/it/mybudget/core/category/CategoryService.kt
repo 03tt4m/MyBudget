@@ -312,7 +312,11 @@ class CategoryService(
      */
     fun recategorise(lineIds: Set<String>, categoryId: String): Int {
         if (lineIds.isEmpty()) return 0
-        db.categoryQueries.recategoriseLines(categoryId, now(), lineIds.toList())
+        val istante = now()
+        db.transaction {
+            db.categoryQueries.recategoriseLines(categoryId, istante, lineIds.toList())
+            db.categoryQueries.touchTxnsOfLines(istante, lineIds.toList())
+        }
         return lineIds.size
     }
 
