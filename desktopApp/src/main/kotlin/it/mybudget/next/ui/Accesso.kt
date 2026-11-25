@@ -1,5 +1,6 @@
 package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,8 @@ fun PannelloAccount(
     sync: StatoSync,
     onAccedi: () -> Unit,
     onEsci: () -> Unit,
+    /** Barra ridotta alle icone: l'account diventa un'icona con un menu. */
+    compatta: Boolean = false,
 ) {
     var mostraBloccate by remember { mutableStateOf(false) }
     var mostraConflitti by remember { mutableStateOf(false) }
@@ -112,6 +115,27 @@ fun PannelloAccount(
         )
     }
 
+    if (compatta) {
+        var menu by remember { mutableStateOf(false) }
+        val problemi = sync.bloccate.size + sync.conflitti.size
+        Box(Modifier.padding(bottom = 12.dp)) {
+            androidx.compose.material3.IconButton(onClick = { menu = true }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Rounded.Person,
+                    contentDescription = email ?: "Account",
+                    tint = if (problemi > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text(email ?: "Solo su questo computer") }, onClick = {}, enabled = false)
+                if (sync.bloccate.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { Text("${sync.bloccate.size} ferme") }, onClick = { menu = false; mostraBloccate = true })
+                if (sync.conflitti.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { Text("${sync.conflitti.size} sovrascritte") }, onClick = { menu = false; mostraConflitti = true })
+                if (email != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Esci") }, onClick = { menu = false; onEsci() })
+                else androidx.compose.material3.DropdownMenuItem(text = { Text("Accedi") }, onClick = { menu = false; onAccedi() })
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalDivider()
         Spacer(Modifier.height(8.dp))

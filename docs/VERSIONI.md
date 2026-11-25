@@ -45,7 +45,7 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   Movimenti, +, Statistiche e Menu, che mostra tutte le sezioni con gli stessi
   gruppi della barra laterale di Windows. Ricerca e calendario diventano
   sezioni (Movimenti, Calendario). Windows: "Griglia" e "Cerca" diventano
-  Movimenti (Tabella/Cerca); "Gestione" si divide in Conti, Categorie, Tag e
+  Movimenti; "Gestione" si divide in Conti, Categorie, Tag e
   persone, Impostazioni (con Rimborsi storici).
 - **Sincronizzazione in sottofondo** (`CoordinatoreSync` nel core): un solo
   punto da cui parte ogni giro, uno alla volta. Prima pulsante, giro dopo le
@@ -59,6 +59,19 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   pulsante avvia un lavoro di sistema accelerato che continua anche ad app
   chiusa. Un giro interrotto riprende al successivo: coda in uscita e
   segnalibri di lettura stanno nel database e avanzano un lotto alla volta.
+- **Windows, nuova cornice**: barra laterale con i gruppi del menu e il
+  pulsante "Nuovo movimento"; sotto i 1200 punti di larghezza si riduce alle
+  icone (nome al passaggio del mouse, account in un menu). Barra in alto con
+  titolo e indicatore di sincronizzazione. Scorciatoie: Ctrl+N nuovo
+  movimento, Ctrl+F movimenti, F5 sincronizza, Ctrl+1…9 sezioni.
+- **Windows, Movimenti come tabella** (`movimenti/`): righe dense, colonne
+  ordinabili con un clic (Data, Descrizione, Categoria, Conto, Importo),
+  filtri sempre in vista (testo, periodo, tipo, conto, tag, persona, importo),
+  totali del filtro, dettaglio della riga scelta a destra con le voci di uno
+  split. Doppio clic o Invio apre, tasto destro per il menu (apri, duplica con
+  la data di oggi, seleziona, elimina), frecce per spostarsi, spazio per
+  spuntare, Canc per eliminare. La griglia resta come "Inserimento rapido";
+  la vecchia schermata Cerca è assorbita dalla tabella.
 
 ---
 ## v1.2.7 — 2026-09-10

@@ -91,8 +91,11 @@ fun main() = application {
         Tray(icon = painterResource("icon.png"), tooltip = "MyBudget: sincronizzazione in corso…")
     }
 
+    val comandi = remember { it.mybudget.next.ui.ComandiTastiera() }
+
     Window(
         visible = !chiudendo,
+        onPreviewKeyEvent = { comandi.gestisci(it) },
         onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
         state = rememberWindowState(width = 1360.dp, height = 860.dp),
         title = TITOLO_FINESTRA,
@@ -112,6 +115,7 @@ fun main() = application {
                         c = pronto, preferenze = preferenze, sistema = sistema,
                         onPreferenzeCambiate = { revisionePreferenze++ },
                         onModificato = { contenutoNonSalvato = it },
+                        comandi = comandi,
                     )
                 }
                 if (confermaChiusura) {
@@ -148,6 +152,7 @@ private fun Radice(
     sistema: AspettoSistema,
     onPreferenzeCambiate: () -> Unit,
     onModificato: (Boolean) -> Unit,
+    comandi: it.mybudget.next.ui.ComandiTastiera,
 ) {
     val statoAuth by c.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -183,6 +188,7 @@ private fun Radice(
             onAccedi = { accedi() },
             onEsci = { c.auth.signOut(); saltato = false },
             onModificato = onModificato,
+            comandi = comandi,
         )
         else -> SchermataAccesso(
             inCorso = accessoInCorso,

@@ -79,7 +79,7 @@ class MisureTest {
             println("MISURA apertura griglia (periodo anno): ${ms(tg)} ms")
 
             val te = System.nanoTime()
-            onNodeWithContentDescription("Nuovo movimento").performClick()
+            voce("Nuovo movimento").performClick()
             // (via il pulsante della barra: comprende il cambio di schermata)
             waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Salva (Invio)").fetchSemanticsNodes().isNotEmpty() }
             waitForIdle()

@@ -81,7 +81,9 @@ class InterfacciaTest {
     fun `dalla home si passa alla griglia e si apre il giroconto`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithText("Movimenti")[0].performClick()
+        voce("Movimenti").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Inserimento rapido").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Inserimento rapido").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Incolla da Excel").fetchSemanticsNodes().isNotEmpty() }
         // Le righe del periodo sono testo, e quella vuota in fondo è già in modifica.
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
@@ -93,7 +95,9 @@ class InterfacciaTest {
     fun `la griglia apre una riga in modifica con un clic`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithText("Movimenti")[0].performClick()
+        voce("Movimenti").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Inserimento rapido").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Inserimento rapido").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Caffè").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Caffè").performClick()
         // In modifica la riga mostra i pulsanti Salva: uno per la riga nuova e uno per questa.
@@ -107,20 +111,35 @@ class InterfacciaTest {
         // Una composizione che va in crash lancia durante l'attesa: basta aprirle tutte
         // e lasciare il tempo alle letture in sottofondo di finire.
         // Le voci del menu comune ad Android e Windows, e la ricerca dentro Movimenti.
-        (it.mybudget.ui.SezioneMenu.entries.map { it.titolo } + "Movimenti" + "Cerca" + "Home").forEach { voce ->
+        (it.mybudget.ui.SezioneMenu.entries.map { it.titolo } + "Movimenti" + "Inserimento rapido" + "Home").forEach { nome ->
             // La barra laterale scorre: le ultime voci possono stare sotto il bordo.
-            onAllNodesWithText(voce)[0].also { runCatching { it.performScrollTo() } }.performClick()
+            voce(nome).performClick()
             waitForIdle()
             Thread.sleep(700)
             waitForIdle()
         }
         // E le schede delle Impostazioni.
-        onAllNodesWithText("Impostazioni")[0].also { runCatching { it.performScrollTo() } }.performClick()
+        voce("Impostazioni").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Aspetto").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Aspetto").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Tema dell'applicazione").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Dati e backup").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Backup e ripristino").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `l'elenco movimenti mostra il dettaglio della riga scelta e ordina per importo`() = runComposeUiTest {
+        setContent { TemaMyBudget { GuscioDiProva(c) } }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
+        voce("Movimenti").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("2 movimenti").assertExists()
+        onNodeWithText("Caffè").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Modifica (Invio)").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Importo").performClick()
+        // Il testo cercato filtra la tabella.
+        onAllNodes(hasSetTextAction())[0].performTextInput("conad")
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("1 movimento").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -138,7 +157,7 @@ class InterfacciaTest {
         }
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithText("Crediti")[0].performClick()
+        voce("Crediti").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Seleziona tutti (2)").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Seleziona tutti (2)").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Registra rimborso per i selezionati").fetchSemanticsNodes().isNotEmpty() }
@@ -166,7 +185,7 @@ class InterfacciaTest {
     fun `il nuovo movimento apre l'editor e accetta un importo`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithContentDescription("Nuovo movimento").performClick()
+        voce("Nuovo movimento").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Salva (Invio)").fetchSemanticsNodes().isNotEmpty() }
         onNode(hasSetTextAction() and hasText("Importo")).performTextInput("12,50")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("12,50", substring = true).fetchSemanticsNodes().isNotEmpty() }
