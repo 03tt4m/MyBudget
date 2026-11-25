@@ -148,7 +148,29 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   i 900-1000 dp di larghezza resta la disposizione a una colonna. Via le
   emoji e le maiuscole all'inglese rimaste nei testi.
 
+- **2.0.0-alpha.6, correzioni**:
+  - Windows, inserimento rapido: segue il tema (prima era tutto bianco
+    anche col tema scuro) e si apre già in fondo, sulla riga nuova.
+  - Windows, grafica uniforme: selettori a pillole (`Segmenti` in
+    `Cruscotto.kt`) al posto delle schede sottolineate, schede dello stesso
+    colore della home, icone al posto dei caratteri ▾ ✎ ✕ e delle emoji,
+    niente Monospace, Budget a griglia, Ricorrenti a tabella, Editor ed
+    Export su due colonne.
+  - Windows, Tag e persone: selezionando una persona si vedono le sue spese
+    anticipate e i rimborsi, come per i tag.
+  - PDF per debitore: per il periodo scelto mostra le spese del periodo con
+    quanto ne è rientrato e quanto resta, poi i rimborsi arrivati nel periodo
+    per spese di periodi precedenti, quanto resta aperto dei periodi
+    precedenti e il totale dovuto a fine periodo (`EstrattoPersona.delPeriodo`,
+    `rimborsiDiPrima`, `apertiDiPrima`, `totaleDovuto`). I rimborsi arrivati
+    dopo la fine del periodo non cambiano i numeri del periodo.
+  - Android, Movimenti: si apre sull'elenco di spese ed entrate del periodo,
+    sfogliabile come nella home; la lente passa alla ricerca con i filtri, che
+    ora comprendono il periodo (questo mese, mese scorso, trimestre, anno,
+    anno scorso, fra due date).
+
 ---
+
 ## v1.2.7 — 2026-09-10
 
 Aggiornamento completo con risoluzione di tutti i punti in `DaRisolvere_MyBudget.txt`:

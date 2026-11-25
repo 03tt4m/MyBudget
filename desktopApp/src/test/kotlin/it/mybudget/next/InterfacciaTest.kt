@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -98,7 +99,7 @@ class InterfacciaTest {
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Incolla da Excel").fetchSemanticsNodes().isNotEmpty() }
         // Le righe del periodo sono testo, e quella vuota in fondo è già in modifica.
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Spesa Conad").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("+ Giroconto").performClick()
+        onAllNodesWithText("Giroconto").onFirst().performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Servono").fetchSemanticsNodes().isEmpty() && onAllNodesWithText("Da").fetchSemanticsNodes().isNotEmpty() }
     }
 
