@@ -203,7 +203,7 @@ class InterfacciaTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
         voce("Nuovo movimento").performClick()
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Salva (Invio)").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Salva come modello").fetchSemanticsNodes().isNotEmpty() }
         onNode(hasSetTextAction() and hasText("Importo")).performTextInput("12,50")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("12,50", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }

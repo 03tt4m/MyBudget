@@ -198,7 +198,7 @@ fun SchedaRimborso(
                     Text("Da farsi rimborsare", fontWeight = FontWeight.Medium)
                     Text("Chi ti deve indietro questa spesa, e quanto.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (stato.attivo) "☑" else "☐")
+                androidx.compose.material3.Checkbox(stato.attivo, onCheckedChange = null)
             }
 
             if (stato.attivo) {
@@ -311,7 +311,7 @@ fun SchedaSaldature(
                     }.padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+                    androidx.compose.material3.Checkbox(scelto, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
                     Text("${credito.personName} · ${credito.note?.takeIf { it.isNotBlank() } ?: "senza nota"}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Text(importo(scelti[credito.id] ?: credito.remaining), style = MaterialTheme.typography.bodySmall)
                 }

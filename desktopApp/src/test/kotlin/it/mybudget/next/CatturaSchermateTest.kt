@@ -96,6 +96,19 @@ class CatturaSchermateTest {
                 )
             }
         }
+        // Due ricorrenti, per vedere la tabella.
+        listOf(Triple("Affitto", 65_000L, 1), Triple("Palestra", 4_500L, 15)).forEach { (nome, importo, giorno) ->
+            c.ricorrenze.save(
+                it.mybudget.core.recurrence.RecurrenceDraft(
+                    name = nome,
+                    template = it.mybudget.core.recurrence.RecurrenceTemplate(
+                        kind = TxnKind.EXPENSE.code, note = nome, accountId = conti[0], categoryId = spese[0].id, amount = importo,
+                    ),
+                    rule = it.mybudget.core.recurrence.RecurrenceRule(it.mybudget.core.recurrence.Frequenza.MENSILE, giornoDelMese = giorno),
+                    startDate = oggi.minus(DatePeriod(months = 2)),
+                )
+            )
+        }
         c.store.invalida()
     }
 }

@@ -453,7 +453,7 @@ fun StatisticheScreen(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
-                                    Text("Andamento Storico Entrate vs Uscite (12 Mesi)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Entrate e uscite, ultimi 12 mesi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("Entrate e uscite di ogni mese", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.height(24.dp))
 
@@ -475,7 +475,7 @@ fun StatisticheScreen(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(Modifier.padding(20.dp)) {
-                                    Text("Tabella Mensile Storica", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Mese per mese", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.height(12.dp))
                                     trends.reversed().forEach { t ->
                                         Row(

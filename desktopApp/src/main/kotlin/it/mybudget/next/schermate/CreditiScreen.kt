@@ -182,7 +182,7 @@ fun CreditiScreen(
                 Column(
                     Modifier.width(260.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)).padding(16.dp),
                 ) {
-                    Text("Persone e Quote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Persone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
 
                     val tutteScelta = personaSelezionata == null
@@ -240,7 +240,7 @@ fun CreditiScreen(
                 ) {
                     item {
                         Text(
-                            personaSelezionata?.let { "Crediti verso ${it.name}" } ?: "Tutti i Crediti Aperti",
+                            personaSelezionata?.let { "Crediti verso ${it.name}" } ?: "Tutti i crediti aperti",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )

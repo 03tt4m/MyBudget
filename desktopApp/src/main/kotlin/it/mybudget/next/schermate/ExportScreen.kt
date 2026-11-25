@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.schermate
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
@@ -146,26 +148,8 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
 
-            Column(
-                Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(28.dp)
-                    .widthIn(max = 640.dp),
-            ) {
-                Text("Cosa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                TipoExport.entries.forEach { t ->
-                    Card(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { tipo = t; personaId = null },
-                        colors = CardDefaults.cardColors(containerColor = if (t == tipo) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(t.etichetta, fontWeight = FontWeight.Medium)
-                            Text(t.descrizione, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-
+            // Le opzioni del formato scelto: a destra su schermo largo, sotto i formati altrimenti.
+            val opzioni: @Composable () -> Unit = {
                 Spacer(Modifier.height(14.dp))
                 Text("Periodo da includere", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
@@ -549,6 +533,47 @@ fun ExportScreen(container: Contenitore, onChiudi: () -> Unit) {
                     }
                 }
             }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxWidth >= 1000.dp) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 28.dp)) {
+                            ElencoFormati(tipo, colonne = 2) { tipo = it; personaId = null }
+                        }
+                        Column(Modifier.width(460.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
+                            opzioni()
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp).widthIn(max = 640.dp)) {
+                        ElencoFormati(tipo, colonne = 1) { tipo = it; personaId = null }
+                        opzioni()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** I formati, in una o due colonne. */
+@Composable
+private fun ElencoFormati(tipo: TipoExport, colonne: Int, onScegli: (TipoExport) -> Unit) {
+    Text("Cosa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(6.dp))
+    TipoExport.entries.chunked(colonne).forEach { fila ->
+        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            fila.forEach { t ->
+                Card(
+                    Modifier.weight(1f).fillMaxHeight().clickable { onScegli(t) },
+                    colors = CardDefaults.cardColors(containerColor = if (t == tipo) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(t.etichetta, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(t.descrizione, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            repeat(colonne - fila.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

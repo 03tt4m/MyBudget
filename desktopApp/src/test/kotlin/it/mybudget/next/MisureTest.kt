@@ -81,7 +81,7 @@ class MisureTest {
             val te = System.nanoTime()
             voce("Nuovo movimento").performClick()
             // (via il pulsante della barra: comprende il cambio di schermata)
-            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Salva (Invio)").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Salva come modello").fetchSemanticsNodes().isNotEmpty() }
             waitForIdle()
             println("MISURA apertura editor nuovo movimento: ${ms(te)} ms")
         }
@@ -108,7 +108,7 @@ class MisureTest {
                     it.mybudget.next.editor.Editor(c, null, it.mybudget.core.model.TxnKind.EXPENSE, it.mybudget.core.home.oggi(), onChiudi = {})
                 }
             }
-            waitUntil(timeoutMillis = 60_000) { onAllNodesWithText("Salva (Invio)").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 60_000) { onAllNodesWithText("Salva come modello").fetchSemanticsNodes().isNotEmpty() }
             waitForIdle()
             println("MISURA editor da solo: ${ms(te)} ms")
         }

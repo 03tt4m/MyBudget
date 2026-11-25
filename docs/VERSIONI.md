@@ -136,6 +136,17 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
   usate che compaiono nella descrizione; per le altre si sceglie una
   categoria di ripiego, oppure restano fuori. File UTF-8 o Windows-1252.
   Logica in `core/importer/ImportCsv.kt`, schermata comune `ImportaCsv` in `:ui`.
+- **Windows, schermate pensate per lo schermo orizzontale** (richiesta di
+  Matteo). Inserimento movimento su due colonne: a sinistra i campi di ogni
+  movimento, a destra voci in più, rimborsi e gli ultimi movimenti simili
+  (stessa categoria, o nota, o conto; un clic ne riprende nota, categoria e
+  conto); Salva sempre visibile in alto. Conti, Categorie e Tag con elenco e
+  scheda affiancati (`ElencoConDettaglio` in `gestione/Dettagli.kt`): saldo o
+  totali del mese e dell'anno, ultimi movimenti, Modifica apre il dialogo di
+  prima. Esporta con i formati in griglia e periodo e opzioni a destra.
+  Budget e obiettivi in schede affiancate, Ricorrenti come tabella. Sotto
+  i 900-1000 dp di larghezza resta la disposizione a una colonna. Via le
+  emoji e le maiuscole all'inglese rimaste nei testi.
 
 ---
 ## v1.2.7 — 2026-09-10
