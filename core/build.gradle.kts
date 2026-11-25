@@ -98,3 +98,10 @@ sqldelight {
         }
     }
 }
+
+// Le prove sul contratto con Firestore dipendono dallo schema congelato e,
+// se indicato, dall'export reale: se cambiano, le prove vanno rifatte.
+tasks.named<Test>("jvmTest") {
+    inputs.file(rootProject.file("docs/firestore-schema-congelato.txt"))
+    System.getenv("MYBUDGET_EXPORT")?.let { inputs.file(it).withPropertyName("exportReale") }
+}
