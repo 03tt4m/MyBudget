@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -63,6 +65,7 @@ import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.NoteSuggestion
 import it.mybudget.next.Contenitore
+import it.mybudget.next.dati.Riga
 import it.mybudget.core.txn.Modello
 import it.mybudget.core.txn.TemplateDraft
 import it.mybudget.next.ui.DialogoConfermaUscita
@@ -384,51 +387,61 @@ private fun ModuloEditor(
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = { chiudiVerificando() }) { Text("Annulla") }
                 Text(
                     if (esistente == null) "Nuovo movimento" else "Modifica movimento",
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    Modifier.weight(1f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 )
                 if (esistente != null) TextButton(onClick = { dialogo = Dialogo.ConfermaElimina }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
-                else TextButton(onClick = { salvaModello = true }) { Text("Salva modello") }
+                else TextButton(onClick = { salvaModello = true }) { Text("Salva come modello") }
+                Button(onClick = ::salva, enabled = !inSalvataggio) {
+                    Text(if (esistente == null) "Salva" else "Salva modifiche")
+                }
             }
             HorizontalDivider()
 
-            Column(
-                Modifier.widthIn(max = 620.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(28.dp),
-            ) {
-                FilaModelli(
-                    modelli = modelli,
-                    onApplica = stato::applicaModello,
-                    onElimina = { modelloDaEliminare = it },
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-                CorpoModulo(
-                    stato = stato,
-                    suggerimenti = suggerimenti,
-                    problemi = problemi,
-                    inSalvataggio = inSalvataggio,
-                    onDialogo = { dialogo = it },
-                    onSalva = ::salva,
-                )
+            val righe by c.store.snapshot.collectAsState()
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                if (maxWidth >= 900.dp) {
+                    // Schermo largo: a sinistra il movimento, a destra quello che serve solo a volte.
+                    Row(Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        Column(Modifier.weight(1.1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
+                            FilaModelli(modelli = modelli, onApplica = stato::applicaModello, onElimina = { modelloDaEliminare = it }, modifier = Modifier.padding(bottom = 16.dp))
+                            CampiPrincipali(stato, suggerimenti) { dialogo = it }
+                            RiquadroProblemi(problemi)
+                            Spacer(Modifier.height(12.dp))
+                            Text("Invio salva, Esc chiude.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
+                            CampiAggiuntivi(stato) { dialogo = it }
+                            UltimiSimili(stato, righe.righe)
+                        }
+                    }
+                } else {
+                    Column(Modifier.widthIn(max = 620.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(28.dp)) {
+                        FilaModelli(modelli = modelli, onApplica = stato::applicaModello, onElimina = { modelloDaEliminare = it }, modifier = Modifier.padding(bottom = 16.dp))
+                        CampiPrincipali(stato, suggerimenti) { dialogo = it }
+                        Spacer(Modifier.height(16.dp))
+                        CampiAggiuntivi(stato) { dialogo = it }
+                        RiquadroProblemi(problemi)
+                    }
+                }
             }
         }
     }
 }
 
+/** Quello che serve a ogni movimento: tipo, importo, conto, categoria, data, tag, nota. */
 @Composable
-private fun CorpoModulo(
+private fun CampiPrincipali(
     stato: EditorStato,
     suggerimenti: List<NoteSuggestion>,
-    problemi: List<String>,
-    inSalvataggio: Boolean,
     onDialogo: (Dialogo) -> Unit,
-    onSalva: () -> Unit,
 ) {
-    val esistente = stato.esistente
     val dati = stato.dati
 
     // ---- tipo
@@ -545,9 +558,14 @@ private fun CorpoModulo(
         }
     }
 
+}
+
+/** Quello che serve solo a volte: voci in più, rimborsi, crediti da chiudere. */
+@Composable
+private fun CampiAggiuntivi(stato: EditorStato, onDialogo: (Dialogo) -> Unit) {
+    val dati = stato.dati
     // ---- voci in più
     if (stato.tipo != TxnKind.TRANSFER) {
-        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Voci in più", fontWeight = FontWeight.Medium)
             TextButton(onClick = {
@@ -607,17 +625,66 @@ private fun CorpoModulo(
         )
     }
 
-    // ---- problemi e salvataggio
-    if (problemi.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)) {
-            Text(problemi.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+}
+
+@Composable
+private fun RiquadroProblemi(problemi: List<String>) {
+    if (problemi.isEmpty()) return
+    Spacer(Modifier.height(16.dp))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)) {
+        Text(problemi.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+    }
+}
+
+/**
+ * Gli ultimi movimenti che somigliano a quello che si sta scrivendo: stessa
+ * categoria se è scelta, altrimenti la nota, altrimenti lo stesso conto.
+ * Un clic ne riprende nota, categoria e conto, non l'importo.
+ */
+@Composable
+private fun UltimiSimili(stato: EditorStato, righe: List<Riga>) {
+    val categoria = stato.categoriaId
+    val nota = stato.nota.trim()
+    val simili = remember(righe, stato.tipo, categoria, nota, stato.contoId) {
+        val stessoTipo = righe.asSequence().filter { it.kind == stato.tipo && it.txnId != stato.esistente?.id }
+        when {
+            categoria != null -> stessoTipo.filter { it.categoryId == categoria }
+            nota.length >= 2 -> stessoTipo.filter { it.note?.contains(nota, ignoreCase = true) == true }
+            stato.contoId != null -> stessoTipo.filter { it.accountId == stato.contoId }
+            else -> stessoTipo
+        }.distinctBy { it.txnId }.take(6).toList()
+    }
+    if (simili.isEmpty()) return
+    Spacer(Modifier.height(24.dp))
+    Text(
+        when {
+            categoria != null -> "Ultimi in ${stato.categoria(categoria)?.name ?: "questa categoria"}"
+            nota.length >= 2 -> "Ultimi con questa nota"
+            else -> "Ultimi movimenti"
+        },
+        fontWeight = FontWeight.Medium,
+    )
+    Spacer(Modifier.height(6.dp))
+    Card(Modifier.fillMaxWidth()) {
+        simili.forEachIndexed { i, r ->
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    r.note?.let { stato.nota = it }
+                    if (stato.tipo != TxnKind.TRANSFER) r.categoryId?.let { stato.categoriaId = it }
+                    stato.conti.firstOrNull { it.id == r.accountId }?.let(stato::contoCambiato)
+                }.padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.note?.ifBlank { null } ?: "(senza nota)", maxLines = 1)
+                    Text(
+                        dataItaliana(r.date) + (stato.categoria(r.categoryId)?.name?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    )
+                }
+                Text(importo(r.amount, r.currency, r.currency, stato.dati.decimali(r.currency)), fontWeight = FontWeight.Medium)
+            }
         }
     }
-
-    Spacer(Modifier.height(20.dp))
-    Button(onClick = onSalva, enabled = !inSalvataggio, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-        Text(if (esistente == null) "Salva (Invio)" else "Salva modifiche (Invio)")
-    }
-    Spacer(Modifier.height(20.dp))
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -63,7 +64,8 @@ class CatturaSchermateTest {
             waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
             val voci = (System.getenv("MYBUDGET_CATTURE_VOCI") ?: "Home,Movimenti,Statistiche,Conti").split(",")
             voci.forEach { nome ->
-                voce(nome).performClick()
+                // "Nuovo" apre l'editor di un movimento invece di una voce del menu.
+                if (nome == "Nuovo") onAllNodesWithText("Nuovo movimento").onFirst().performClick() else voce(nome).performClick()
                 waitForIdle(); Thread.sleep(1_200); waitForIdle()
                 ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(cartella, "${nome.lowercase()}${if (scuro) "-scuro" else ""}.png"))
             }
