@@ -127,15 +127,10 @@ fun SchermataRicerca(
     var scegliTag by remember { mutableStateOf(false) }
 
     if (scegliTag && onAggiungiTag != null) {
-        SelettoreTag(
-            tutti = remember { etichette.filter { !it.archived } },
-            scelti = emptySet(),
-            onConferma = { tagIds ->
-                if (onAggiungiTag(selezione, tagIds) > 0) selezione = emptySet()
-                scegliTag = false
-            },
-            onChiudi = { scegliTag = false },
-        )
+        SelettoreTagInBlocco(etichette, selezione, onAggiungiTag) { cambiati ->
+            if (cambiati) selezione = emptySet()
+            scegliTag = false
+        }
         return
     }
 

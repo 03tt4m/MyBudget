@@ -77,6 +77,8 @@ jobs:
           printf '%s\n' "$SP" > secrets.properties
       - name: APK firmato
         run: sh ./gradlew --no-daemon :androidApp:assembleRelease
+      - name: Configurazione presente
+        run: sh .github/controlla-appconfig.sh
       - name: Rinomina
         run: |
           mkdir out
@@ -102,13 +104,18 @@ jobs:
       - name: Chiavi
         shell: bash
         env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
           SP: ${{ secrets.SECRETS_PROPERTIES }}
         run: |
           printf '%s\n' "$SP" > secrets.properties
-          echo '{}' > androidApp/google-services.json
+          # La chiave API di Firebase si legge da qui anche su desktop.
+          printf '%s\n' "$GS" > androidApp/google-services.json
       - name: Installer EXE
         shell: bash
         run: sh ./gradlew --no-daemon :desktopApp:packageExe
+      - name: Configurazione presente
+        shell: bash
+        run: sh .github/controlla-appconfig.sh
       - name: Rinomina
         shell: bash
         run: |

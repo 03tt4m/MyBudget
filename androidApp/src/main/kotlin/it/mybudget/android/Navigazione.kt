@@ -69,6 +69,38 @@ enum class Destinazione(
     IMPOSTAZIONI("Impostazioni", Icons.Rounded.Settings, pronta = true),
 }
 
+/**
+ * Dove si e' nell'app: la sezione aperta e, sopra, la griglia di "Altro" se e'
+ * aperta. Uno stato solo, cosi' le due cose non possono contraddirsi e ogni
+ * passaggio (menu, schede, indietro) sta qui invece che sparso fra i clic.
+ */
+data class Posizione(
+    val destinazione: Destinazione = Destinazione.HOME,
+    val inAltro: Boolean = false,
+) {
+    /** La scheda da evidenziare in basso. */
+    val scheda: Scheda get() = if (inAltro) Scheda.ALTRO else destinazione.scheda()
+
+    /** Sulla home, a guardare i movimenti: e' da qui che il + propone il periodo aperto. */
+    val suHome: Boolean get() = destinazione == Destinazione.HOME && !inAltro
+
+    fun vai(d: Destinazione) = Posizione(d)
+
+    fun apri(s: Scheda) = s.destinazione?.let(::vai) ?: copy(inAltro = true)
+
+    /**
+     * Il tasto indietro: dalla griglia di "Altro" alla home, da una sezione di
+     * "Altro" alla griglia da cui ci si e' arrivati, dalle altre alla home.
+     * Nullo sulla home: tocca a chi chiama decidere se uscire.
+     */
+    fun indietro(): Posizione? = when {
+        inAltro -> Posizione()
+        destinazione.scheda() == Scheda.ALTRO -> copy(inAltro = true)
+        destinazione != Destinazione.HOME -> Posizione()
+        else -> null
+    }
+}
+
 /** Il contenuto del menu che esce da sinistra. */
 @Composable
 fun MenuLaterale(

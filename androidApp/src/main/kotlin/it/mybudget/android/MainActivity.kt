@@ -18,25 +18,23 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
@@ -166,7 +164,7 @@ private fun Root(
     fun chiediPermessoNotifiche() {
         chiediPermesso.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
-    var destinazione by remember { mutableStateOf(Destinazione.HOME) }
+    var posizione by remember { mutableStateOf(Posizione()) }
     var editor by remember { mutableStateOf<Editor?>(null) }
     // Dal widget: si apre subito il modulo, oggi, del tipo chiesto. Se un
     // modulo e' gia' aperto resta quello: sostituirlo butterebbe via quello
@@ -327,7 +325,7 @@ private fun Root(
             SyncWorker.spegni(contesto)
             preferenze.esitoSyncAutomatica = null
             svuotamentoInCorso = false
-            destinazione = Destinazione.HOME
+            posizione = Posizione()
             revisioneLocale++
         }
     }
@@ -457,27 +455,17 @@ private fun Root(
     }
 
     var ultimoIndietro by remember { mutableStateOf(0L) }
-    // La griglia di "Altro" e' aperta: non e' una Destinazione, e' il menu delle altre.
-    var inAltro by remember { mutableStateOf(false) }
-
     // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
     // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
-        if (drawer.isOpen) {
-            scope.launch { drawer.close() }
-        } else if (inAltro) {
-            inAltro = false; destinazione = Destinazione.HOME
-        } else if (destinazione.scheda() == Scheda.ALTRO) {
-            // Da una sezione di "Altro" si torna ad "Altro", da dove ci si e' arrivati.
-            inAltro = true
-        } else if (destinazione != Destinazione.HOME) {
-            destinazione = Destinazione.HOME
-        } else {
-            val adesso = System.currentTimeMillis()
-            if (adesso - ultimoIndietro < 2000) {
+        val precedente = posizione.indietro()
+        when {
+            drawer.isOpen -> scope.launch { drawer.close() }
+            precedente != null -> posizione = precedente
+            System.currentTimeMillis() - ultimoIndietro < 2000 ->
                 (contesto as? android.app.Activity)?.finish()
-            } else {
-                ultimoIndietro = adesso
+            else -> {
+                ultimoIndietro = System.currentTimeMillis()
                 Toast.makeText(contesto, "Premi di nuovo per uscire", Toast.LENGTH_SHORT).show()
             }
         }
@@ -487,10 +475,9 @@ private fun Root(
         drawerState = drawer,
         drawerContent = {
             MenuLaterale(
-                corrente = destinazione,
+                corrente = posizione.destinazione,
                 onScegli = {
-                    destinazione = it
-                    inAltro = false
+                    posizione = posizione.vai(it)
                     scope.launch { drawer.close() }
                 },
             )
@@ -502,10 +489,10 @@ private fun Root(
         // La barra in basso si prende lei lo spazio della barra di sistema: le
         // schermate qui sopra non devono lasciarne un altro.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-        if (inAltro) SchermataAltro(
+        if (posizione.inAltro) SchermataAltro(
             onApriMenu = apriMenu,
-            onScegli = { destinazione = it; inAltro = false },
-        ) else when (destinazione) {
+            onScegli = { posizione = posizione.vai(it) },
+        ) else when (posizione.destinazione) {
             Destinazione.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
@@ -568,7 +555,7 @@ private fun Root(
 
             Destinazione.EXPORT -> SchermataExport(
                 container = container,
-                onIndietro = { inAltro = true },
+                onIndietro = { posizione.indietro()?.let { posizione = it } },
             )
 
             Destinazione.GRAFICI -> SchermataStatistiche(
@@ -599,7 +586,7 @@ private fun Root(
                 conflitti = conflitti,
                 onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisioneLocale++ },
                 onApriMenu = apriMenu,
-                onApriConti = { destinazione = Destinazione.CONTI },
+                onApriConti = { posizione = posizione.vai(Destinazione.CONTI) },
                 backup = container.backup,
                 onSvuota = { dappertutto -> svuota(dappertutto) },
                 quantoCiSta = quantoCiSta,
@@ -611,23 +598,16 @@ private fun Root(
                 onVerifica = if (container.sync.configurata) ({ container.sync.verifica() }) else null,
             )
 
-            else -> SchermataInCostruzione(destinazione, apriMenu)
+            else -> SchermataInCostruzione(posizione.destinazione, apriMenu)
         }
         }
         BarraNavigazione(
-            corrente = if (inAltro) Scheda.ALTRO else destinazione.scheda(),
-            onScheda = { scheda ->
-                when (scheda) {
-                    Scheda.ALTRO -> inAltro = true
-                    Scheda.HOME -> { inAltro = false; destinazione = Destinazione.HOME }
-                    Scheda.GRAFICI -> { inAltro = false; destinazione = Destinazione.GRAFICI }
-                    Scheda.CONTI -> { inAltro = false; destinazione = Destinazione.CONTI }
-                }
-            },
+            corrente = posizione.scheda,
+            onScheda = { posizione = posizione.apri(it) },
             onNuovo = {
                 // Dalla home vale quello che si sta guardando (periodo e sezione);
                 // altrove si propone oggi, una spesa.
-                editor = if (destinazione == Destinazione.HOME && !inAltro)
+                editor = if (posizione.suHome)
                     Editor(null, periodo.suggestedDate(oggi()), statoHome.sezione.tipo)
                 else Editor(null, oggi())
             },

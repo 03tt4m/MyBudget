@@ -68,6 +68,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import it.mybudget.core.category.TagNode
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.AccountsOverview
 import it.mybudget.core.account.PatrimonioPunto
@@ -243,15 +244,11 @@ fun HomeScreen(
     var confermaEliminaMovimenti by remember { mutableStateOf(false) }
     var tagSuMovimenti by remember { mutableStateOf(false) }
     if (tagSuMovimenti && onAggiungiTag != null) {
-        SelettoreTag(
-            tutti = remember { categorie.tags(includeArchived = false) },
-            scelti = emptySet(),
-            onConferma = { tagIds ->
-                if (onAggiungiTag(selezioneMovimenti, tagIds) > 0) selezioneMovimenti = emptySet()
-                tagSuMovimenti = false
-            },
-            onChiudi = { tagSuMovimenti = false },
-        )
+        val etichette = rememberCaricato(iniziale = emptyList<TagNode>()) { categorie.tags(includeArchived = false) }
+        SelettoreTagInBlocco(etichette, selezioneMovimenti, onAggiungiTag) { cambiati ->
+            if (cambiati) selezioneMovimenti = emptySet()
+            tagSuMovimenti = false
+        }
         return
     }
     if (confermaEliminaMovimenti && selezioneMovimenti.isNotEmpty()) {
