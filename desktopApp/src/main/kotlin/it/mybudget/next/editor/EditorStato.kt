@@ -312,6 +312,20 @@ class EditorStato(
         rimborso = rimborso.copy(attivo = true, debitori = rimborso.debitori + DebitoreVoce(p.id))
     }
 
+    /**
+     * Riempie il modulo da un modello. La categoria si rimette dopo il tipo,
+     * perche' cambiare tipo la azzera; il conto passa da [contoCambiato] per
+     * portarsi dietro la valuta.
+     */
+    fun applicaModello(m: it.mybudget.core.txn.Modello) {
+        tipoCambiato(m.kind)
+        nota = m.note.orEmpty()
+        m.accountId?.let { id -> conti.firstOrNull { it.id == id }?.let { contoCambiato(it) } }
+        contoDestinazione = m.toAccountId
+        categoriaId = m.categoryId
+        m.amount?.let { importoTesto = importoDa(it, valuta, decimali(valuta)) }
+    }
+
     fun aggiungiTag(nodo: TagNode) {
         tutteLeEtichette = tutteLeEtichette + nodo
     }

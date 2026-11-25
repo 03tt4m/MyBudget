@@ -63,6 +63,11 @@ import it.mybudget.core.model.TxnKind
 import it.mybudget.core.txn.LineDraft
 import it.mybudget.core.txn.NoteSuggestion
 import it.mybudget.next.Contenitore
+import it.mybudget.next.ui.rememberCaricato
+import it.mybudget.core.txn.Modello
+import it.mybudget.core.txn.TemplateDraft
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.InputChip
 import it.mybudget.next.ui.DialogoConfermaUscita
 import it.mybudget.next.ui.DialogoTesto
 import it.mybudget.next.ui.DialogoCalendario
@@ -157,6 +162,48 @@ private fun ModuloEditor(
     }
 
     fun chiudiVerificando() { if (stato.modificato) dialogo = Dialogo.ConfermaUscita else onChiudi() }
+
+    // I modelli: solo su un movimento nuovo, come su Android.
+    var revisioneModelli by remember { mutableStateOf(0) }
+    val modelli = rememberCaricato(revisioneModelli, iniziale = emptyList<Modello>()) {
+        if (esistente == null) c.modelli.modelli() else emptyList()
+    }
+    var modelloDaEliminare by remember { mutableStateOf<Modello?>(null) }
+    var salvaModello by remember { mutableStateOf(false) }
+
+    if (salvaModello) {
+        DialogoTesto(
+            titolo = "Salva come modello", etichetta = "Nome", conferma = "Salva",
+            iniziale = stato.nota,
+            onAnnulla = { salvaModello = false },
+            onConferma = { nome ->
+                if (nome.isBlank()) listOf("Serve un nome.") else {
+                    c.modelli.salva(
+                        TemplateDraft(
+                            name = nome, kind = stato.tipo, note = stato.nota.ifBlank { null },
+                            accountId = stato.contoId, toAccountId = stato.contoDestinazione,
+                            categoryId = stato.categoriaId,
+                            amount = stato.importoLetto()?.takeIf { it > 0 },
+                        )
+                    )
+                    revisioneModelli++
+                    salvaModello = false
+                    emptyList()
+                }
+            },
+        )
+    }
+    modelloDaEliminare?.let { m ->
+        AlertDialog(
+            onDismissRequest = { modelloDaEliminare = null },
+            title = { Text("Eliminare il modello \"${m.name}\"?") },
+            text = { Text("I movimenti già fatti con questo modello restano.") },
+            confirmButton = {
+                Button(onClick = { c.modelli.elimina(m.id); revisioneModelli++; modelloDaEliminare = null }) { Text("Elimina") }
+            },
+            dismissButton = { TextButton(onClick = { modelloDaEliminare = null }) { Text("Annulla") } },
+        )
+    }
 
     fun salva() {
         if (inSalvataggio) return
@@ -341,13 +388,35 @@ private fun ModuloEditor(
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
                 if (esistente != null) TextButton(onClick = { dialogo = Dialogo.ConfermaElimina }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
-                else Spacer(Modifier.width(72.dp))
+                else TextButton(onClick = { salvaModello = true }) { Text("Salva modello") }
             }
             HorizontalDivider()
 
             Column(
                 Modifier.widthIn(max = 620.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(28.dp),
             ) {
+                if (modelli.isNotEmpty()) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        modelli.forEach { m ->
+                            InputChip(
+                                selected = false,
+                                onClick = { stato.applicaModello(m); c.modelli.usa(m.id) },
+                                label = { Text(m.name, maxLines = 1) },
+                                trailingIcon = {
+                                    Text(
+                                        "×",
+                                        Modifier.clickable { modelloDaEliminare = m }.padding(horizontal = 2.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
                 CorpoModulo(
                     stato = stato,
                     suggerimenti = suggerimenti,
