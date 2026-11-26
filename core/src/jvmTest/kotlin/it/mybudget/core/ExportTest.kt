@@ -453,6 +453,21 @@ class ExportTest {
         )
     }
 
+    /** Solo a mano: con MYBUDGET_ESEMPI_EXPORT=<cartella> scrive un file per formato, per guardarli. */
+    @Test
+    fun `esempi di ogni formato da guardare`() {
+        val dove = System.getenv("MYBUDGET_ESEMPI_EXPORT") ?: return
+        creaDeiCrediti()
+        val anno = DateRange(LocalDate(2024, 1, 1), LocalDate(2024, 12, 31))
+        TipoExport.entries.forEach { tipo ->
+            servizio().esporta(
+                tipo = tipo, destinazione = File(dove, "${tipo.name.lowercase()}.${tipo.estensione}"),
+                periodo = anno, nomePeriodo = "2024",
+                periodoPrima = DateRange(LocalDate(2023, 1, 1), LocalDate(2023, 12, 31)), nomePeriodoPrima = "2023",
+            )
+        }
+    }
+
     @Test
     fun `l'estratto per debitore esce in PDF e in Excel`() {
         creaDeiCrediti()

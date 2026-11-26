@@ -398,7 +398,7 @@ class ExportService(
         raggruppamento: RaggruppamentoConti = RaggruppamentoConti.CRONOLOGICO,
     ): EsitoExport {
         val estratto = dati.estrattoConto(accountIds, periodo, titolo, modalitaGiroconti, raggruppamento)
-            ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste piu'.")
+            ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste più.")
         val totaleRighe = estratto.sezioniValuta.sumOf { it.righe.size + it.girocontiSeparati.size }
         if (totaleRighe == 0 && estratto.sezioniValuta.all { it.saldoIniziale == 0L }) {
             return EsitoExport.Vuoto("Su ${estratto.titolo} non c'è nessun movimento nel periodo.")
@@ -420,7 +420,7 @@ class ExportService(
                 pdf.nuovaPagina()
             }
             if (estratto.sezioniValuta.size > 1) {
-                pdf.titolo("Sezione Valuta: ${sezione.valuta}", 14f)
+                pdf.titolo(if (sezione.valuta == "EUR") "Conti in euro" else "Conti in ${sezione.valuta}", 14f)
                 pdf.sottotitolo(
                     "${sezione.conti.size} ${if (sezione.conti.size == 1) "conto" else "conti"}: " +
                         sezione.conti.joinToString(", ") { it.name }
@@ -564,7 +564,7 @@ class ExportService(
         raggruppamento: RaggruppamentoConti,
     ): EsitoExport {
         val estratto = dati.estrattoConto(accountIds, periodo, titolo, modalitaGiroconti, raggruppamento)
-            ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste piu'.")
+            ?: return EsitoExport.Fallito("Nessuno dei conti scelti esiste più.")
         val totaleRighe = estratto.sezioniValuta.sumOf { it.righe.size + it.girocontiSeparati.size }
         if (totaleRighe == 0 && estratto.sezioniValuta.all { it.saldoIniziale == 0L }) {
             return EsitoExport.Vuoto("Su ${estratto.titolo} non c'è nessun movimento nel periodo.")
@@ -654,7 +654,7 @@ class ExportService(
         if (estratti.isEmpty()) {
             return EsitoExport.Vuoto(
                 if (personId == null) "Non hai anticipato niente per nessuno nel periodo scelto."
-                else "Per questa persona non c'e' niente nel periodo scelto."
+                else "Per questa persona non c'è niente nel periodo scelto."
             )
         }
 
@@ -692,7 +692,7 @@ class ExportService(
         val rimborsiDiPrima = estratto.rimborsiDiPrima.sumOf { it.importo }
         val apertoDiPrima = estratto.apertiDiPrima.sumOf { it.resta }
         pdf.voce("Anticipato nel periodo", soldi(anticipato, valuta))
-        pdf.voce("Gia' rientrato di queste spese", soldi(-rientratoDelPeriodo, valuta))
+        pdf.voce("Già rientrato di queste spese", soldi(-rientratoDelPeriodo, valuta))
         if (rimborsiDiPrima > 0) {
             pdf.voce("Rimborsato nel periodo di spese precedenti", soldi(-rimborsiDiPrima, valuta))
         }
@@ -808,11 +808,11 @@ class ExportService(
     ): EsitoExport {
         val estratti = dati.estrattiPersone(periodo, personId).filterNot { it.vuoto }
         if (estratti.isEmpty()) {
-            return EsitoExport.Vuoto("Non c'e' nessun credito nel periodo scelto.")
+            return EsitoExport.Vuoto("Non c'è nessun credito nel periodo scelto.")
         }
 
         val movimenti = Foglio(
-            "Movimenti", "quello che hai anticipato e quello che e' rientrato",
+            "Movimenti", "quello che hai anticipato e quello che è rientrato",
             listOf("Persona", "Data", "Descrizione", "Stato", "Importo", "Deve dopo", "Valuta"),
             estratti.flatMap { estratto ->
                 estratto.righe.map { riga ->
@@ -1075,7 +1075,11 @@ class ExportService(
 
     private fun soldi(minor: Long, valuta: String?): String {
         val cifra = Money(minor, valuta ?: "EUR").format()
-        return if (valuta == null) cifra else "$cifra $valuta"
+        return when (valuta) {
+            null -> cifra
+            "EUR" -> "$cifra €"
+            else -> "$cifra $valuta"
+        }
     }
 
     private fun percentuale(parte: Long, totale: Long): String =

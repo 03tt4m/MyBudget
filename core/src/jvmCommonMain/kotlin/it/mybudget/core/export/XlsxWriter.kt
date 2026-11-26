@@ -60,8 +60,9 @@ data class Foglio(
  * funzione che si usa quando si vuole una copia dei propri dati. Un .xlsx e'
  * un archivio ZIP di documenti XML, e scriverne cinque basta.
  *
- * Quello che **non** fa: niente formule, niente grafici, niente larghezze di
- * colonna calcolate sul contenuto, niente celle unite. Tre formati e basta -
+ * Quello che **non** fa: niente formule, niente grafici, niente celle unite.
+ * Le colonne prendono la larghezza del contenuto, titolo e intestazione restano
+ * fermi e l'intestazione ha i filtri: solo aspetto, i dati non cambiano. Tre formati e basta -
  * grassetto, data, importo - perche' un foglio di movimenti non ha bisogno di
  * altro e ogni formato in piu' e' un pezzo di specifica OOXML da azzeccare.
  *
@@ -143,13 +144,35 @@ class XlsxWriter {
 
     private fun foglioXml(foglio: Foglio): String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+        append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""")
+        // Solo aspetto, nessun dato: titolo e intestazione restano fermi
+        // scorrendo, le colonne sono larghe quanto serve e l'intestazione ha
+        // i filtri. Chi rilegge il file guarda le celle, e quelle non cambiano.
+        val colonne = maxOf(foglio.intestazione.size, foglio.righe.maxOfOrNull { it.size } ?: 0)
+        if (foglio.intestazione.isNotEmpty()) {
+            append("""<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>""")
+        }
+        if (colonne > 0) {
+            append("<cols>")
+            for (c in 0 until colonne) {
+                val piuLunga = (listOfNotNull(foglio.intestazione.getOrNull(c)?.length) +
+                    foglio.righe.take(500).map { larghezzaCella(it.getOrNull(c)) }).maxOrNull() ?: 8
+                val larghezza = (piuLunga + 2).coerceIn(8, 60)
+                append("""<col min="${c + 1}" max="${c + 1}" width="$larghezza" customWidth="1"/>""")
+            }
+            append("</cols>")
+        }
+        append("<sheetData>")
 
         rigaXml(this, 1, listOf(Cella.Testo(foglio.titolo)), stile = STILE_TITOLO)
         rigaXml(this, 2, foglio.intestazione.map { Cella.Testo(it) }, stile = STILE_TITOLO)
         foglio.righe.forEachIndexed { i, riga -> rigaXml(this, i + 3, riga, stile = null) }
 
-        append("</sheetData></worksheet>")
+        append("</sheetData>")
+        if (foglio.intestazione.isNotEmpty() && colonne > 0) {
+            append("""<autoFilter ref="A2:${lettere(colonne - 1)}${foglio.righe.size + 2}"/>""")
+        }
+        append("</worksheet>")
     }
 
     private fun rigaXml(sb: StringBuilder, numero: Int, celle: List<Cella>, stile: Int?) {
@@ -183,6 +206,16 @@ class XlsxWriter {
             }
         }
         sb.append("</row>")
+    }
+
+    /** Quanti caratteri occupa una cella una volta formattata, per la larghezza della colonna. */
+    private fun larghezzaCella(cella: Cella?): Int = when (cella) {
+        null, Cella.Vuota -> 0
+        is Cella.Testo -> cella.valore.length
+        is Cella.Soldi -> decimali(cella.minor).length + 3
+        is Cella.Numero -> cella.valore.toString().length
+        is Cella.Decimale -> 8
+        is Cella.Data -> 10
     }
 
     private fun attributoStile(stile: Int?) = if (stile == null) "" else """ s="$stile""""
