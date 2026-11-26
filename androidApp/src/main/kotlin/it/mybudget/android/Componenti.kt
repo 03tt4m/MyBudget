@@ -414,6 +414,8 @@ fun IntestazioneSelettore(
     titolo: String,
     onChiudi: () -> Unit,
     etichettaChiudi: String = "Chiudi",
+    /** Falso nelle sezioni a cui si arriva dalla barra in basso: lì non c'è un "indietro". */
+    conIndietro: Boolean = true,
     azioni: @Composable () -> Unit = {},
 ) {
     Column {
@@ -422,14 +424,16 @@ fun IntestazioneSelettore(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onChiudi) {
-                Icon(
-                    Icons.Rounded.ArrowBack,
-                    contentDescription = etichettaChiudi,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(Modifier.width(4.dp))
+            if (conIndietro) {
+                IconButton(onClick = onChiudi) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = etichettaChiudi,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            } else Spacer(Modifier.width(12.dp))
             Text(
                 titolo,
                 style = MaterialTheme.typography.titleLarge,

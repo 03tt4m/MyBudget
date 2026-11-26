@@ -168,7 +168,8 @@ data class DatiPanoramica(
 fun Panoramica(
     store: LedgerStore,
     riquadri: List<RiquadroPanoramica> = RiquadroPanoramica.predefiniti,
-    /** Il periodo da cui si parte all'apertura; le frecce lo spostano. */
+    /** Il periodo comune a Home e Movimenti; nullo per uno proprio, che parte da [periodoIniziale]. */
+    comune: PeriodoComune? = null,
     periodoIniziale: Period = Period.MONTH,
     /** Per tipi di spesa e obiettivi; senza, quei riquadri restano vuoti. */
     piani: PianoCategorieService? = null,
@@ -178,7 +179,12 @@ fun Panoramica(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val dataOggi = remember { oggi() }
-    var selezione by remember(periodoIniziale) { mutableStateOf(PeriodSelection.Calendar(periodoIniziale)) }
+    val proprio = remember(periodoIniziale) { PeriodoComune(PeriodSelection.Calendar(periodoIniziale)) }
+    val fonte = comune ?: proprio
+    // La panoramica sfoglia solo periodi di calendario: un intervallo scelto
+    // a mano altrove si guarda qui come il suo mese.
+    val selezione: PeriodSelection.Calendar = fonte.selezione as? PeriodSelection.Calendar
+        ?: fonte.selezione.range(dataOggi).from.let { PeriodSelection.ofMonth(it.year, it.month.ordinal + 1, dataOggi) }
     val dati = remember(snapshot, selezione) { DatiPanoramica.da(snapshot, dataOggi, selezione) }
     val intervallo = remember(selezione) { selezione.range(dataOggi) }
     val andamento by produceState(emptyList<PatrimonioPunto>(), snapshot) { value = store.andamento(dataOggi, mesi = 12) }
@@ -226,10 +232,10 @@ fun Panoramica(
         BarraPeriodo(
             nome = dati.nomePeriodo,
             scelto = selezione.period,
-            onScegli = { selezione = PeriodSelection.Calendar(it) },
-            indietro = if (selezione.supportsNavigation) ({ selezione = selezione.shifted(-1, dataOggi) }) else null,
-            avanti = if (selezione.canGoForward(dataOggi)) ({ selezione = selezione.shifted(1, dataOggi) }) else null,
-            oggi = if (selezione.offset != 0) ({ selezione = selezione.copy(offset = 0) }) else null,
+            onScegli = { fonte.selezione = PeriodSelection.Calendar(it) },
+            indietro = if (selezione.supportsNavigation) ({ fonte.selezione = selezione.shifted(-1, dataOggi) }) else null,
+            avanti = if (selezione.canGoForward(dataOggi)) ({ fonte.selezione = selezione.shifted(1, dataOggi) }) else null,
+            oggi = if (selezione.offset != 0) ({ fonte.selezione = selezione.copy(offset = 0) }) else null,
         )
         // Gli obiettivi si vedono solo se ce n'e' almeno uno: una scheda vuota in prima pagina non dice niente.
         val visibili = riquadri.filter { it != RiquadroPanoramica.OBIETTIVI || obiettivi.isNotEmpty() }
@@ -456,7 +462,7 @@ private fun UltimiMovimenti(righe: List<TxnRow>, simbolo: String, onApri: (Strin
                     )
                 }
                 Text(
-                    importoConSegno(r.amountBase, simbolo = simbolo),
+                    if (r.kind == TxnKind.TRANSFER) importo(kotlin.math.abs(r.amountBase), simbolo = simbolo) else importoConSegno(r.amountBase, simbolo = simbolo),
                     style = MaterialTheme.typography.bodyMedium.merge(NUMERI), fontWeight = FontWeight.Medium,
                     color = when {
                         r.kind == TxnKind.TRANSFER -> MaterialTheme.soldi.giroconto

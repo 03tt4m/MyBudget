@@ -81,8 +81,6 @@ data class StatoRicerca(
     val pannello: Boolean = false,
     /** Falso: l'elenco del periodo. Vero: la ricerca con i filtri, aperta dalla lente. */
     val cercando: Boolean = false,
-    /** Il periodo dell'elenco, sfogliabile come nella home. */
-    val periodo: PeriodSelection = PeriodSelection.Calendar(Period.MONTH),
     /** Il periodo scelto fra i filtri della ricerca: nullo vuol dire tutto lo storico. */
     val periodoFiltro: PeriodSelection? = null,
 )
@@ -115,6 +113,9 @@ fun SchermataRicerca(
     onEliminaTransazioni: (Set<String>) -> Unit,
     /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
     onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
+    /** Lo stesso periodo della home: cambiandolo qui cambia anche lì. */
+    periodo: PeriodSelection = PeriodSelection.Calendar(Period.MONTH),
+    onPeriodo: (PeriodSelection) -> Unit = {},
 ) {
     fun cambia(nuovi: SearchFilters) = onStato(stato.copy(filtri = nuovi))
 
@@ -122,7 +123,7 @@ fun SchermataRicerca(
     // Senza la lente si guarda il periodo, come un estratto: spese ed entrate,
     // senza giroconti, che spostano soldi ma non dicono dove sono andati.
     val filtri = if (stato.cercando) stato.filtri.copy(range = stato.periodoFiltro?.range(dataOggi))
-    else SearchFilters(kinds = setOf(TxnKind.EXPENSE, TxnKind.INCOME), range = stato.periodo.range(dataOggi))
+    else SearchFilters(kinds = setOf(TxnKind.EXPENSE, TxnKind.INCOME), range = periodo.range(dataOggi))
     var scegliIntervallo by remember { mutableStateOf(false) }
     val conti = remember { container.accounts.activeAccountViews() }
     val etichette = remember { container.categories.tags(includeArchived = true) }
@@ -161,7 +162,7 @@ fun SchermataRicerca(
     BackHandler(enabled = true) { indietro() }
 
     if (scegliIntervallo) {
-        val corrente = (stato.periodoFiltro ?: stato.periodo).range(dataOggi)
+        val corrente = (stato.periodoFiltro ?: periodo).range(dataOggi)
         DialogoIntervallo(
             daIniziale = corrente.from,
             aIniziale = corrente.to,
@@ -193,6 +194,7 @@ fun SchermataRicerca(
             IntestazioneSelettore(
                 if (stato.cercando) "Cerca nei movimenti" else SezioneMenu.MOVIMENTI.titolo,
                 onChiudi = { indietro() },
+                conIndietro = false,
             ) {
                 if (stato.cercando) {
                     IconButton(onClick = { onStato(stato.copy(cercando = false)) }) {
@@ -205,7 +207,7 @@ fun SchermataRicerca(
                 }
             }
             if (!stato.cercando) {
-                PannelloPeriodo(stato.periodo, dataOggi) { onStato(stato.copy(periodo = it)) }
+                PannelloPeriodo(periodo, dataOggi, onPeriodo)
             } else {
             CasellaRicerca(stato.filtri.text, etichetta = "Nota, categoria, conto o tag") {
                 cambia(stato.filtri.copy(text = it))

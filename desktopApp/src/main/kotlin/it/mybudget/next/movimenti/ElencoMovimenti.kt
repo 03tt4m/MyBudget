@@ -97,9 +97,11 @@ import kotlinx.datetime.LocalDate
  * Lo stato dell'elenco, tenuto dal guscio: tornando su Movimenti si ritrovano
  * filtri, ordine e riga scelta come li si era lasciati.
  */
-class StatoElenco {
+class StatoElenco(val comune: it.mybudget.next.ui.PeriodoComune = it.mybudget.next.ui.PeriodoComune()) {
     var filtri by mutableStateOf(SearchFilters())
-    var periodo by mutableStateOf(PeriodoElenco.QUESTO_MESE)
+    var periodo: it.mybudget.core.home.PeriodSelection
+        get() = comune.selezione
+        set(v) { comune.selezione = v }
     var ordinamento by mutableStateOf(Ordinamento())
     /** La riga di cui si vede il dettaglio a destra. */
     var selezionato by mutableStateOf<String?>(null)
@@ -229,7 +231,7 @@ private fun BarraFiltri(contenitore: Contenitore, stato: StatoElenco) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CampoRicerca(f.text, { stato.filtri = f.copy(text = it) }, Modifier.weight(1f))
-            MenuSingolo("Periodo", stato.periodo.etichetta, PeriodoElenco.entries.map { it to it.etichetta }) { stato.periodo = it }
+            it.mybudget.next.griglia.SelettorePeriodoCompatto(stato.periodo, remember { oggi() }) { stato.periodo = it }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(TxnKind.EXPENSE to "Uscite", TxnKind.INCOME to "Entrate", TxnKind.TRANSFER to "Giroconti").forEach { (tipo, nome) ->
@@ -541,8 +543,12 @@ private fun RigaTabella(
             riga.amountBase >= 0 -> MaterialTheme.soldi.entrata
             else -> MaterialTheme.soldi.uscita
         }
-        val testo = if (riga.currency == "EUR" || riga.kind == TxnKind.TRANSFER) importoConSegno(riga.amountBase)
-        else importoConSegno(riga.amount, riga.currency, simbolo)
+        // Un giroconto sposta soldi, non li toglie: si legge la cifra spostata, senza segno.
+        val testo = when {
+            riga.kind == TxnKind.TRANSFER -> importo(kotlin.math.abs(riga.amountBase))
+            riga.currency == "EUR" -> importoConSegno(riga.amountBase)
+            else -> importoConSegno(riga.amount, riga.currency, simbolo)
+        }
         Cella(Colonna.IMPORTO, testo, colore = colore, stile = MaterialTheme.typography.bodyMedium.merge(NUMERI).copy(fontWeight = FontWeight.Medium))
     }
 }
@@ -610,7 +616,7 @@ private fun PannelloDettaglio(
             }
             Text(riga.titolo(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                importoConSegno(riga.amountBase),
+                if (riga.kind == TxnKind.TRANSFER) importo(kotlin.math.abs(riga.amountBase)) else importoConSegno(riga.amountBase),
                 style = MaterialTheme.typography.headlineMedium.merge(NUMERI), fontWeight = FontWeight.Bold,
                 color = when {
                     riga.kind == TxnKind.TRANSFER -> MaterialTheme.soldi.giroconto

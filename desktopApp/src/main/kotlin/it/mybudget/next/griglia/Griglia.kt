@@ -467,7 +467,7 @@ private fun BarraGriglia(
 }
 
 @Composable
-private fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, onPeriodo: (PeriodSelection) -> Unit) {
+internal fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, onPeriodo: (PeriodSelection) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val calendario = periodo as? PeriodSelection.Calendar
     // Come in Panoramica e Calendario: frecce rotonde ai lati del periodo; un clic sul nome cambia il tipo di periodo.

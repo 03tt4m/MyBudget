@@ -17,8 +17,10 @@ import it.mybudget.core.home.PeriodSelection
  * righe aperte (di solito una o due, più quella nuova in fondo) e per tutto il
  * resto la griglia disegna direttamente la fotografia del registro.
  */
-class StatoGriglia {
-    var periodo by mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(Period.MONTH))
+class StatoGriglia(val comune: it.mybudget.next.ui.PeriodoComune = it.mybudget.next.ui.PeriodoComune()) {
+    var periodo: PeriodSelection
+        get() = comune.selezione
+        set(v) { comune.selezione = v }
 
     var colonneVisibili by mutableStateOf(
         setOf(Colonna.DATA, Colonna.TIPO, Colonna.CONTO, Colonna.CATEGORIA, Colonna.IMPORTO, Colonna.RIMBORSO, Colonna.NOTA)

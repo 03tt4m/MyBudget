@@ -15,7 +15,6 @@ import it.mybudget.core.txn.TransactionService
 import it.mybudget.next.movimenti.Colonna
 import it.mybudget.next.movimenti.OperazioniElenco
 import it.mybudget.next.movimenti.Ordinamento
-import it.mybudget.next.movimenti.PeriodoElenco
 import it.mybudget.next.movimenti.ordina
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -47,15 +46,6 @@ class ElencoMovimentiTest {
     @Test
     fun `il testo si ordina dalla A alla Z senza badare alle maiuscole`() {
         assertEquals(listOf("b", "c", "a"), ordina(righe, Ordinamento().cliccando(Colonna.DESCRIZIONE)).map { it.txnId })
-    }
-
-    @Test
-    fun `i periodi sono di calendario`() {
-        val oggi = LocalDate(2026, 11, 25)
-        assertEquals(LocalDate(2026, 10, 1), PeriodoElenco.MESE_SCORSO.range(oggi).from)
-        assertEquals(LocalDate(2026, 9, 1), PeriodoElenco.ULTIMI_TRE_MESI.range(oggi).from)
-        assertEquals(LocalDate(2026, 11, 30), PeriodoElenco.ULTIMI_TRE_MESI.range(oggi).to)
-        assertEquals(LocalDate(2025, 1, 1), PeriodoElenco.ANNO_SCORSO.range(oggi).from)
     }
 
     @Test

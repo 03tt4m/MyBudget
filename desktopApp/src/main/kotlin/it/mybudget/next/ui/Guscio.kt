@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import it.mybudget.core.home.oggi
+import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.model.TxnKind
 import it.mybudget.next.Contenitore
 import it.mybudget.next.PreferenzeDesktop
@@ -84,9 +85,10 @@ fun Guscio(
     comandi: ComandiTastiera? = null,
 ) {
     var voce by remember { mutableStateOf(SezioneMenu.HOME) }
-    val statoHome = remember { StatoHome() }
-    val statoGriglia = remember { StatoGriglia() }
-    val statoElenco = remember { it.mybudget.next.movimenti.StatoElenco() }
+    val periodo = remember { PeriodoComune(PeriodSelection.Calendar(preferenze.periodoHome)) }
+    val statoHome = remember { StatoHome(periodo) }
+    val statoGriglia = remember { StatoGriglia(periodo) }
+    val statoElenco = remember { it.mybudget.next.movimenti.StatoElenco(periodo) }
     var editor by remember { mutableStateOf<RichiestaEditor?>(null) }
     /** Home: la panoramica, oppure l'analisi per categoria. */
     var analisi by remember { mutableStateOf(false) }
@@ -172,7 +174,7 @@ fun Guscio(
                         ) else Panoramica(
                             store = contenitore.store,
                             riquadri = preferenze.riquadriHome,
-                            periodoIniziale = preferenze.periodoHome,
+                            comune = periodo,
                             piani = contenitore.piani,
                             onApriMovimento = apriMovimento,
                             onVaiAMovimenti = { voce = SezioneMenu.MOVIMENTI },

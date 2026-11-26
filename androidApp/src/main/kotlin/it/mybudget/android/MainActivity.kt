@@ -540,6 +540,8 @@ private fun Root(
                 onApriTransazione = apriMovimento,
                 onEliminaTransazioni = ::eliminaTransazioni,
                 onAggiungiTag = ::aggiungiTag,
+                periodo = periodo,
+                onPeriodo = { periodo = it },
             )
 
             SezioneMenu.CALENDARIO -> SchermataCalendario(

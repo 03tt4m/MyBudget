@@ -124,7 +124,13 @@ fun leggiImportoCsv(testo: String): Long? {
 /** Una proposta di mappatura dai nomi delle colonne; la persona poi la corregge. */
 fun indovinaMappatura(celle: List<List<String>>): MappaturaCsv {
     val nomi = celle.firstOrNull().orEmpty().map { it.lowercase() }
-    fun trova(vararg parole: String) = nomi.indexOfFirst { n -> parole.any { n.contains(it) } }.takeIf { it >= 0 }
+    // Le parole in ordine di preferenza: con "Data contabile; Data operazione;
+    // Descrizione" la descrizione e' la terza colonna, non la seconda perche'
+    // contiene "operazione".
+    val prese = mutableSetOf<Int>()
+    fun trova(vararg parole: String): Int? = parole.firstNotNullOfOrNull { p ->
+        nomi.indices.firstOrNull { it !in prese && nomi[it].contains(p) }
+    }?.also { prese += it }
     val data = trova("data contabile", "data operazione", "data", "date") ?: 0
     val entrate = trova("accredit", "entrat", "avere", "credit")
     val uscite = trova("addebit", "uscit", "dare", "debit")
