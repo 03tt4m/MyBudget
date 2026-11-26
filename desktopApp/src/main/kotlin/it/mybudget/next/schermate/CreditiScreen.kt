@@ -331,6 +331,8 @@ private fun DialogoRegistraRimborso(
     var contoId by remember { mutableStateOf(conti.firstOrNull()?.id.orEmpty()) }
     var problemi by remember { mutableStateOf(emptyList<String>()) }
     var scegliConto by remember { mutableStateOf(false) }
+    // Il giorno in cui sono arrivati i soldi: l'estratto per debitore mette i rimborsi nel mese in cui sono avvenuti.
+    var dataTesto by remember { mutableStateOf(dataDigitata(oggi)) }
 
     val persone = crediti.map { it.personName }.distinct()
     val a = when {
@@ -375,6 +377,12 @@ private fun DialogoRegistraRimborso(
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = dataTesto, onValueChange = { dataTesto = it },
+                    label = { Text("Arrivati il") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    isError = leggiData(dataTesto) == null,
+                )
+                Spacer(Modifier.height(12.dp))
 
                 Text("Conto dove entrano i soldi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { scegliConto = true }) { Text(conti.firstOrNull { it.id == contoId }?.name ?: "Scegli conto") }
@@ -400,7 +408,13 @@ private fun DialogoRegistraRimborso(
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
                         val cents = leggiImporto(importoTesto) ?: 0L
-                        problemi = if (cents <= 0) listOf("L'importo deve essere maggiore di zero.") else onSalva(contoId, cents, oggi)
+                        val data = leggiData(dataTesto)
+                        problemi = when {
+                            cents <= 0 -> listOf("L'importo deve essere maggiore di zero.")
+                            data == null -> listOf("La data non è valida: scrivila come 26/11/2026.")
+                            data > oggi -> listOf("Un rimborso non può arrivare nel futuro.")
+                            else -> onSalva(contoId, cents, data)
+                        }
                     }) { Text("Registra entrata") }
                 }
             }

@@ -64,6 +64,7 @@ import it.mybudget.core.claim.PersonClaims
 import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -161,8 +162,8 @@ fun SchermataCrediti(
             crediti = inSaldatura,
             conti = contiUtili,
             onAnnulla = { daSaldare = null; saldaSelezione = false },
-            onSalda = { quanto, contoId ->
-                val esito = crediti.settleMany(inSaldatura.map { it.id }, quanto, oggi(), contoId)
+            onSalda = { quanto, contoId, data ->
+                val esito = crediti.settleMany(inSaldatura.map { it.id }, quanto, data, contoId)
                 when (esito) {
                     is ClaimResult.Saved -> {
                         daSaldare = null
@@ -698,9 +699,18 @@ private fun DialogoSaldatura(
     crediti: List<ClaimView>,
     conti: List<AccountView>,
     onAnnulla: () -> Unit,
-    onSalda: (Long, String?) -> List<String>,
+    onSalda: (Long, String?, LocalDate) -> List<String>,
 ) {
     val dovuto = crediti.sumOf { it.remaining }
+    // Il giorno in cui sono arrivati i soldi, non quello in cui lo si segna:
+    // l'estratto per debitore mette i rimborsi nel mese in cui sono avvenuti.
+    var data by remember(crediti) { mutableStateOf(oggi()) }
+    var scegliData by remember { mutableStateOf(false) }
+    if (scegliData) {
+        DialogoCalendario(iniziale = data, titolo = "Quando sono arrivati", onAnnulla = { scegliData = false }) {
+            data = it; scegliData = false
+        }
+    }
     var testo by remember(crediti) {
         mutableStateOf(it.mybudget.core.model.Money(dovuto, "EUR").format())
     }
@@ -735,7 +745,9 @@ private fun DialogoSaldatura(
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { scegliData = true }) { Text("Arrivati il ${dataItaliana(data)}") }
+                Spacer(Modifier.height(4.dp))
                 SceltaConto(
                     conti = conti,
                     scelto = contoId,
@@ -772,7 +784,7 @@ private fun DialogoSaldatura(
         confirmButton = {
             TextButton(onClick = {
                 problemi = if (quanto == null) listOf("Scrivi quanto è rientrato.")
-                else onSalda(quanto, contoId)
+                else onSalda(quanto, contoId, data)
             }) { Text("Registra") }
         },
         dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
