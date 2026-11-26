@@ -36,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,8 +48,13 @@ import it.mybudget.core.category.CategoryResult
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.category.TagDraft
 import it.mybudget.core.category.TagNode
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+
+/** I tag del registro, archiviati compresi. */
+class DatiTag(versione: Flow<Long>, private val categorie: CategoryService) :
+    DatiSemplici<List<TagNode>>(versione, emptyList()) {
+    override fun carica(): List<TagNode> = categorie.tags()
+}
 
 /**
  * L'elenco dei tag.
@@ -60,18 +64,9 @@ fun SchermataTag(
     categorie: CategoryService,
     onModificato: () -> Unit,
 ) {
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<TagDraft?>(null) }
-
-    val tag by produceState<List<TagNode>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = categorie.tags()
-        }
-    }
+    val dati = datiSchermata(DatiTag::class.java) { DatiTag(it, categorie) }
+    val tag by dati.osserva()
     val vivi = tag.filter { !it.archived }
     val archiviati = tag.filter { it.archived }
 
