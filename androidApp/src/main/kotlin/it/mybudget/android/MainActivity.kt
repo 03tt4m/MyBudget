@@ -86,6 +86,7 @@ class MainActivity : FragmentActivity() {
             val tema = remember(revisionePreferenze) { preferenze.tema }
             val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
             val colore = remember(revisionePreferenze) { preferenze.colore }
+            val palette = remember(revisionePreferenze) { preferenze.paletteSoldi }
             // Niente anteprima nelle app recenti e niente screenshot, se richiesto.
             val protetto = remember(revisionePreferenze) { preferenze.schermoProtetto }
             androidx.compose.runtime.LaunchedEffect(protetto) {
@@ -93,7 +94,7 @@ class MainActivity : FragmentActivity() {
                 else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
 
-            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
+            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore, palette = palette) {
                 Surface(Modifier.fillMaxSize()) {
                     Bloccata(
                         attivita = this,
@@ -609,6 +610,7 @@ private fun MyBudgetTheme(
     tema: Tema,
     coloreDiSistema: Boolean,
     colore: String,
+    palette: it.mybudget.ui.PaletteSoldi,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -627,6 +629,7 @@ private fun MyBudgetTheme(
         seme = coloreDaHex(colore) ?: SEME_PREDEFINITO,
         amoled = tema == Tema.AMOLED,
         schemaDiSistema = schemaDiSistema,
+        palette = palette,
         content = content,
     )
 }

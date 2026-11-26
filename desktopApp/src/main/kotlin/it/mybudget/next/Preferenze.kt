@@ -66,6 +66,14 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
             salva()
         }
 
+    /** I colori di entrate e uscite. Di partenza quelli del Cruscotto. */
+    var paletteSoldi: it.mybudget.ui.PaletteSoldi
+        get() = it.mybudget.ui.PaletteSoldi.da(props.getProperty("palette_soldi"), it.mybudget.ui.PaletteSoldi.MENTA_ARANCIO)
+        set(v) {
+            props.setProperty("palette_soldi", v.name)
+            salva()
+        }
+
     /** Il periodo su cui si apre la Panoramica. */
     var periodoHome: Period
         get() = Period.entries.firstOrNull { it.name == props.getProperty("home_periodo") } ?: Period.MONTH

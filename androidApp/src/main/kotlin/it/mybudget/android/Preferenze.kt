@@ -78,6 +78,11 @@ class Preferenze(context: Context) {
             .takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(valore) = prefs.edit().putString(COLORE, valore).apply()
 
+    /** I colori di entrate e uscite; restano del dispositivo come il tema. */
+    var paletteSoldi: it.mybudget.ui.PaletteSoldi
+        get() = it.mybudget.ui.PaletteSoldi.da(prefs.getString("palette_soldi", null), it.mybudget.ui.PaletteSoldi.VERDE_ROSSO)
+        set(valore) = prefs.edit().putString("palette_soldi", valore.name).apply()
+
     /**
      * Il conto proposto aprendo un movimento nuovo, o nullo per non proporne
      * nessuno.

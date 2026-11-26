@@ -170,6 +170,39 @@ data class ColoriSoldi(
     }
 }
 
+/**
+ * Le coppie di colori fra cui si sceglie per entrate e uscite, ognuna nella
+ * versione per il chiaro e per lo scuro. Il nome (`name`) e' quello salvato
+ * nelle preferenze: non va cambiato.
+ */
+enum class PaletteSoldi(val etichetta: String, val nota: String, val chiaro: ColoriSoldi, val scuro: ColoriSoldi) {
+    VERDE_ROSSO(
+        "Verde e rosso", "Il classico: verde entra, rosso esce.",
+        ColoriSoldi.Chiaro, ColoriSoldi.Scuro,
+    ),
+    MENTA_ARANCIO(
+        "Menta e arancio", "Più morbido, quello del Cruscotto di Windows.",
+        ColoriSoldi(entrata = Color(0xFF127A55), uscita = Color(0xFFB4441B), giroconto = Color(0xFF4F6B8F), avviso = Color(0xFF9A6A00)),
+        ColoriSoldi(entrata = Color(0xFF7BE0B0), uscita = Color(0xFFFFAA6B), giroconto = Color(0xFF9AB0CC), avviso = Color(0xFFFFD36B)),
+    ),
+    BLU_ARANCIO(
+        "Blu e arancio", "Si distinguono anche con il daltonismo rosso-verde.",
+        ColoriSoldi(entrata = Color(0xFF1F5FBF), uscita = Color(0xFFC25A00), giroconto = Color(0xFF5C6B7A), avviso = Color(0xFF8A6D00)),
+        ColoriSoldi(entrata = Color(0xFF7FB2FF), uscita = Color(0xFFFFA552), giroconto = Color(0xFFA8B4C0), avviso = Color(0xFFFFD36B)),
+    ),
+    SOBRIO(
+        "Sobrio", "Le uscite nel colore del testo, solo le entrate colorate.",
+        ColoriSoldi(entrata = Color(0xFF1E8E5A), uscita = Color(0xFF1B1F24), giroconto = Color(0xFF5C6B7A), avviso = Color(0xFFB7791F)),
+        ColoriSoldi(entrata = Color(0xFF5CBF8E), uscita = Color(0xFFE6E8EB), giroconto = Color(0xFFA8B4C0), avviso = Color(0xFFF0B54A)),
+    );
+
+    fun colori(scuro: Boolean): ColoriSoldi = if (scuro) this.scuro else chiaro
+
+    companion object {
+        fun da(nome: String?, predefinita: PaletteSoldi): PaletteSoldi = entries.firstOrNull { it.name == nome } ?: predefinita
+    }
+}
+
 val LocalColoriSoldi = staticCompositionLocalOf { ColoriSoldi.Chiaro }
 
 /** `MaterialTheme.soldi.entrata`, accanto a `MaterialTheme.colorScheme`. */
@@ -230,11 +263,12 @@ fun TemaBase(
     seme: Color = SEME_PREDEFINITO,
     amoled: Boolean = false,
     schemaDiSistema: ColorScheme? = null,
+    palette: PaletteSoldi = PaletteSoldi.VERDE_ROSSO,
     content: @Composable () -> Unit,
 ) {
     var colori = schemaDiSistema?.let { conSfondiGrigi(it, scuro) } ?: schemaDa(seme, scuro)
     if (amoled) colori = colori.copy(background = Color.Black, surface = Color.Black)
-    CompositionLocalProvider(LocalColoriSoldi provides if (scuro) ColoriSoldi.Scuro else ColoriSoldi.Chiaro) {
+    CompositionLocalProvider(LocalColoriSoldi provides palette.colori(scuro)) {
         MaterialTheme(colorScheme = colori, shapes = FormeMyBudget, typography = TipografiaMyBudget, content = content)
     }
 }

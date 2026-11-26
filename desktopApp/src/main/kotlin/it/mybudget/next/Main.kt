@@ -149,8 +149,9 @@ fun main() = application {
         val tema = remember(revisionePreferenze) { preferenze.tema }
         val coloreDiSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
         val colore = remember(revisionePreferenze) { preferenze.colore }
+        val palette = remember(revisionePreferenze) { preferenze.paletteSoldi }
 
-        TemaMyBudget(tema, coloreDiSistema, colore, sistema) {
+        TemaMyBudget(tema, coloreDiSistema, colore, sistema, palette) {
             Surface(Modifier.fillMaxSize()) {
                 val pronto = contenitore
                 when {

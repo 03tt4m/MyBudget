@@ -1,5 +1,6 @@
 package it.mybudget.next.gestione
 
+import androidx.compose.ui.graphics.luminance
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -180,6 +181,38 @@ fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onMo
                             fontWeight = if (selezionato) FontWeight.Bold else FontWeight.Normal,
                             color = if (selezionato) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+        }
+
+        item {
+            var palette by remember { mutableStateOf(preferenze.paletteSoldi) }
+            val scuroOra = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            Text("Colori di entrate e uscite", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Valgono per importi, grafici e totali. Restano di questo computer, come il tema.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().widthIn(max = 840.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                it.mybudget.ui.PaletteSoldi.entries.forEach { p ->
+                    val attiva = p == palette
+                    val colori = p.colori(scuroOra)
+                    Card(
+                        modifier = Modifier.weight(1f).clickable { palette = p; preferenze.paletteSoldi = p; onModificato() },
+                        colors = CardDefaults.cardColors(containerColor = if (attiva) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("+120,00", color = colori.entrata, fontWeight = FontWeight.SemiBold)
+                                Text("−45,50", color = colori.uscita, fontWeight = FontWeight.SemiBold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(p.etichetta, fontWeight = if (attiva) FontWeight.Bold else FontWeight.SemiBold)
+                            Text(p.nota, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

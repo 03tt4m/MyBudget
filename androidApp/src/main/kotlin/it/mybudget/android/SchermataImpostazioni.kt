@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.RegolaComposizione
@@ -850,6 +851,18 @@ fun SchermataImpostazioni(
                                         }
                                         cambiata()
                                     },
+                                )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                val palette = remember(revisione) { preferenze.paletteSoldi }
+                                val scuroOra = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                                RigaTendina(
+                                    etichetta = "Colori di entrate e uscite",
+                                    nota = palette.nota,
+                                    scelto = palette,
+                                    voci = it.mybudget.ui.PaletteSoldi.entries,
+                                    nome = { it.etichetta },
+                                    tinta = { it.colori(scuroOra).uscita },
+                                    onScegli = { preferenze.paletteSoldi = it; cambiata() },
                                 )
                             }
                         }

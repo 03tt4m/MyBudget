@@ -52,6 +52,7 @@ fun TemaMyBudget(
     coloreDiSistema: Boolean = false,
     colore: String = "#0078D4",
     sistema: AspettoSistema = AspettoSistema(),
+    palette: it.mybudget.ui.PaletteSoldi = it.mybudget.ui.PaletteSoldi.MENTA_ARANCIO,
     content: @Composable () -> Unit,
 ) {
     val scuro = when (tema) {
@@ -67,7 +68,7 @@ fun TemaMyBudget(
     if (tema == TemaDesktop.AMOLED) colori = colori.copy(background = Color.Black, surface = Color.Black)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalSemeColore provides seme,
-        LocalColoriSoldi provides if (scuro) SoldiCruscottoScuro else SoldiCruscottoChiaro,
+        LocalColoriSoldi provides palette.colori(scuro),
     ) {
         MaterialTheme(colorScheme = colori, shapes = FormeCruscotto, typography = TipografiaCruscotto, content = content)
     }
@@ -82,12 +83,6 @@ fun TemaMyBudget(
 /** Il menta della direzione A: l'accento predefinito su Windows. */
 val MENTA = Color(0xFF7BE0B0)
 
-private val SoldiCruscottoScuro = ColoriSoldi(
-    entrata = Color(0xFF7BE0B0), uscita = Color(0xFFFFAA6B), giroconto = Color(0xFF9AB0CC), avviso = Color(0xFFFFD36B),
-)
-private val SoldiCruscottoChiaro = ColoriSoldi(
-    entrata = Color(0xFF127A55), uscita = Color(0xFFB4441B), giroconto = Color(0xFF4F6B8F), avviso = Color(0xFF9A6A00),
-)
 
 /**
  * Lo schema dei colori della direzione A. L'accento si adatta allo sfondo:
