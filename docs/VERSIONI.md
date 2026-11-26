@@ -12,7 +12,7 @@ minore per funzionalità nuove o un giro di correzioni, patch per un
 aggiustamento singolo e piccolo.
 
 ---
-## v2.0.0 — in lavorazione
+## v2.0.0 — 2026-11-26
 
 Integrità dei dati prima di tutto: su Firestore solo campi e collezioni
 facoltativi e additivi; ogni passo deve passare la prova di round-trip
@@ -168,6 +168,44 @@ che ora controlla anche lo schema congelato in `docs/firestore-schema-congelato.
     sfogliabile come nella home; la lente passa alla ricerca con i filtri, che
     ora comprendono il periodo (questo mese, mese scorso, trimestre, anno,
     anno scorso, fra due date).
+
+- **2.0.0 definitiva, dopo la alpha.6**:
+  - Windows, Movimenti: i giroconti mostrano il valore spostato, senza segno
+    meno. Home e Movimenti condividono il periodo scelto (`PeriodoComune` in
+    `StatoHome.kt`): cambiandolo da una parte cambia anche nell'altra.
+  - Android, Movimenti: via la freccia indietro in alto (è una sezione del
+    menu, non una pagina sopra un'altra).
+  - Crediti su Windows come tabella per lo schermo largo: quattro numeri in
+    alto, persone a sinistra, spese con stato (Aperto, In parte, Saldato,
+    Condonato), selezione degli aperti e rimborso in blocco. Si aggiorna
+    anche dopo un giro di sincronizzazione.
+  - Rimborsi con la data in cui sono arrivati (Windows e Android); prima
+    erano sempre datati oggi.
+  - Sincronizzazione: una scrittura fatta durante un giro in corso fa
+    partire un altro giro alla fine; prima restava in coda fino alla
+    scrittura successiva.
+  - Import CSV: le colonne si riconoscono per priorità e una colonna già
+    presa non si riusa (prima la descrizione poteva finire sulla colonna
+    sbagliata).
+  - Colori di entrate e uscite a scelta (`PaletteSoldi` in `:ui`): verde e
+    rosso, menta e arancio, blu e arancio, sobrio. Impostazioni > Aspetto,
+    su Windows e Android.
+  - Export più leggibili: cifre in Helvetica con il simbolo €, filo leggero
+    fra le righe, accenti veri nei PDF; Excel con colonne larghe quanto il
+    contenuto, intestazione ferma e filtri.
+  - Impostazioni Windows con le stesse pagine di Android: Account e
+    sincronizzazione, Movimenti e home, Avanzate. "Svuota" usa lo stesso
+    servizio di Android (`ResetService`): prima su Windows restavano tag dei
+    movimenti, modelli, piani e persone; ora può svuotare anche il cloud.
+  - Via le frecce e le spunte disegnate con i caratteri, sostituite da icone.
+  - Android, dati delle schermate in un ViewModel (`DatiSchermata.kt`): home,
+    movimenti, calendario, statistiche, budget, ricorrenti, crediti, conti,
+    categorie e tag. Ogni ViewModel legge fuori dal thread principale e si
+    rilegge da solo a ogni scrittura nel database (`Modifiche.versione`) o a
+    ogni cambio di periodo e filtri; tornando su una schermata i dati ci sono
+    già. I tassi di cambio arrivano in un secondo passo, così offline la home
+    non aspetta la rete. Editor e impostazioni leggono ancora direttamente,
+    apposta: un giro di sincronizzazione non deve azzerare un modulo a metà.
 
 ---
 
