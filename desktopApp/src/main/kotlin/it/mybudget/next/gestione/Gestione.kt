@@ -93,7 +93,7 @@ fun Gestione(
     val operazioni = remember { OperazioniGestione(contenitore) }
 
     Row(Modifier.fillMaxSize()) {
-        if (schede.size > 1) Column(Modifier.width(240.dp).fillMaxHeight().padding(16.dp)) {
+        if (schede.size > 1) Column(Modifier.width(270.dp).fillMaxHeight().padding(16.dp)) {
             Text(titolo, Modifier.padding(start = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             schede.forEach { s ->
                 val selezionata = s == scheda
@@ -107,6 +107,7 @@ fun Gestione(
                     Spacer(Modifier.width(12.dp))
                     Text(
                         s.etichetta, fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
                         color = if (selezionata) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                     )
                 }
