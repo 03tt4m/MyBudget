@@ -28,12 +28,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.GiornoCalendario
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+
+/** I totali giorno per giorno di un mese e i suoi movimenti. */
+class DatiCalendario(versione: Flow<Long>, private val home: HomeRepository) :
+    DatiSchermata<DatiCalendario.Richiesta, DatiCalendario.Stato>(
+        versione, Richiesta(MeseCalendario.di(oggi()).intervallo, 0), Stato(emptyMap(), emptyList()),
+    ) {
+    // revisione: quella della schermata principale, che sale anche per cio'
+    // che il database non vede (svuotamento, uscita dall'account).
+    data class Richiesta(val mese: DateRange, val revisione: Int)
+    data class Stato(val giorni: Map<Long, GiornoCalendario>, val movimenti: List<TxnRow>)
+
+    override fun carica(p: Richiesta) = Stato(
+        home.calendario(p.mese),
+        home.transactions(p.mese, includeTransfers = true),
+    )
+}
 
 /**
  * Il mese a calendario, come in Money Manager: per ogni giorno quanto e' entrato
@@ -54,12 +72,10 @@ fun SchermataCalendario(
 
     BackHandler(onBack = onIndietro)
 
-    val giorni by produceState(emptyMap<Long, GiornoCalendario>(), mese.primo, revisione) {
-        value = withContext(Dispatchers.IO) { home.calendario(mese.intervallo) }
-    }
-    val movimentiDelMese by produceState(emptyList<TxnRow>(), mese.primo, revisione) {
-        value = withContext(Dispatchers.IO) { home.transactions(mese.intervallo, includeTransfers = true) }
-    }
+    val dati = datiSchermata(DatiCalendario::class.java) { DatiCalendario(it, home) }
+    val stato by dati.osserva(DatiCalendario.Richiesta(mese.intervallo, revisione))
+    val giorni = stato.giorni
+    val movimentiDelMese = stato.movimenti
     val delGiorno = movimentiDelMese.delGiorno(mese.scelto)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {

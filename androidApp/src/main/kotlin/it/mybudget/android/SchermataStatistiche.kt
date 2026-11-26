@@ -90,6 +90,7 @@ import it.mybudget.core.stats.StatsKpis
 import it.mybudget.core.stats.StatsService
 import it.mybudget.core.stats.TopTxn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.math.roundToInt
@@ -107,6 +108,46 @@ private enum class SezioneStats(val etichetta: String) {
     CONFRONTO("Confronto MoM"),
     ANDAMENTO("Storico 12M"),
     TOP_SPESE("Top Movimenti"),
+}
+
+/** Tutti i numeri della schermata statistiche per un periodo. */
+class DatiStatistiche(
+    versione: Flow<Long>,
+    private val stats: StatsService,
+    private val piani: PianoCategorieService,
+) : DatiSchermata<DatiStatistiche.Filtro?, DatiStatistiche.Stato>(versione, null, VUOTO) {
+    data class Filtro(val periodo: DateRange, val precedente: DateRange?, val conGiroconti: Boolean)
+    data class Stato(
+        val kpis: StatsKpis,
+        val categorie: List<CategoryStat>,
+        val andamento: List<MonthlyTrendPoint>,
+        val tipiSpesa: Map<TipoSpesa?, Long>,
+        val topSpese: List<TopTxn>,
+    )
+
+    override fun carica(p: Filtro?): Stato {
+        if (p == null) return VUOTO
+        val g = p.conGiroconti
+        return Stato(
+            kpis = stats.kpis(range = p.periodo, previousRange = p.precedente, includeTransfers = g),
+            categorie = stats.categoryBreakdown(range = p.periodo, kind = TxnKind.EXPENSE, includeTransfers = g),
+            andamento = stats.monthlyTrends(months = 12, toDate = p.periodo.to, includeTransfers = g),
+            tipiSpesa = piani.ripartizione(p.periodo),
+            topSpese = stats.topTransactions(range = p.periodo, kind = TxnKind.EXPENSE, limit = 5, includeTransfers = g),
+        )
+    }
+
+    private companion object {
+        val VUOTO = Stato(
+            StatsKpis(
+                totalIncome = 0, totalExpense = 0, netSavings = 0, savingsRate = 0.0,
+                dailyAverageExpense = 0, previousTotalIncome = null, previousTotalExpense = null,
+                expenseVariationPercent = null, incomeVariationPercent = null, transactionCount = 0,
+                baseCurrency = "EUR",
+            ),
+            emptyList(), emptyList(), emptyMap(), emptyList(),
+        )
+    }
 }
 
 @Composable
@@ -127,8 +168,6 @@ fun SchermataStatistiche(
     var includiGiroconti by remember { mutableStateOf(false) }
 
     var sezioneScelta by remember { mutableStateOf(SezioneStats.CATEGORIE) }
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
 
     val intervalli = remember(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi) {
         calcolaIntervallo(tipoPeriodo, meseSelezionato, annoSelezionato, annoInteroSelezionato, datePersonalizzate, dataOggi)
@@ -149,50 +188,13 @@ fun SchermataStatistiche(
         }
     }
 
-    val kpis by produceState(
-        initialValue = StatsKpis(
-            totalIncome = 0, totalExpense = 0, netSavings = 0, savingsRate = 0.0,
-            dailyAverageExpense = 0, previousTotalIncome = null, previousTotalExpense = null,
-            expenseVariationPercent = null, incomeVariationPercent = null, transactionCount = 0,
-            baseCurrency = "EUR",
-        ),
-        range, previousRange, revisione, includiGiroconti,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = stats.kpis(range = range, previousRange = previousRange, includeTransfers = includiGiroconti)
-        }
-    }
-
-    val categorie by produceState<List<CategoryStat>>(
-        initialValue = emptyList(),
-        range, revisione, includiGiroconti,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = stats.categoryBreakdown(range = range, kind = TxnKind.EXPENSE, includeTransfers = includiGiroconti)
-        }
-    }
-
-    val trends by produceState<List<MonthlyTrendPoint>>(
-        initialValue = emptyList(),
-        range.to, revisione, includiGiroconti,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = stats.monthlyTrends(months = 12, toDate = range.to, includeTransfers = includiGiroconti)
-        }
-    }
-
-    val tipiSpesa by produceState<Map<TipoSpesa?, Long>>(emptyMap(), range, revisione) {
-        withContext(Dispatchers.IO) { value = piani.ripartizione(range) }
-    }
-
-    val topSpese by produceState<List<TopTxn>>(
-        initialValue = emptyList(),
-        range, revisione, includiGiroconti,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = stats.topTransactions(range = range, kind = TxnKind.EXPENSE, limit = 5, includeTransfers = includiGiroconti)
-        }
-    }
+    val dati = datiSchermata(DatiStatistiche::class.java) { DatiStatistiche(it, stats, piani) }
+    val stato by dati.osserva(DatiStatistiche.Filtro(range, previousRange, includiGiroconti))
+    val kpis = stato.kpis
+    val categorie = stato.categorie
+    val trends = stato.andamento
+    val tipiSpesa = stato.tipiSpesa
+    val topSpese = stato.topSpese
 
     val context = LocalContext.current
 
