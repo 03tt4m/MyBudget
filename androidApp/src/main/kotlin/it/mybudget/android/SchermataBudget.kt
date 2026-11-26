@@ -66,11 +66,28 @@ import it.mybudget.core.home.oggi
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.Money
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /** Quando l'avviso comincia a parlare, e da dove si colora la barra. */
 private const val SOGLIA_ATTENZIONE = 80
+
+/** Budget, obiettivi di risparmio e obiettivi per categoria, alla data di oggi. */
+class DatiBudget(versione: Flow<Long>, private val container: AppContainer) :
+    DatiSchermata<LocalDate, DatiBudget.Stato>(versione, oggi(), Stato(emptyList(), emptyList(), emptyList())) {
+    data class Stato(
+        val budget: List<BudgetView>,
+        val obiettivi: List<GoalView>,
+        val obiettiviCategorie: List<ObiettivoCategoria>,
+    )
+
+    override fun carica(p: LocalDate) = Stato(
+        container.budget.budgets(p),
+        container.budget.goals(),
+        container.piani.obiettivi(p),
+    )
+}
 
 /**
  * I budget e gli obiettivi di risparmio.
@@ -92,33 +109,16 @@ fun SchermataBudget(
     onModificato: () -> Unit,
 ) {
     val budget = container.budget
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<BudgetDraft?>(null) }
     var obiettivoInModifica by remember { mutableStateOf<GoalDraft?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val dataOggi = remember { oggi() }
-    val elenco by produceState<List<BudgetView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = budget.budgets(dataOggi)
-        }
-    }
-    val obiettivi by produceState<List<GoalView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = budget.goals()
-        }
-    }
-
-    val obiettiviCategorie by produceState<List<ObiettivoCategoria>>(emptyList(), revisione) {
-        withContext(Dispatchers.IO) { value = container.piani.obiettivi(dataOggi) }
-    }
+    val dati = datiSchermata(DatiBudget::class.java) { DatiBudget(it, container) }
+    val stato by dati.osserva(dataOggi)
+    val elenco = stato.budget
+    val obiettivi = stato.obiettivi
+    val obiettiviCategorie = stato.obiettiviCategorie
 
     fun aggiornato() {
         problemi = emptyList()

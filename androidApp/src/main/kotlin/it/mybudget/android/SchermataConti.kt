@@ -72,8 +72,23 @@ import it.mybudget.core.account.OpeningBalance
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.Money
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+
+/** I conti con i saldi, e il simbolo di ogni valuta. */
+class DatiConti(versione: Flow<Long>, private val conti: AccountService) :
+    DatiSemplici<DatiConti.Stato>(
+        versione,
+        Stato(AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()), emptyMap()),
+    ) {
+    data class Stato(val elenco: AccountsOverview, val simboli: Map<String, String>)
+
+    override fun carica() = Stato(
+        conti.overview(),
+        conti.currencies().associate { it.code to (it.symbol ?: it.code) },
+    )
+}
 
 /**
  * I conti: elenco, saldi e la schermata del singolo conto.
@@ -88,22 +103,10 @@ fun SchermataConti(
     var apertoId by remember { mutableStateOf<String?>(null) }
     var nuovoConto by remember { mutableStateOf(false) }
 
-    val elenco by produceState(
-        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, emptyList(), emptyList()),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.overview()
-        }
-    }
-    val simboli by produceState(
-        initialValue = emptyMap<String, String>(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
-        }
-    }
+    val dati = datiSchermata(DatiConti::class.java) { DatiConti(it, conti) }
+    val stato by dati.osserva()
+    val elenco = stato.elenco
+    val simboli = stato.simboli
 
     var ordine by remember(elenco) {
         mutableStateOf(elenco.active.associate { it.typeId to it.accounts.map { c -> c.id } })

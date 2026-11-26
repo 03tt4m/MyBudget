@@ -68,7 +68,19 @@ import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+
+/** I crediti aperti per persona, il totale da avere e i conti dove possono arrivare i soldi. */
+class DatiCrediti(
+    versione: Flow<Long>,
+    private val crediti: ClaimService,
+    private val conti: AccountService,
+) : DatiSemplici<DatiCrediti.Stato>(versione, Stato(emptyList(), 0L, emptyList())) {
+    data class Stato(val elenco: List<PersonClaims>, val totale: Long, val conti: List<AccountView>)
+
+    override fun carica() = Stato(crediti.overview(), crediti.totalOutstanding(), conti.activeAccountViews())
+}
 
 /**
  * I crediti verso persone: chi ti deve dei soldi e per cosa.
@@ -85,8 +97,6 @@ fun SchermataCrediti(
     onApriTransazione: (String) -> Unit,
     onModificato: () -> Unit,
 ) {
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var personaInModifica by remember { mutableStateOf<PersonDraft?>(null) }
     var daSaldare by remember { mutableStateOf<ClaimView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -96,33 +106,14 @@ fun SchermataCrediti(
     var selezione by remember { mutableStateOf(emptySet<String>()) }
     var saldaSelezione by remember { mutableStateOf(false) }
 
-    val elenco by produceState<List<PersonClaims>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = crediti.overview()
-        }
-    }
-    val totale by produceState(
-        initialValue = 0L,
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = crediti.totalOutstanding()
-        }
-    }
-    // Su quale conto sono arrivati i soldi. Si rilegge a ogni revisione perche'
-    // il rimborso appena registrato ne cambia il saldo, e proporre il numero
-    // vecchio farebbe dubitare di aver salvato.
-    val contiUtili by produceState<List<AccountView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.activeAccountViews()
-        }
-    }
+    // I conti si rileggono con i crediti perche' il rimborso appena registrato
+    // ne cambia il saldo, e proporre il numero vecchio farebbe dubitare di
+    // aver salvato.
+    val dati = datiSchermata(DatiCrediti::class.java) { DatiCrediti(it, crediti, conti) }
+    val stato by dati.osserva()
+    val elenco = stato.elenco
+    val totale = stato.totale
+    val contiUtili = stato.conti
 
     fun aggiornato() {
         problemi = emptyList()
@@ -139,7 +130,7 @@ fun SchermataCrediti(
         }
     }
 
-    val scelti = remember(selezione, revisione, elenco) {
+    val scelti = remember(selezione, elenco) {
         elenco.flatMap { it.open }.filter { it.id in selezione }
     }
 

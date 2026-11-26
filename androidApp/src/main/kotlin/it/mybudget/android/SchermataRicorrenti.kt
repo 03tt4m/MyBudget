@@ -65,8 +65,15 @@ import it.mybudget.core.recurrence.RecurrenceRule
 import it.mybudget.core.recurrence.RecurrenceTemplate
 import it.mybudget.core.recurrence.RecurrenceView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+
+/** I movimenti ricorrenti. */
+class DatiRicorrenti(versione: Flow<Long>, private val ricorrenti: it.mybudget.core.recurrence.RecurrenceService) :
+    DatiSemplici<List<RecurrenceView>>(versione, emptyList()) {
+    override fun carica(): List<RecurrenceView> = ricorrenti.list()
+}
 
 /**
  * I pagamenti che tornano: affitto, SIM, abbonamenti.
@@ -81,21 +88,13 @@ fun SchermataRicorrenti(
     onModificato: () -> Unit,
 ) {
     val ricorrenti = container.recurrences
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<RecurrenceDraft?>(null) }
     var daConfermare by remember { mutableStateOf<RecurrenceView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val dataOggi = remember { oggi() }
-    val elenco by produceState<List<RecurrenceView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = ricorrenti.list()
-        }
-    }
+    val dati = datiSchermata(DatiRicorrenti::class.java) { DatiRicorrenti(it, ricorrenti) }
+    val elenco by dati.osserva()
 
     fun aggiornato() {
         problemi = emptyList()
