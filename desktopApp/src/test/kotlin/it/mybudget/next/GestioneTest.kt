@@ -156,8 +156,8 @@ class GestioneInterfacciaTest {
     @Test
     fun `dal pannello conti si crea un conto nuovo con il pulsante Salva`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Gestione").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Gestione").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Home").fetchSemanticsNodes().isNotEmpty() }
+        voce("Conti").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("+ Nuovo conto").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("+ Nuovo conto").performClick()
 
@@ -173,10 +173,8 @@ class GestioneInterfacciaTest {
     @Test
     fun `dal pannello categorie si crea una famiglia nuova`() = runComposeUiTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Gestione").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Gestione").performClick()
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Categorie").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Categorie").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Home").fetchSemanticsNodes().isNotEmpty() }
+        voce("Categorie").performClick()
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("+ Nuova famiglia").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("+ Nuova famiglia").performClick()
 

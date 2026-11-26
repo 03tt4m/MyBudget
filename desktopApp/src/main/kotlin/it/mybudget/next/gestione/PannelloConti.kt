@@ -1,5 +1,8 @@
-﻿package it.mybudget.next.gestione
+package it.mybudget.next.gestione
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -105,6 +108,7 @@ fun PannelloConti(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGest
         )
     }
 
+    var selezionato by remember { mutableStateOf<String?>(null) }
     var chiusiAperti by remember { mutableStateOf(false) }
     var archiviatiAperti by remember { mutableStateOf(false) }
 
@@ -117,6 +121,9 @@ fun PannelloConti(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGest
         scope.launch { scrivi { operazioni.riordina(nuovoOrdine) } }
     }
 
+    ElencoConDettaglio(elenco = { largo ->
+    // Con il dettaglio accanto un clic sceglie il conto; senza, apre il dialogo.
+    fun apri(conto: AccountView) { if (largo) selezionato = conto.id else aperto = ContoAperto.Esistente(conto) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().widthIn(max = 720.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +174,7 @@ fun PannelloConti(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGest
                     Text(gruppo.typeName.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // Il totale del gruppo solo quando tutti i conti sono nella stessa valuta: sommare euro e dollari non vuol dire niente.
                     if (gruppo.accounts.all { it.currency == base }) {
-                        Text(importo(gruppo.total, base, base), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(importo(gruppo.total, base, base), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -176,19 +183,51 @@ fun PannelloConti(c: Contenitore, dati: DatiGestione, operazioni: OperazioniGest
                     conto, dati,
                     onSu = if (i > 0) ({ sposta(ids, i, -1) }) else null,
                     onGiu = if (i < ids.lastIndex) ({ sposta(ids, i, 1) }) else null,
-                ) { aperto = ContoAperto.Esistente(conto) }
+                    selezionato = largo && conto.id == (selezionato ?: panoramica.active.firstOrNull()?.accounts?.firstOrNull()?.id),
+                ) { apri(conto) }
             }
         }
 
         if (panoramica != null && panoramica.closed.isNotEmpty()) {
             item(key = "chiusi") { IntestazioneRichiudibile("Conti chiusi", panoramica.closed.size, chiusiAperti) { chiusiAperti = !chiusiAperti } }
-            if (chiusiAperti) items(panoramica.closed, key = { it.id }) { RigaConto(it, dati) { aperto = ContoAperto.Esistente(it) } }
+            if (chiusiAperti) items(panoramica.closed, key = { it.id }) { RigaConto(it, dati, selezionato = largo && it.id == selezionato) { apri(it) } }
         }
         if (panoramica != null && panoramica.exhausted.isNotEmpty()) {
             item(key = "archiviati") { IntestazioneRichiudibile("Archiviati e conti esauriti", panoramica.exhausted.size, archiviatiAperti) { archiviatiAperti = !archiviatiAperti } }
-            if (archiviatiAperti) items(panoramica.exhausted, key = { it.id }) { RigaConto(it, dati) { aperto = ContoAperto.Esistente(it) } }
+            if (archiviatiAperti) items(panoramica.exhausted, key = { it.id }) { RigaConto(it, dati, selezionato = largo && it.id == selezionato) { apri(it) } }
         }
     }
+    }, dettaglio = {
+        val tutti = panoramica?.all.orEmpty()
+        val conto = tutti.firstOrNull { it.id == selezionato } ?: panoramica?.active?.firstOrNull()?.accounts?.firstOrNull()
+        if (conto == null) DettaglioVuoto("Scegli un conto a sinistra.")
+        else {
+            val righe = remember(snapshot, conto.id) { snapshot.righe.filter { it.accountId == conto.id } }
+            val decimali = dati.decimali(conto.currency)
+            val (entrato, uscito) = remember(righe) {
+                val o = oggi(); val mese = kotlinx.datetime.LocalDate(o.year, o.month, 1).toEpochDays().toLong()
+                val nelMese = righe.filter { it.date >= mese }
+                nelMese.filter { it.amount > 0 }.sumOf { it.amount } to nelMese.filter { it.amount < 0 }.sumOf { it.amount }
+            }
+            SchedaDettaglio(
+                titolo = conto.name,
+                colore = coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary,
+                sottotitolo = listOfNotNull(
+                    conto.typeName, conto.currency,
+                    "aperto il ${dataEstesa(conto.openingDate)}",
+                    if (conto.closed) "chiuso" else null,
+                ).joinToString(" · "),
+                cifre = listOf(
+                    Cifra("Saldo", importo(conto.balance, conto.currency, conto.currency, decimali), if (conto.balance < 0) MaterialTheme.colorScheme.error else null),
+                    Cifra("Entrato questo mese", importo(entrato, conto.currency, conto.currency, decimali), MaterialTheme.soldi.entrata),
+                    Cifra("Uscito questo mese", importo(-uscito, conto.currency, conto.currency, decimali), MaterialTheme.soldi.uscita),
+                ),
+                righe = righe,
+                snapshot = snapshot,
+                onModifica = { aperto = ContoAperto.Esistente(conto) },
+            )
+        }
+    })
 }
 
 /** Le due sezioni in fondo esistono ma non devono ingombrare: sono conti che non si toccano più. */
@@ -209,9 +248,14 @@ private fun RigaConto(
     dati: DatiGestione,
     onSu: (() -> Unit)? = null,
     onGiu: (() -> Unit)? = null,
+    selezionato: Boolean = false,
     onApri: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable(onClick = onApri)) {
+    Card(
+        Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable(onClick = onApri),
+        colors = if (selezionato) androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        else androidx.compose.material3.CardDefaults.cardColors(),
+    ) {
         Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(coloreDaHex(conto.color) ?: MaterialTheme.colorScheme.primary))
@@ -225,13 +269,13 @@ private fun RigaConto(
             }
             Text(
                 importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)),
-                fontFamily = FontFamily.Monospace,
+                
                 color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             if (onSu != null || onGiu != null) {
                 Row {
-                    TextButton(onClick = { onSu?.invoke() }, enabled = onSu != null) { Text("▲") }
-                    TextButton(onClick = { onGiu?.invoke() }, enabled = onGiu != null) { Text("▼") }
+                    TextButton(onClick = { onSu?.invoke() }, enabled = onSu != null) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Sposta su") }
+                    TextButton(onClick = { onGiu?.invoke() }, enabled = onGiu != null) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Sposta giù") }
                 }
             }
         }
@@ -334,8 +378,7 @@ private fun DialogoConto(
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Saldo attuale", fontWeight = FontWeight.Medium)
                     Text(
-                        importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)),
-                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                        importo(conto.balance, conto.currency, conto.currency, dati.decimali(conto.currency)), fontWeight = FontWeight.Bold,
                         color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -362,7 +405,7 @@ private fun DialogoConto(
         Box(Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = valuta, onValueChange = {}, label = { Text("Valuta") },
-                trailingIcon = { Text("▾", Modifier.padding(end = 4.dp)) }, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null) }, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Box(Modifier.matchParentSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).clickable { sceglieValuta = true })
         }

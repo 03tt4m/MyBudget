@@ -9,6 +9,7 @@ val TABELLE_DATI: Array<String> = arrayOf(
     "attachment",
     "budget",
     "category",
+    "category_plan",
     "claim",
     "claim_settlement",
     "currency",

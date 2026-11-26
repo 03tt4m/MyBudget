@@ -1,10 +1,16 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
+import it.mybudget.next.ui.Segmenti
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.ui.RigaObiettivoCategoria
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
 import it.mybudget.next.ui.*
-import it.mybudget.next.editor.SchedaTipo
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,8 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -72,6 +76,7 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
 
     val budgets = rememberCaricato(revisione, iniziale = emptyList<it.mybudget.core.budget.BudgetView>()) { budgetService.budgets(oggi) }
     val obiettivi = rememberCaricato(revisione, iniziale = emptyList<it.mybudget.core.budget.GoalView>()) { budgetService.goals() }
+    val obiettiviCategorie = rememberCaricato(revisione, iniziale = emptyList<ObiettivoCategoria>()) { container.piani.obiettivi(oggi) }
     var modificaBudget by remember { mutableStateOf<BudgetView?>(null) }
     var nuovoBudget by remember { mutableStateOf(false) }
     var modificaObiettivo by remember { mutableStateOf<GoalView?>(null) }
@@ -150,42 +155,63 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onChiudi) { Text("‹  Home") }
-                Text("Budget e obiettivi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(80.dp))
-            }
-            HorizontalDivider()
 
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 28.dp)) {
-                SchedaTipo("Budget", scheda == 0, Modifier.width(120.dp)) { scheda = 0 }
-                SchedaTipo("Obiettivi", scheda == 1, Modifier.width(120.dp)) { scheda = 1 }
+                Segmenti(listOf("Budget", "Obiettivi"), scheda, { scheda = it })
             }
 
-            if (scheda == 0) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // Schede affiancate: su uno schermo largo se ne vedono tre o quattro per riga.
+            val tutta: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope) -> androidx.compose.foundation.lazy.grid.GridItemSpan =
+                { androidx.compose.foundation.lazy.grid.GridItemSpan(it.maxLineSpan) }
+            LazyVerticalGrid(
+                GridCells.Adaptive(320.dp), Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (scheda == 0) {
+                    item(span = tutta) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("${budgets.size} budget", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = { nuovoBudget = true }) { Text("+ Nuovo budget") }
                         }
-                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (budgets.isEmpty()) item(span = tutta) {
+                        Text(
+                            "Nessun budget. Un budget mette un tetto a una categoria, o a tutte le uscite, per settimana, mese o anno.",
+                            Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     items(budgets, key = { it.id }) { b -> RigaBudget(b) { modificaBudget = b } }
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                } else {
+                    item(span = tutta) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("${obiettivi.size} obiettivi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = { nuovoObiettivo = true }) { Text("+ Nuovo obiettivo") }
                         }
-                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (obiettivi.isEmpty()) item(span = tutta) {
+                        Text(
+                            "Nessun obiettivo di risparmio. Un obiettivo dice quanto vuoi mettere da parte e per quando.",
+                            Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     items(obiettivi, key = { it.id }) { o -> RigaObiettivo(o) { modificaObiettivo = o } }
+                    if (obiettiviCategorie.isNotEmpty()) {
+                        item(span = tutta) {
+                            Column(Modifier.padding(top = 12.dp)) {
+                                Text("Obiettivi delle categorie", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Si impostano in Categorie, aprendone una.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        items(obiettiviCategorie, key = { "cat-" + it.categoryId }) { oc ->
+                            Card(Modifier.fillMaxWidth()) {
+                                RigaObiettivoCategoria(oc.nome, oc.avanzamento, Modifier.padding(14.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -195,17 +221,17 @@ fun BudgetScreen(container: Contenitore, onChiudi: () -> Unit) {
 @Composable
 private fun RigaBudget(b: BudgetView, onApri: () -> Unit) {
     val tinta = coloreBudget(b)
-    Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable(onClick = onApri)) {
-        Column(Modifier.padding(14.dp)) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onApri)) {
+        Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(b.name, fontWeight = FontWeight.Medium, color = if (b.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         (b.categoryName ?: "Tutte le uscite") + " · " + b.period.etichetta,
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(importo(b.residuo), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = tinta, fontWeight = FontWeight.SemiBold)
+                Text(importo(b.residuo), style = MaterialTheme.typography.titleLarge, color = tinta, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -217,7 +243,7 @@ private fun RigaBudget(b: BudgetView, onApri: () -> Unit) {
 
 @Composable
 private fun RigaObiettivo(o: GoalView, onApri: () -> Unit) {
-    Card(Modifier.fillMaxWidth().widthIn(max = 720.dp).clickable(onClick = onApri)) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onApri)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(o.name, fontWeight = FontWeight.Medium)
@@ -335,7 +361,7 @@ private fun DialogoBudget(
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Data inizio") },
-                                trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                                trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, contentDescription = null) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Box(
@@ -348,7 +374,7 @@ private fun DialogoBudget(
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Data fine") },
-                                trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                                trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, contentDescription = null) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Box(
@@ -363,7 +389,7 @@ private fun DialogoBudget(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("A partire dal") },
-                            trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                            trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, contentDescription = null) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Box(
@@ -502,7 +528,7 @@ private fun DialogoObiettivo(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Entro il (opzionale)") },
-                            trailingIcon = { Text("📅", modifier = Modifier.padding(end = 4.dp)) },
+                            trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, contentDescription = null) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Box(

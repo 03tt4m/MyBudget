@@ -21,9 +21,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.rememberTrayState
+import androidx.compose.ui.window.Notification
+import it.mybudget.core.notify.NotificationService
+import it.mybudget.next.sicurezza.AvvisiDesktop
+import it.mybudget.next.sicurezza.SchermataBlocco
+import it.mybudget.next.sicurezza.StatoBlocco
+import it.mybudget.next.sicurezza.WindowsHello
+import kotlinx.coroutines.delay
 import it.mybudget.core.auth.AuthResult
 import it.mybudget.core.auth.AuthState
 import it.mybudget.core.auth.GoogleTokenResult
@@ -36,8 +45,12 @@ import it.mybudget.next.ui.TemaMyBudget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TITOLO_FINESTRA = "MyBudget"
+
+/** Quanto si aspetta, a finestra chiusa, che la sincronizzazione finisca. */
+private const val MASSIMA_ATTESA_CHIUSURA = 3 * 60 * 1000L
 
 fun main() = application {
     // La finestra si apre subito; il database e lo store si preparano fuori
@@ -55,9 +68,10 @@ fun main() = application {
     // la X della finestra deve chiederlo, non chiudere e basta.
     var contenutoNonSalvato by remember { mutableStateOf(false) }
     var confermaChiusura by remember { mutableStateOf(false) }
-    // Vero mentre si sincronizza prima di uscire: il computer resta acceso
-    // finché non si chiude la finestra, ed è il momento buono per non
-    // lasciare niente indietro in coda.
+    // Vero dopo la X: la finestra sparisce subito e, se c'è da sincronizzare,
+    // il processo resta vivo nell'area di notifica finché il giro non finisce.
+    // Prima si restava davanti a una schermata "Sincronizzazione prima di
+    // uscire…" ad aspettare.
     var chiudendo by remember { mutableStateOf(false) }
     val scopeChiusura = rememberCoroutineScope()
 
@@ -70,7 +84,10 @@ fun main() = application {
                 withContext(Dispatchers.IO) {
                     c.salvaSnapshot()
                     if (c.sync.configurata) {
-                        runCatching { c.sync.sincronizza(deviceId = c.idDispositivo, etichetta = c.etichettaDispositivo) }
+                        // Se un giro è già in corso si aspetta quello. Un limite
+                        // comunque: la rete appesa non deve tenere il processo
+                        // vivo per sempre, e quello che resta riparte al prossimo avvio.
+                        withTimeoutOrNull(MASSIMA_ATTESA_CHIUSURA) { runCatching { c.coordinatoreSync.sincronizza() } }
                     }
                 }
             }
@@ -78,9 +95,53 @@ fun main() = application {
         }
     }
 
+    // Gli avvisi come notifiche di Windows: escono dall'icona nell'area di
+    // notifica, che c'è solo quando serve (avvisi accesi, o chiusura in corso).
+    val statoTray = rememberTrayState()
+    var avvisiAccesi by remember { mutableStateOf(false) }
+    LaunchedEffect(contenitore, revisionePreferenze) {
+        val c = contenitore ?: return@LaunchedEffect
+        val avvisi = AvvisiDesktop(NotificationService(c.db, c.ledgerId), preferenze) {
+            java.time.LocalDateTime.now().let { kotlinx.datetime.LocalDateTime(it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute) }
+        }
+        while (true) {
+            avvisiAccesi = withContext(Dispatchers.IO) { runCatching { avvisi.accesi() }.getOrDefault(false) }
+            // L'icona deve esserci prima della notifica: si aspetta un attimo che compaia.
+            delay(5_000)
+            if (avvisiAccesi) withContext(Dispatchers.IO) {
+                runCatching { avvisi.controlla { titolo, testo -> statoTray.sendNotification(Notification(titolo, testo, Notification.Type.Info)); true } }
+            }
+            delay(55_000)
+        }
+    }
+
+    val statoFinestra = rememberWindowState(width = 1360.dp, height = 860.dp)
+    val blocco = remember { StatoBlocco(WindowsHello(), { preferenze.bloccoWindowsHello }) }
+    LaunchedEffect(statoFinestra.isMinimized) { if (statoFinestra.isMinimized) blocco.ridotta() else blocco.ripristinata() }
+
+    if (chiudendo || avvisiAccesi) {
+        Tray(
+            icon = painterResource("icon.png"),
+            state = statoTray,
+            tooltip = if (chiudendo) "MyBudget: sincronizzazione in corso…" else "MyBudget",
+            onAction = { statoFinestra.isMinimized = false },
+            menu = {
+                if (!chiudendo) {
+                    Item("Apri MyBudget", onClick = { statoFinestra.isMinimized = false })
+                    Item("Esci", onClick = { if (contenutoNonSalvato) { statoFinestra.isMinimized = false; confermaChiusura = true } else chiudiDavvero() })
+                }
+            },
+        )
+    }
+
+    val comandi = remember { it.mybudget.next.ui.ComandiTastiera() }
+
     Window(
+        visible = !chiudendo,
+        // Da bloccato i tasti non arrivano ai campi rimasti aperti sotto.
+        onPreviewKeyEvent = { if (blocco.bloccato) true else comandi.gestisci(it) },
         onCloseRequest = { if (contenutoNonSalvato) confermaChiusura = true else chiudiDavvero() },
-        state = rememberWindowState(width = 1360.dp, height = 860.dp),
+        state = statoFinestra,
         title = TITOLO_FINESTRA,
         icon = painterResource("icon.png"),
     ) {
@@ -88,19 +149,22 @@ fun main() = application {
         val tema = remember(revisionePreferenze) { preferenze.tema }
         val coloreDiSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
         val colore = remember(revisionePreferenze) { preferenze.colore }
+        val palette = remember(revisionePreferenze) { preferenze.paletteSoldi }
 
-        TemaMyBudget(tema, coloreDiSistema, colore, sistema) {
+        TemaMyBudget(tema, coloreDiSistema, colore, sistema, palette) {
             Surface(Modifier.fillMaxSize()) {
                 val pronto = contenitore
                 when {
-                    chiudendo -> Attesa("Sincronizzazione prima di uscire…")
                     pronto == null -> Attesa(null)
                     else -> Radice(
                         c = pronto, preferenze = preferenze, sistema = sistema,
                         onPreferenzeCambiate = { revisionePreferenze++ },
                         onModificato = { contenutoNonSalvato = it },
+                        comandi = comandi,
                     )
                 }
+                // Il blocco copre l'app senza toglierla: un movimento a metà resta com'era.
+                if (blocco.bloccato) Surface(Modifier.fillMaxSize()) { SchermataBlocco(blocco) }
                 if (confermaChiusura) {
                     DialogoConfermaUscita(onScarta = { confermaChiusura = false; chiudiDavvero() }, onAnnulla = { confermaChiusura = false })
                 }
@@ -135,6 +199,7 @@ private fun Radice(
     sistema: AspettoSistema,
     onPreferenzeCambiate: () -> Unit,
     onModificato: (Boolean) -> Unit,
+    comandi: it.mybudget.next.ui.ComandiTastiera,
 ) {
     val statoAuth by c.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -146,12 +211,6 @@ private fun Radice(
 
     // Un giro all'accesso: lo storico importato da qui deve arrivare sul telefono.
     LaunchedEffect(sessione != null) { if (sessione != null) sync.sincronizza() }
-    // I giri automatici dopo ogni scrittura riferiscono il loro esito qui.
-    LaunchedEffect(Unit) {
-        c.reportSyncFlow.collect { report ->
-            if (report != null) { sync.esito = report; sync.aggiorna() }
-        }
-    }
 
     fun accedi() {
         accessoInCorso = true
@@ -176,6 +235,7 @@ private fun Radice(
             onAccedi = { accedi() },
             onEsci = { c.auth.signOut(); saltato = false },
             onModificato = onModificato,
+            comandi = comandi,
         )
         else -> SchermataAccesso(
             inCorso = accessoInCorso,

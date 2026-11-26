@@ -195,7 +195,7 @@ fun SelettoreTag(
                             Modifier.fillMaxWidth().clickable { selezione = if (scelto) selezione - t.id else selezione + t.id }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+                            androidx.compose.material3.Checkbox(scelto, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
                             Text(t.name)
                         }
                     }

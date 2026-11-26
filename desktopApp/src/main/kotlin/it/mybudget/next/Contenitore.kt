@@ -22,7 +22,7 @@ import it.mybudget.core.recurrence.RecurrenceService
 import it.mybudget.core.search.SearchService
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.stats.StatsService
-import it.mybudget.core.sync.AutoSyncTrigger
+import it.mybudget.core.sync.CoordinatoreSync
 import it.mybudget.core.sync.SyncFactory
 import it.mybudget.core.sync.SyncReport
 import it.mybudget.core.txn.SuggestionService
@@ -31,7 +31,6 @@ import it.mybudget.next.dati.LedgerStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -68,14 +67,18 @@ class Contenitore(
     val categorie = CategoryService(db, ledgerId)
     val transazioni = TransactionService(db, ledgerId)
     val claims = ClaimService(db, ledgerId)
+    val piani = it.mybudget.core.category.PianoCategorieService(db, ledgerId)
     val suggerimenti = SuggestionService(db, ledgerId)
 
     val home: HomeRepository by lazy { HomeRepository(db, ledgerId) }
     val esportazione: ExportService by lazy { ExportService(db, ledgerId) }
     val backup: BackupService by lazy { BackupService(db, ledgerId) }
-    val statistiche: StatsService by lazy { StatsService(db, ledgerId, tassi) }
+    val statistiche: StatsService by lazy { StatsService(db, ledgerId) }
     val budget: BudgetService by lazy { BudgetService(db, ledgerId) }
     val ricerca: SearchService by lazy { SearchService(db, ledgerId) }
+
+    /** Windows Hello, per il blocco all'apertura. */
+    val verificaIdentita: it.mybudget.next.sicurezza.VerificaIdentita by lazy { it.mybudget.next.sicurezza.WindowsHello() }
     val ricorrenze: RecurrenceService by lazy { RecurrenceService(db, ledgerId) }
     val modelli: it.mybudget.core.txn.TemplateService by lazy { it.mybudget.core.txn.TemplateService(db, ledgerId) }
 
@@ -104,26 +107,25 @@ class Contenitore(
 
     val etichettaDispositivo: String get() = System.getenv("COMPUTERNAME") ?: "Windows"
 
-    /** L'esito dell'ultima sincronizzazione automatica, per chi vuole mostrarlo. */
-    val reportSyncFlow = MutableStateFlow<SyncReport?>(null)
-
     private val scopeSync = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Dove si ricorda l'ora dell'ultimo giro riuscito, per l'indicatore. */
+    private val fileUltimaSync get() = File(cartellaDati, "ultima-sincronizzazione.txt")
+
     /**
-     * Fa partire da sola la sincronizzazione poco dopo ogni scrittura, invece di
-     * aspettare il pulsante. Finito il giro il registro si rilegge, perché
-     * qualcosa può essere arrivato dal server.
+     * L'unico punto da cui parte una sincronizzazione: pulsante, scritture,
+     * accesso e chiusura passano tutti da qui, un giro alla volta. Finito il
+     * giro il registro si rilegge, perché qualcosa può essere arrivato dal server.
      */
-    val autoSync: AutoSyncTrigger by lazy {
-        AutoSyncTrigger(
+    val coordinatoreSync: CoordinatoreSync by lazy {
+        CoordinatoreSync(
             scope = scopeSync,
-            onCompletato = { report ->
-                reportSyncFlow.value = report
-                store.invalida(daScrittura = false)
-            },
-        ) {
-            if (sync.configurata) sync.sincronizza(deviceId = idDispositivo, etichetta = etichettaDispositivo)
-            else SyncReport()
+            ultimaRiuscita = runCatching { fileUltimaSync.readText().trim().toLong() }.getOrNull(),
+            ricordaRiuscita = { runCatching { fileUltimaSync.writeText(it.toString()) } },
+            dopoOgniGiro = { store.invalida(daScrittura = false) },
+        ) { forza ->
+            if (!sync.configurata) SyncReport(errore = "Accedi con Google per sincronizzare.")
+            else sync.sincronizza(deviceId = idDispositivo, etichetta = etichettaDispositivo, forzaLocaleComeBase = forza)
         }
     }
 
@@ -131,7 +133,7 @@ class Contenitore(
 
     val store: LedgerStore = LedgerStore(db, ledgerId, scope, conti = conti, tassi = tassi).also { store ->
         // Ogni scrittura dell'utente avvisa la sincronizzazione automatica.
-        store.dopoScrittura = { autoSync.segnala() }
+        store.dopoScrittura = { if (sync.configurata) coordinatoreSync.segnala() }
         // I tassi si scaricano una volta, dopo che la prima schermata è già su.
         scope.launch { runCatching { store.aggiornaTassi() } }
     }

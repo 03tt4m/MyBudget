@@ -23,6 +23,7 @@ kotlin {
             api(compose.foundation)
             api(compose.material3)
             api(compose.ui)
+            api(compose.materialIconsExtended)
         }
         val jvmTest by getting {
             dependencies {

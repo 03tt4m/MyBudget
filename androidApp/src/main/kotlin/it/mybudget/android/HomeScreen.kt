@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -53,13 +55,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +77,7 @@ import it.mybudget.core.category.CategoryNode
 import it.mybudget.core.category.CategoryService
 import it.mybudget.core.home.CategorySlice
 import it.mybudget.core.model.CategoryKind
+import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.HomeSummary
 import it.mybudget.core.home.Period
@@ -87,6 +88,28 @@ import it.mybudget.core.home.variazione
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.core.category.PianoCategorieService
+import it.mybudget.core.category.TipoSpesa
+import it.mybudget.ui.GraficoTipiSpesa
+import it.mybudget.ui.RigaObiettivoCategoria
+
+/**
+ * I pezzi della home che si possono spegnere, in Impostazioni > Movimenti e
+ * home. L'ordine resta quello della pagina: il saldo in cima, gli obiettivi
+ * sopra le schede, il resto dentro Uscite ed Entrate.
+ */
+enum class RiquadroHome(val titolo: String, val predefinito: Boolean = true) {
+    SALDO("Saldo e conti"),
+    OBIETTIVI("Obiettivi delle categorie", predefinito = false),
+    CONFRONTO("Confronto col periodo prima"),
+    GRAFICO("Grafico per categoria"),
+    TIPI_SPESA("Necessarie, discrezionali, risparmio", predefinito = false);
+
+    companion object {
+        val predefiniti: List<RiquadroHome> get() = entries.filter { it.predefinito }
+    }
+}
 
 /**
  * Quello che la home ricorda di come la si stava guardando.
@@ -101,6 +124,96 @@ class StatoHome {
     var sezione by mutableStateOf(Sezione.USCITE)
     var mostraMovimenti by mutableStateOf(false)
     val scorrimento = LazyListState()
+}
+
+/**
+ * Tutto cio' che la home legge dal database per un periodo e un filtro.
+ * I tassi di cambio passano dalla rete: arrivano in un secondo momento.
+ */
+class DatiHome(
+    versione: Flow<Long>,
+    private val home: HomeRepository,
+    private val conti: AccountService,
+    private val budget: it.mybudget.core.budget.BudgetService?,
+    private val piani: PianoCategorieService?,
+    private val tassi: it.mybudget.core.currency.ExchangeRateService?,
+) : DatiSchermata<DatiHome.Richiesta?, DatiHome.Stato>(versione, null, Stato()) {
+
+    /** Una categoria aperta: anche "senza categoria", che ha id nullo. */
+    data class Aperta(val categoryId: String?)
+
+    data class Richiesta(
+        val oggi: LocalDate,
+        val intervallo: DateRange,
+        val precedente: DateRange?,
+        val conti: Set<String>,
+        val sezione: Sezione,
+        val conMovimenti: Boolean,
+        val categoriaAperta: Aperta?,
+        val conTipiSpesa: Boolean,
+        val conObiettivi: Boolean,
+        // Quella della schermata principale, che sale anche per cio' che il
+        // database non vede (svuotamento, uscita dall'account).
+        val revisione: Int,
+    )
+
+    data class Stato(
+        val conti: AccountsOverview = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, needingOpeningBalance = emptyList()),
+        val simboli: Map<String, String> = emptyMap(),
+        val riepilogo: HomeSummary? = null,
+        val riepilogoPrima: HomeSummary? = null,
+        val budget: List<it.mybudget.core.budget.BudgetView> = emptyList(),
+        val tipiSpesa: Map<TipoSpesa?, Long> = emptyMap(),
+        val obiettivi: List<ObiettivoCategoria> = emptyList(),
+        val saldo: SelectedBalance = SelectedBalance(0, "EUR", 0, 0, emptyList()),
+        val giroconti: List<TransferRow> = emptyList(),
+        val andamento: List<PatrimonioPunto> = emptyList(),
+        val movimentiPerFamiglia: Map<String?, List<TxnRow>> = emptyMap(),
+        val righeCategoria: List<TxnRow> = emptyList(),
+    )
+
+    override fun carica(p: Richiesta?): Stato {
+        if (p == null) return Stato()
+        val ids = p.conti
+        return Stato(
+            conti = conti.overview(),
+            simboli = conti.currencies().associate { it.code to (it.symbol ?: it.code) },
+            riepilogo = home.summary(p.intervallo, ids),
+            riepilogoPrima = p.precedente?.let { home.summary(it, ids) },
+            budget = budget?.budgets(p.oggi, includeInactive = false).orEmpty(),
+            tipiSpesa = if (p.conTipiSpesa) piani?.ripartizione(p.intervallo).orEmpty() else emptyMap(),
+            obiettivi = if (p.conObiettivi) piani?.obiettivi(p.oggi).orEmpty() else emptyList(),
+            saldo = conti.balanceFor(ids),
+            giroconti = home.transfers(p.intervallo, ids),
+            andamento = if (p.sezione == Sezione.PATRIMONIO) conti.andamento(fino(p), mesi = 12) else emptyList(),
+            movimentiPerFamiglia = if (p.conMovimenti) home.transactionsByFamily(p.intervallo, ids) else emptyMap(),
+            righeCategoria = p.categoriaAperta?.let { c ->
+                home.transactions(p.intervallo, c.categoryId, ids)
+                    .filter { if (p.sezione == Sezione.ENTRATE) it.amountBase > 0 else it.amountBase < 0 }
+            }.orEmpty(),
+        )
+    }
+
+    // Prima con i tassi che ci sono, poi con quelli scaricati.
+    override suspend fun aggiorna(p: Richiesta?, prima: Stato): Stato? {
+        if (p == null) return null
+        var nuovo = prima
+        val rates = tassi
+        if (rates != null) {
+            val base = prima.conti.baseCurrency
+            val esteri = prima.conti.all.filter { it.currency != base }.map { it.currency }.toSet()
+            if (esteri.isNotEmpty()) {
+                rates.aggiornaTassiValute(esteri, base)
+                nuovo = nuovo.copy(conti = conti.overview(), saldo = conti.balanceFor(p.conti))
+            }
+        }
+        if (p.sezione == Sezione.PATRIMONIO) {
+            nuovo = nuovo.copy(andamento = conti.andamentoConTassi(fino(p), mesi = 12))
+        }
+        return nuovo.takeIf { it != prima }
+    }
+
+    private fun fino(p: Richiesta) = minOf(p.intervallo.to, p.oggi)
 }
 
 /**
@@ -123,9 +236,8 @@ fun HomeScreen(
     revisione: Int,
     periodo: PeriodSelection,
     onPeriodoCambia: (PeriodSelection) -> Unit,
-    syncInCorso: Boolean = false,
+    sync: it.mybudget.core.sync.IndicatoreSync? = null,
     onSincronizza: (() -> Unit)? = null,
-    onApriMenu: () -> Unit,
     onCerca: () -> Unit,
     onCalendario: () -> Unit = {},
     /** Per le barre dei budget sulle categorie; nullo per non mostrarle. */
@@ -137,6 +249,9 @@ fun HomeScreen(
     /** Aggiunge i tag ai movimenti scelti; restituisce quanti ne ha toccati. */
     onAggiungiTag: ((Set<String>, Set<String>) -> Int)? = null,
     exchangeRates: it.mybudget.core.currency.ExchangeRateService? = null,
+    riquadri: List<RiquadroHome> = RiquadroHome.predefiniti,
+    /** Per tipi di spesa e obiettivi; senza, quei riquadri non si vedono. */
+    piani: PianoCategorieService? = null,
     stato: StatoHome = remember { StatoHome() },
 ) {
     var filtro by stato::filtro
@@ -146,98 +261,41 @@ fun HomeScreen(
 
     val dataOggi = remember { oggi() }
     val intervallo = remember(periodo) { periodo.range(dataOggi) }
-    val elencoConti by produceState(
-        initialValue = AccountsOverview(emptyList(), emptyList(), emptyList(), "EUR", 0, 0, needingOpeningBalance = emptyList()),
-        key1 = revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            val baseOverview = conti.overview()
-            value = baseOverview
-            val rates = exchangeRates
-            if (rates != null) {
-                val esteri = baseOverview.all.filter { it.currency != baseOverview.baseCurrency }.map { it.currency }.toSet()
-                if (esteri.isNotEmpty()) {
-                    rates.aggiornaTassiValute(esteri, baseOverview.baseCurrency)
-                    value = conti.overview()
-                }
-            }
-        }
+    val precedente = remember(periodo) { periodo.previous(dataOggi) }
+    val aperta = categoriaAperta
+    val dati = datiSchermata(DatiHome::class.java) {
+        DatiHome(it, home, conti, budget, piani, exchangeRates)
     }
-    val simboli by produceState(
-        initialValue = emptyMap<String, String>(),
-        key1 = revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.currencies().associate { it.code to (it.symbol ?: it.code) }
-        }
-    }
-
-    val riepilogo by produceState(
-        initialValue = HomeSummary(intervallo, 0, 0, emptyList(), emptyList(), 0),
-        intervallo, filtro, revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = home.summary(intervallo, filtro.ids)
-        }
-    }
-
-    // I budget attivi, ciascuno sul proprio periodo corrente.
-    val budgetAttivi by produceState(emptyList<it.mybudget.core.budget.BudgetView>(), revisione) {
-        value = withContext(Dispatchers.IO) { budget?.budgets(dataOggi, includeInactive = false).orEmpty() }
-    }
+    val letti by dati.osserva(
+        DatiHome.Richiesta(
+            oggi = dataOggi,
+            intervallo = intervallo,
+            precedente = precedente?.range(dataOggi),
+            conti = filtro.ids,
+            sezione = sezione,
+            conMovimenti = mostraMovimenti,
+            categoriaAperta = aperta?.let { DatiHome.Aperta(it.categoryId) },
+            conTipiSpesa = RiquadroHome.TIPI_SPESA in riquadri,
+            conObiettivi = RiquadroHome.OBIETTIVI in riquadri,
+            revisione = revisione,
+        ),
+    )
+    val elencoConti = letti.conti
+    val simboli = letti.simboli
+    val riepilogo = letti.riepilogo ?: HomeSummary(intervallo, 0, 0, emptyList(), emptyList(), 0)
+    val riepilogoPrima = letti.riepilogoPrima
+    val budgetAttivi = letti.budget
     // Per famiglia: un budget su una sottocategoria sta sotto la fetta della
     // sua radice, che e' quella che la home mostra.
     val budgetPerFamiglia = remember(budgetAttivi) {
         budgetAttivi.filter { it.familyId != null }.groupBy { it.familyId }
     }
-    val precedente = remember(periodo) { periodo.previous(dataOggi) }
-    val riepilogoPrima by produceState<HomeSummary?>(
-        initialValue = null,
-        precedente, filtro, revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = precedente?.let { home.summary(it.range(dataOggi), filtro.ids) }
-        }
-    }
-
-    val saldo by produceState(
-        initialValue = SelectedBalance(0, "EUR", 0, 0, emptyList()),
-        filtro, revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.balanceFor(filtro.ids)
-        }
-    }
-
-    val giroconti by produceState(
-        initialValue = emptyList<TransferRow>(),
-        intervallo, filtro, revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = home.transfers(intervallo, filtro.ids)
-        }
-    }
-
-    val andamento by produceState(
-        initialValue = emptyList<PatrimonioPunto>(),
-        intervallo, revisione, sezione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = if (sezione == Sezione.PATRIMONIO)
-                conti.andamento(minOf(intervallo.to, dataOggi), mesi = 12)
-            else emptyList<PatrimonioPunto>()
-        }
-    }
-
-    val movimentiPerFamiglia by produceState(
-        initialValue = emptyMap<String?, List<TxnRow>>(),
-        intervallo, filtro, revisione, mostraMovimenti,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = if (mostraMovimenti) home.transactionsByFamily(intervallo, filtro.ids)
-            else emptyMap()
-        }
-    }
+    val tipiSpesa = letti.tipiSpesa
+    val obiettivi = letti.obiettivi
+    val saldo = letti.saldo
+    val giroconti = letti.giroconti
+    val andamento = letti.andamento
+    val movimentiPerFamiglia = letti.movimentiPerFamiglia
 
     // I movimenti scelti con la pressione lunga nella vista "sotto ogni categoria".
     var selezioneMovimenti by rememberSelezione(movimentiPerFamiglia) { m -> m.values.flatten().map { it.txnId } }
@@ -268,21 +326,12 @@ fun HomeScreen(
         )
     }
 
-    val aperta = categoriaAperta
     // Dal dettaglio di una categoria il tasto indietro torna al riepilogo.
     // Dalla home invece non si intercetta: uscire e' quello che ci si aspetta.
     BackHandler(enabled = aperta != null) { categoriaAperta = null }
 
     if (aperta != null) {
-        val righe by produceState(
-            initialValue = emptyList<TxnRow>(),
-            aperta, intervallo, filtro, revisione, sezione,
-        ) {
-            withContext(Dispatchers.IO) {
-                value = home.transactions(intervallo, aperta.categoryId, filtro.ids)
-                    .filter { if (sezione == Sezione.ENTRATE) it.amountBase > 0 else it.amountBase < 0 }
-            }
-        }
+        val righe = letti.righeCategoria
         DettaglioCategoria(
             categoria = aperta,
             periodo = periodo.describe(dataOggi),
@@ -303,8 +352,7 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize()) {
             BarraSuperiore(
                 titolo = "MyBudget",
-                onApriMenu = onApriMenu,
-                syncInCorso = syncInCorso,
+                sync = sync,
                 onSincronizza = onSincronizza,
                 azioni = {
                     IconButton(onClick = onCalendario) {
@@ -344,7 +392,7 @@ fun HomeScreen(
                     )
                 }
 
-                item {
+                if (RiquadroHome.SALDO in riquadri) item {
                     PannelloSaldo(
                         filtro = filtro,
                         elenco = elencoConti,
@@ -353,6 +401,15 @@ fun HomeScreen(
                         simboli = simboli,
                         onFiltro = { filtro = it; categoriaAperta = null },
                     )
+                }
+
+                if (RiquadroHome.OBIETTIVI in riquadri && obiettivi.isNotEmpty()) {
+                    items(obiettivi, key = { "obiettivo_" + it.categoryId }) { o ->
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        ) { RigaObiettivoCategoria(o.nome, o.avanzamento, Modifier.padding(14.dp)) }
+                    }
                 }
 
                 item {
@@ -396,7 +453,7 @@ fun HomeScreen(
                         if (entrate) it.income else it.expense
                     }
 
-                    if (precedente != null) {
+                    if (precedente != null && RiquadroHome.CONFRONTO in riquadri) {
                         item {
                             ConfrontoPeriodo(
                                 adesso = totale,
@@ -414,8 +471,17 @@ fun HomeScreen(
                                 else "Nessuna spesa in questo periodo"
                             )
                         }
-                    } else {
+                    } else if (RiquadroHome.GRAFICO in riquadri) {
                         item { GraficoTorta(fette, totale) }
+                    }
+
+                    if (!entrate && RiquadroHome.TIPI_SPESA in riquadri && fette.isNotEmpty()) {
+                        item(key = "tipi_spesa") {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) { GraficoTipiSpesa(tipiSpesa, Modifier.padding(14.dp)) }
+                        }
                     }
 
                     if (fette.isNotEmpty()) {
@@ -522,7 +588,7 @@ fun HomeScreen(
 
 /** I quattro periodi di sempre, gli altri dietro una voce, e le frecce. */
 @Composable
-private fun PannelloPeriodo(
+internal fun PannelloPeriodo(
     periodo: PeriodSelection,
     oggi: LocalDate,
     onPeriodo: (PeriodSelection) -> Unit,
@@ -674,7 +740,7 @@ private fun NavigazionePeriodo(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (navigabile) {
-            TextButton(onClick = { onPeriodo(calendario.shifted(-1, oggi)) }) { Text("‹") }
+            TextButton(onClick = { onPeriodo(calendario.shifted(-1, oggi)) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo prima") }
         } else {
             Spacer(Modifier.width(12.dp))
         }
@@ -705,7 +771,7 @@ private fun NavigazionePeriodo(
         // il titolo non balla da un lato all'altro cambiando periodo.
         if (navigabile) {
             TextButton(onClick = { onPeriodo(calendario.shifted(1, oggi)) }, enabled = avanti) {
-                Text("›")
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo dopo")
             }
         } else {
             Spacer(Modifier.width(12.dp))
@@ -1410,7 +1476,7 @@ private fun DettaglioCategoria(
         ) {
             item {
                 Spacer(Modifier.height(16.dp))
-                TextButton(onClick = onIndietro) { Text("‹  Indietro") }
+                TextButton(onClick = onIndietro) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = null); Text("Indietro") }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     categoria.name,
@@ -1500,7 +1566,7 @@ private fun RigaMovimento(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)",
+                    riga.titolo(),
                     fontWeight = FontWeight.Medium,
                 )
                 Text(

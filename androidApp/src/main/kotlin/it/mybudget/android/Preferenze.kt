@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import it.mybudget.ui.leggiComposizione
+import it.mybudget.ui.scriviComposizione
 import it.mybudget.ui.*
 
 import android.content.Context
@@ -75,6 +77,11 @@ class Preferenze(context: Context) {
             // Il viola non c'e' piu' fra i colori: chi lo aveva scelto torna al primo.
             .takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(valore) = prefs.edit().putString(COLORE, valore).apply()
+
+    /** I colori di entrate e uscite; restano del dispositivo come il tema. */
+    var paletteSoldi: it.mybudget.ui.PaletteSoldi
+        get() = it.mybudget.ui.PaletteSoldi.da(prefs.getString("palette_soldi", null), it.mybudget.ui.PaletteSoldi.VERDE_ROSSO)
+        set(valore) = prefs.edit().putString("palette_soldi", valore.name).apply()
 
     /**
      * Il conto proposto aprendo un movimento nuovo, o nullo per non proporne
@@ -190,7 +197,7 @@ class Preferenze(context: Context) {
      * Acceso di partenza: e' quello che si aspetta chi ha appena segnato una
      * spesa e vuole vederla sull'altro dispositivo senza premere niente. Non
      * parte all'istante ma dopo qualche secondo di quiete - vedi
-     * `AutoSyncTrigger` nel core - cosi' otto spese segnate una via l'altra
+     * `CoordinatoreSync.segnala` nel core - cosi' otto spese segnate una via l'altra
      * restano un giro solo e non otto.
      */
     var syncDopoOgniOperazione: Boolean
@@ -205,6 +212,11 @@ class Preferenze(context: Context) {
      * dieci volte in un quarto d'ora ha fatto una cosa sola, e dieci giri di
      * rete per portarla via sono nove sprecati.
      */
+    /** Fine dell'ultimo giro riuscito: l'ora che l'indicatore in alto mostra. */
+    var ultimaSyncRiuscita: Long?
+        get() = prefs.getLong(SYNC_ULTIMA_RIUSCITA, 0L).takeIf { it > 0L }
+        set(valore) = prefs.edit().putLong(SYNC_ULTIMA_RIUSCITA, valore ?: 0L).apply()
+
     var ultimoGiro: Long
         get() = prefs.getLong(SYNC_ULTIMO_GIRO, 0L)
         set(valore) = prefs.edit().putLong(SYNC_ULTIMO_GIRO, valore).apply()
@@ -238,8 +250,14 @@ class Preferenze(context: Context) {
             }
         }.apply()
 
+    /** I pezzi della home accesi; nessuna scelta vuol dire quelli predefiniti. */
+    var riquadriHome: List<RiquadroHome>
+        get() = leggiComposizione(prefs.getString(RIQUADRI_HOME, null), RiquadroHome.entries, RiquadroHome.predefiniti)
+        set(valore) = prefs.edit().putString(RIQUADRI_HOME, scriviComposizione(valore)).apply()
+
     companion object {
         private const val TEMA = "tema"
+        private const val RIQUADRI_HOME = "home_riquadri"
         // Chiave nuova (v2): quella vecchia partiva da "acceso", e chi non l'aveva mai toccata si ritrovava
 // il colore di sistema senza averlo scelto.
 private const val COLORE_SISTEMA = "colore_di_sistema_v2"
@@ -254,6 +272,7 @@ private const val COLORE_SISTEMA = "colore_di_sistema_v2"
         private const val SYNC_CHIUSURA = "sync_alla_chiusura"
         private const val SYNC_DOPO_OPERAZIONE = "sync_dopo_operazione"
         private const val SYNC_ULTIMO_GIRO = "sync_ultimo_giro"
+        private const val SYNC_ULTIMA_RIUSCITA = "sync_ultima_riuscita"
         private const val SYNC_ULTIMO = "sync_ultimo_automatico"
         private const val SYNC_ULTIMO_OK = "sync_ultimo_automatico_ok"
         private const val SYNC_ULTIMO_TESTO = "sync_ultimo_automatico_testo"

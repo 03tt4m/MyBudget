@@ -448,6 +448,29 @@ CREATE TABLE savings_goal (
 );
 
 -- -----------------------------------------------------------------------------
+-- Piano di una categoria (2.0, 2026-11-25): che tipo di spesa e' (necessaria,
+-- discrezionale, risparmio) e un obiettivo con scadenza. Viaggia nella
+-- collezione nuova `categoryPlans` e non in campi nuovi su `categories`: le
+-- versioni 1.x riscrivono il documento della categoria per intero, e
+-- cancellerebbero in silenzio i campi che non conoscono. Una riga per
+-- categoria, con lo stesso id.
+-- Obiettivo: per una categoria di risparmio e' la cifra da raggiungere entro
+-- goal_date; per le altre e' il tetto da non superare fra goal_start e goal_date.
+-- -----------------------------------------------------------------------------
+CREATE TABLE category_plan (
+    id           TEXT    NOT NULL PRIMARY KEY,           -- = category.id
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    category_id  TEXT    NOT NULL REFERENCES category(id),
+    spend_type   TEXT,                                   -- essential | discretionary | savings; NULL = non classificata
+    goal_amount  INTEGER,                                -- centesimi, positivo; NULL = nessun obiettivo
+    goal_start   INTEGER,                                -- giorni dall'epoca
+    goal_date    INTEGER,                                -- scadenza, giorni dall'epoca
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);
+
+-- -----------------------------------------------------------------------------
 -- Modelli di movimento: "Affitto", "Caffe' al bar", gia' compilati e riusati con
 -- un tocco. Viaggiano nella collezione `templates` (aggiunta il 2026-11-24, solo
 -- additiva: niente di quello che c'era su Firestore cambia).

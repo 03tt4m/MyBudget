@@ -1,5 +1,6 @@
 package it.mybudget.next
 
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,3 +31,11 @@ fun GuscioDiProva(c: Contenitore) {
         onPreferenzeCambiate = {}, onAccedi = {}, onEsci = {},
     )
 }
+
+/**
+ * Una voce della barra laterale, per nome: per esteso è testo, nella barra
+ * compatta (finestra stretta, come quella delle prove) è l'etichetta dell'icona.
+ */
+fun androidx.compose.ui.test.SemanticsNodeInteractionsProvider.voce(nome: String) =
+    onAllNodes(androidx.compose.ui.test.hasText(nome) or androidx.compose.ui.test.hasContentDescription(nome))[0]
+        .also { runCatching { it.performScrollTo() } }

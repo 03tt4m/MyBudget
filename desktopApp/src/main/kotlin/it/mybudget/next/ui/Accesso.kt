@@ -1,5 +1,6 @@
 package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,8 @@ fun PannelloAccount(
     sync: StatoSync,
     onAccedi: () -> Unit,
     onEsci: () -> Unit,
+    /** Barra ridotta alle icone: l'account diventa un'icona con un menu. */
+    compatta: Boolean = false,
 ) {
     var mostraBloccate by remember { mutableStateOf(false) }
     var mostraConflitti by remember { mutableStateOf(false) }
@@ -112,27 +115,33 @@ fun PannelloAccount(
         )
     }
 
+    if (compatta) {
+        var menu by remember { mutableStateOf(false) }
+        val problemi = sync.bloccate.size + sync.conflitti.size
+        Box(Modifier.padding(bottom = 12.dp)) {
+            androidx.compose.material3.IconButton(onClick = { menu = true }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Rounded.Person,
+                    contentDescription = email ?: "Account",
+                    tint = if (problemi > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text(email ?: "Solo su questo computer") }, onClick = {}, enabled = false)
+                if (sync.bloccate.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { Text("${sync.bloccate.size} ferme") }, onClick = { menu = false; mostraBloccate = true })
+                if (sync.conflitti.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { Text("${sync.conflitti.size} sovrascritte") }, onClick = { menu = false; mostraConflitti = true })
+                if (email != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Esci") }, onClick = { menu = false; onEsci() })
+                else androidx.compose.material3.DropdownMenuItem(text = { Text("Accedi") }, onClick = { menu = false; onAccedi() })
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalDivider()
         Spacer(Modifier.height(8.dp))
         if (email != null) {
             Text(email, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            TextButton(onClick = { sync.sincronizza() }, enabled = !sync.inCorso) {
-                if (sync.inCorso) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                else Text("Sincronizza", style = MaterialTheme.typography.labelMedium)
-            }
-            sync.esito?.let { esito ->
-                val errore = esito.errore
-                Text(
-                    when {
-                        errore != null -> "Sync non riuscita"
-                        !esito.qualcosaEFatto -> "Allineato"
-                        else -> "↑${esito.spedite} ↓${esito.ricevute}" + if (esito.inCoda > 0) " · ${esito.inCoda} in coda" else ""
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (errore != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // L'indicatore discreto con stato e ora sta in alto (Guscio).
             if (sync.bloccate.isNotEmpty()) {
                 Text(
                     "${sync.bloccate.size} ferme", Modifier.clickable { mostraBloccate = true },
@@ -156,8 +165,11 @@ fun PannelloAccount(
 /** L'esito della sincronizzazione, per esteso, quando c'è qualcosa da dire. */
 @Composable
 fun MessaggioSync(sync: StatoSync, onForzaComeBase: () -> Unit) {
+    // Solo il caso su cui c'è qualcosa da decidere: gli altri errori li dice
+    // l'indicatore in alto, senza un riquadro che copre la schermata.
     val errore = sync.esito?.errore ?: return
     val conflittoArchivio = errore.contains("Questo account usa già un altro archivio")
+    if (!conflittoArchivio) return
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)).padding(12.dp),
@@ -237,10 +249,10 @@ private fun DialogoConflitto(c: ConflictView, onVisto: () -> Unit, onChiudi: () 
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text("Versione vincente (rimasta)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                Text(c.vincenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Text(c.vincenteJson, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
                 Text("Versione scartata (persa)", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
-                Text(c.perdenteJson, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Text(c.perdenteJson, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = onVisto) { Text("Segna vista") } },

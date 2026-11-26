@@ -1,5 +1,9 @@
 package it.mybudget.android
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import it.mybudget.ui.RegolaComposizione
 import it.mybudget.ui.*
 
 import android.content.Intent
@@ -110,6 +114,7 @@ enum class PaginaImpostazioni(val titolo: String, val descrizione: String) {
     MOVIMENTI("Movimenti e home", "Da cosa si parte, conto predefinito, saldo della home"),
     DATI("Dati e backup", "Backup e ripristino JSON, snapshot automatici"),
     AVANZATE("Avanzate", "Verifica con il cloud, ripulitura, svuota tutto"),
+    INFORMAZIONI("Informazioni", "Versione installata"),
 }
 
 @Composable
@@ -139,7 +144,6 @@ fun SchermataImpostazioni(
     /** Le modifiche perse perche' un altro dispositivo aveva scritto una versione piu' recente. */
     conflitti: List<ConflictView>,
     onRisolviConflitto: (String) -> Unit,
-    onApriMenu: () -> Unit,
     onApriConti: () -> Unit,
     backup: BackupService,
     /**
@@ -532,7 +536,10 @@ fun SchermataImpostazioni(
     }
 
     Column(Modifier.fillMaxSize()) {
-        BarraSuperiore(titolo = pagina?.titolo ?: "Impostazioni", onApriMenu = onApriMenu)
+        BarraSuperiore(
+            titolo = pagina?.titolo ?: SezioneMenu.IMPOSTAZIONI.titolo,
+            onIndietro = if (pagina != null) ({ pagina = null }) else null,
+        )
 
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -553,7 +560,7 @@ fun SchermataImpostazioni(
                     }
                 }
             } else {
-                item { TextButton(onClick = { pagina = null }) { Text("‹  Impostazioni") } }
+                item { TextButton(onClick = { pagina = null }) { androidx.compose.material3.Icon(Icons.Rounded.ChevronLeft, contentDescription = null); Text("Impostazioni") } }
             }
             when (pagina) {
                 null -> Unit
@@ -845,6 +852,18 @@ fun SchermataImpostazioni(
                                         cambiata()
                                     },
                                 )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                val palette = remember(revisione) { preferenze.paletteSoldi }
+                                val scuroOra = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                                RigaTendina(
+                                    etichetta = "Colori di entrate e uscite",
+                                    nota = palette.nota,
+                                    scelto = palette,
+                                    voci = it.mybudget.ui.PaletteSoldi.entries,
+                                    nome = { it.etichetta },
+                                    tinta = { it.colori(scuroOra).uscita },
+                                    onScegli = { preferenze.paletteSoldi = it; cambiata() },
+                                )
                             }
                         }
                     }
@@ -1075,6 +1094,20 @@ fun SchermataImpostazioni(
 
                     item {
                         Spacer(Modifier.height(10.dp))
+                        Sezione("Cosa si vede nella home")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                RegolaComposizione(
+                                    RiquadroHome.entries, { it.titolo },
+                                    remember(revisione) { preferenze.riquadriHome },
+                                    riordinabile = false,
+                                ) { preferenze.riquadriHome = it; cambiata() }
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(10.dp))
                         Sezione("Saldo della home")
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
@@ -1187,6 +1220,10 @@ fun SchermataImpostazioni(
                         }
                     }
                 }
+                PaginaImpostazioni.INFORMAZIONI -> {
+                    item { SchedaInformazioni(piattaforma = "Android") }
+                }
+
                 PaginaImpostazioni.AVANZATE -> {
                     item {
                         Sezione("Avanzate")
@@ -1312,294 +1349,6 @@ fun SchermataImpostazioni(
                     }
                 },
             )
-        }
-    }
-}
-
-/**
- * Un avviso con il suo interruttore, e sotto quello che si puo' regolare.
- *
- * I due che aspettano il loro modulo restano elencati e spenti: una voce che
- * compare dal nulla fra sei mesi e' peggio di una voce che dice cosa aspetta.
- *
- * Le regolazioni compaiono solo quando l'avviso e' acceso, con l'animazione di
- * apertura: sono cinque righe per dieci avvisi, e mostrarle sempre vorrebbe
- * dire cinquanta righe di cui quarantacinque non contano niente.
- */
-@Composable
-private fun RigaAvviso(
-    impostazione: NotificationSetting,
-    onCambia: (NotificationSetting) -> Unit,
-) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Column(Modifier.padding(14.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(impostazione.kind.etichetta, fontWeight = FontWeight.Medium)
-                    Text(
-                        if (impostazione.kind.pronto) impostazione.kind.descrizione
-                        else "${impostazione.kind.descrizione} Aspetta il suo modulo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (impostazione.enabled && impostazione.kind.pronto) {
-                        Text(
-                            impostazione.riassunto(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Switch(
-                    checked = impostazione.enabled,
-                    enabled = impostazione.kind.pronto,
-                    onCheckedChange = { onCambia(impostazione.copy(enabled = it)) },
-                )
-            }
-
-            AnimatedVisibility(visible = impostazione.enabled && impostazione.kind.pronto) {
-                Column {
-                    Spacer(Modifier.height(6.dp))
-                    HorizontalDivider()
-                    Quando(impostazione, onCambia)
-
-                    impostazione.kind.soglia?.let { cosa ->
-                        Spacer(Modifier.height(4.dp))
-                        Regolatore(
-                            etichetta = cosa,
-                            valore = impostazione.threshold,
-                            minimo = impostazione.kind.sogliaMinima,
-                            massimo = impostazione.kind.sogliaMassima,
-                            onCambia = { onCambia(impostazione.copy(threshold = it)) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Quando esce l'avviso: la cadenza, il giorno che la cadenza richiede, e l'ora.
- *
- * La cadenza si sceglie per ogni avviso e non e' piu' decisa dal tipo: "il
- * credito fermo, tutte le domeniche" e "il credito fermo, ogni tre giorni" sono
- * entrambe risposte sensate, e quale sia la propria non poteva saperlo il
- * codice.
- */
-@Composable
-private fun Quando(
-    impostazione: NotificationSetting,
-    onCambia: (NotificationSetting) -> Unit,
-) {
-    RigaTendina(
-        etichetta = "Ogni quanto",
-        scelto = impostazione.frequency,
-        voci = NotificationFrequency.entries,
-        nome = { it.etichetta },
-        compatta = true,
-        onScegli = { onCambia(impostazione.copy(frequency = it)) },
-    )
-
-    when (impostazione.frequency) {
-        NotificationFrequency.DAILY ->
-            Regolatore(
-                etichetta = "ogni quanti giorni",
-                valore = impostazione.intervalDays.toLong(),
-                minimo = 1, massimo = 365,
-                formato = { if (it == 1L) "tutti i giorni" else "$it" },
-                onCambia = { onCambia(impostazione.copy(intervalDays = it.toInt())) },
-            )
-
-        NotificationFrequency.WEEKLY ->
-            RigaTendina(
-                etichetta = "Il giorno",
-                scelto = impostazione.dayOfWeek,
-                voci = listOf<Int?>(null) + (1..7).toList(),
-                nome = { it?.let { g -> GIORNI_DELLA_SETTIMANA[g - 1] } ?: "Il primo giorno utile" },
-                compatta = true,
-                onScegli = { onCambia(impostazione.copy(dayOfWeek = it)) },
-            )
-
-        NotificationFrequency.MONTHLY ->
-            RigaTendina(
-                etichetta = "Il giorno",
-                scelto = impostazione.dayOfMonth,
-                voci = listOf<Int?>(null, NotificationSetting.ULTIMO_DEL_MESE) + (1..31).toList(),
-                nome = { giorno ->
-                    when (giorno) {
-                        null -> "Il primo giorno utile"
-                        NotificationSetting.ULTIMO_DEL_MESE -> "L'ultimo del mese"
-                        else -> "Il $giorno"
-                    }
-                },
-                compatta = true,
-                onScegli = { onCambia(impostazione.copy(dayOfMonth = it)) },
-            )
-    }
-
-    // A mezz'ora per volta: al quarto d'ora nessuno regola un promemoria, e
-    // ventiquattro tocchi per attraversare la giornata sono gia' tanti.
-    Regolatore(
-        etichetta = "non prima delle",
-        valore = impostazione.timeOfDay.toLong(),
-        minimo = 0L, massimo = 23L * 60 + 30,
-        passo = { 30L },
-        formato = { NotificationSetting.ora(it.toInt()) },
-        onCambia = { onCambia(impostazione.copy(timeOfDay = it.toInt())) },
-    )
-}
-
-/**
- * Un numero che si alza e si abbassa a passi.
- *
- * Un campo di testo per "dopo quanti giorni" farebbe aprire la tastiera per
- * scrivere una cifra sola, e accetterebbe anche zero o milleduecento.
- */
-@Composable
-private fun Regolatore(
-    etichetta: String,
-    valore: Long,
-    minimo: Long = 1,
-    massimo: Long = 365,
-    passo: (Long) -> Long = ::passo,
-    formato: (Long) -> String = { it.toString() },
-    onCambia: (Long) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            etichetta,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { onCambia((valore - passo(valore)).coerceAtLeast(minimo)) },
-                enabled = valore > minimo,
-            ) { Text("−") }
-            Text(
-                formato(valore),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-            )
-            TextButton(
-                onClick = { onCambia((valore + passo(valore)).coerceAtMost(massimo)) },
-                enabled = valore < massimo,
-            ) { Text("+") }
-        }
-    }
-}
-
-/** A cinque giorni si va di uno, a novanta di cinque: sotto e' fastidioso. */
-private fun passo(valore: Long): Long = if (valore >= 30) 5 else 1
-
-/**
- * Una scelta fra tante: a sinistra la domanda, a destra la risposta di adesso,
- * e il resto in un menu che si apre solo se serve.
- *
- * [compatta] la rimpicciolisce per quando sta dentro un'altra scheda - le
- * regolazioni di un avviso - dove una riga alta come le altre farebbe sembrare
- * la sotto-domanda importante quanto la domanda.
- */
-@Composable
-private fun <T> RigaTendina(
-    etichetta: String,
-    scelto: T,
-    voci: List<T>,
-    nome: (T) -> String,
-    onScegli: (T) -> Unit,
-    nota: String? = null,
-    tinta: (T) -> Color? = { null },
-    compatta: Boolean = false,
-) {
-    var aperto by remember { mutableStateOf(false) }
-
-    Row(
-        Modifier.fillMaxWidth().clickable { aperto = true }.padding(
-            horizontal = if (compatta) 0.dp else 14.dp,
-            vertical = if (compatta) 6.dp else 14.dp,
-        ),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                etichetta,
-                style = if (compatta) MaterialTheme.typography.bodySmall
-                else MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (nota != null) {
-                Text(
-                    nota,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-
-        Box {
-            // La risposta si ferma prima di mangiarsi la domanda: senza un
-            // limite, una voce lunga schiaccia l'etichetta a sinistra in una
-            // colonna di una lettera per riga.
-            Row(
-                Modifier.widthIn(max = 180.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tinta(scelto)?.let { colore ->
-                    Box(Modifier.size(16.dp).clip(CircleShape).background(colore))
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    nome(scelto),
-                    Modifier.weight(1f, fill = false),
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            // Il menu si limita in altezza: con trentatre giorni del mese
-            // dentro, aperto tutto coprirebbe lo schermo e non si vedrebbe piu'
-            // a quale domanda sta rispondendo.
-            DropdownMenu(
-                expanded = aperto,
-                onDismissRequest = { aperto = false },
-                modifier = Modifier.heightIn(max = 320.dp),
-            ) {
-                voci.forEach { voce ->
-                    val attiva = voce == scelto
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                tinta(voce)?.let { colore ->
-                                    Box(Modifier.size(16.dp).clip(CircleShape).background(colore))
-                                    Spacer(Modifier.width(10.dp))
-                                }
-                                Text(
-                                    nome(voce),
-                                    fontWeight = if (attiva) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (attiva) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        onClick = { aperto = false; onScegli(voce) },
-                    )
-                }
-            }
         }
     }
 }

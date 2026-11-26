@@ -1,5 +1,8 @@
 package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.Canvas
@@ -111,7 +114,7 @@ fun PannelloPeriodo(
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Box(Modifier.fillMaxWidth()) {
-                    SchedaPeriodo("Altro periodo ▾", altroAttivo, { menuAperto = true }, Modifier.fillMaxWidth())
+                    SchedaPeriodo("Altro periodo", altroAttivo, { menuAperto = true }, Modifier.fillMaxWidth())
                     DropdownMenu(expanded = menuAperto, onDismissRequest = { menuAperto = false }) {
                         Period.secondary.forEach { p ->
                             val attivo = scelto?.period == p
@@ -175,7 +178,7 @@ private fun NavigazionePeriodo(
     val avanti = periodo.canGoForward(oggi)
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { Text("‹") }
+        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Precedente") }
         else Spacer(Modifier.width(12.dp))
 
         Column(
@@ -193,7 +196,7 @@ private fun NavigazionePeriodo(
             }
         }
 
-        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }, enabled = avanti) { Text("›") }
+        if (navigabile) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }, enabled = avanti) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Successivo") }
         else Spacer(Modifier.width(12.dp))
     }
 }
@@ -219,8 +222,7 @@ fun PannelloSaldo(
             Etichetta("SALDO")
             Text(
                 importo(saldo.total, saldo.currency, simbolo),
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 color = if (saldo.total < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             if (saldo.isFiltered) {
@@ -241,8 +243,7 @@ fun PannelloSaldo(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(movimenti(riepilogo.movements), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    importoConSegno(riepilogo.balance),
-                    fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    importoConSegno(riepilogo.balance), fontWeight = FontWeight.SemiBold,
                     color = if (riepilogo.balance >= 0) verde() else MaterialTheme.colorScheme.error,
                 )
             }
@@ -268,7 +269,7 @@ private fun TendinaConti(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(filtro.etichetta, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-            Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
 
         DropdownMenu(expanded = aperta, onDismissRequest = { aperta = false }, modifier = Modifier.heightIn(max = 420.dp).widthIn(min = 260.dp)) {
@@ -293,7 +294,7 @@ private fun TendinaConti(
                                 Spacer(Modifier.width(16.dp))
                                 Text(
                                     importo(conto.balance, conto.currency, simboli[conto.currency] ?: conto.currency),
-                                    style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall, 
                                     color = if (conto.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -312,8 +313,7 @@ private fun Colonna(etichetta: String, valore: Long, positivo: Boolean, modifier
         Text(etichetta.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         Spacer(Modifier.height(4.dp))
         Text(
-            importo(valore), style = MaterialTheme.typography.titleMedium,
-            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+            importo(valore), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             color = if (positivo) verde() else MaterialTheme.colorScheme.error,
             maxLines = 1, softWrap = false,
         )
@@ -377,7 +377,7 @@ fun ConfrontoPeriodo(adesso: Long, prima: Long?, nomePrima: String, entrate: Boo
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(frase, style = MaterialTheme.typography.bodySmall, color = tinta)
         if (prima > 0) {
-            Text(importo(prima), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(importo(prima), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -433,7 +433,7 @@ fun RigaCategoria(fetta: CategorySlice, posizione: Int, totale: Long, selezionat
                         )
                     }
                 }
-                Text(importo(fetta.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                Text(importo(fetta.amount), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -489,7 +489,7 @@ fun RigaMovimento(
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(riga.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.SemiBold)
+                Text(riga.titolo(), fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
                         dataItaliana(riga.date),
@@ -514,7 +514,7 @@ fun RigaMovimento(
             }
             Spacer(Modifier.width(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(importo(kotlin.math.abs(riga.amountBase)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                Text(importo(kotlin.math.abs(riga.amountBase)), fontWeight = FontWeight.SemiBold)
                 if (onElimina != null) {
                     TextButton(onClick = onApri) { Text("Modifica") }
                     TextButton(onClick = onElimina) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
@@ -541,7 +541,7 @@ fun RigaGiroconto(g: TransferRow, onApri: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(importo(g.amount), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                Text(importo(g.amount), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onApri) { Text("Modifica") }
             }
         }
@@ -599,14 +599,12 @@ fun PannelloPatrimonio(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 importo(holding.nativeTotal, holding.currency, holding.currency),
-                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false,
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                             )
                             holding.convertedBaseTotal?.let { convertito ->
                                 Text(
                                     "≈ " + importo(convertito, elenco.baseCurrency, simbolo),
-                                    style = MaterialTheme.typography.labelSmall, color = tintaLiquidita,
-                                    fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false,
+                                    style = MaterialTheme.typography.labelSmall, color = tintaLiquidita, maxLines = 1, softWrap = false,
                                 )
                             }
                         }
@@ -640,7 +638,7 @@ private fun NumeroGrande(etichetta: String, valore: Long, valuta: String, simbol
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            importo(valore, valuta, simbolo), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+            importo(valore, valuta, simbolo), fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
             color = if (valore < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             maxLines = 1, softWrap = false,
@@ -649,14 +647,14 @@ private fun NumeroGrande(etichetta: String, valore: Long, valuta: String, simbol
 }
 
 @Composable
-private fun GraficoAndamento(punti: List<PatrimonioPunto>, tintaPatrimonio: Color, tintaLiquidita: Color, simbolo: String) {
+internal fun GraficoAndamento(punti: List<PatrimonioPunto>, tintaPatrimonio: Color, tintaLiquidita: Color, simbolo: String) {
     val valori = punti.map { it.netWorth } + punti.map { it.liquidity }
     val massimo = valori.max()
     val minimo = valori.min()
     val ampiezza = (massimo - minimo).coerceAtLeast(1)
     val griglia = MaterialTheme.colorScheme.outlineVariant
 
-    Text(importo(massimo, simbolo = simbolo), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(importo(massimo, simbolo = simbolo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Canvas(Modifier.fillMaxWidth().height(180.dp).padding(vertical = 4.dp)) {
         fun y(valore: Long): Float = size.height - ((valore - minimo).toFloat() / ampiezza) * size.height
@@ -682,7 +680,7 @@ private fun GraficoAndamento(punti: List<PatrimonioPunto>, tintaPatrimonio: Colo
     }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(importo(minimo, simbolo = simbolo), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(importo(minimo, simbolo = simbolo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             "${meseBreve(punti.first().fine)} → ${meseBreve(punti.last().fine)}",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

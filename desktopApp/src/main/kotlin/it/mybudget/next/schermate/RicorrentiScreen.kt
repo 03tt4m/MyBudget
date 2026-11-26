@@ -1,5 +1,6 @@
 ﻿package it.mybudget.next.schermate
 
+import androidx.compose.material3.OutlinedButton
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
@@ -140,18 +141,12 @@ fun RicorrentiScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onChiudi) { Text("‹  Home") }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Spese e Pagamenti Ricorrenti",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
+                Text(
+                    if (ricorrenze.isEmpty()) "" else "${ricorrenze.size} pagamenti ricorrenti",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Button(onClick = { nuovaRicorrenza = true }) {
-                    Text("+  Nuovo Pagamento Ricorrente")
+                    Text("+ Nuovo pagamento ricorrente")
                 }
             }
 
@@ -171,99 +166,86 @@ fun RicorrentiScreen(
             if (ricorrenze.isEmpty()) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🔄", fontSize = 36.sp)
-                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Nessun pagamento ricorrente configurato.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = { nuovaRicorrenza = true }) {
-                            Text("Aggiungi il primo pagamento (es. Affitto, Stipendio, Netflix)")
-                        }
+                        Text(
+                            "Affitto, stipendio, abbonamenti: si registrano con un clic quando scadono.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                // Una tabella come Movimenti: una riga per pagamento, le colonne allineate.
+                @Composable
+                fun Intestazione(testo: String, modifier: Modifier, fine: Boolean = false) = Text(
+                    testo, modifier, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (fine) androidx.compose.ui.text.style.TextAlign.End else null,
+                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Intestazione("Nome", Modifier.weight(2f))
+                    Intestazione("Cadenza", Modifier.weight(1.4f))
+                    Intestazione("Conto", Modifier.weight(1.2f))
+                    Intestazione("Prossima", Modifier.weight(1.4f))
+                    Intestazione("Importo", Modifier.weight(1f), fine = true)
+                    Spacer(Modifier.width(150.dp))
+                }
+                HorizontalDivider()
+                LazyColumn(Modifier.fillMaxSize()) {
                     items(ricorrenze, key = { it.id }) { r ->
                         val giorni = r.giorniAllaScadenza(dataOggi)
                         val tipo = TxnKind.from(r.template.kind)
                         val nomeConto = conti.firstOrNull { it.id == r.template.accountId }?.name ?: "Conto"
-
-                        Card(
-                            Modifier.fillMaxWidth().clickable { modificaRicorrenza = r },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        Row(
+                            Modifier.fillMaxWidth().clickable { modificaRicorrenza = r }.padding(horizontal = 28.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                        Spacer(Modifier.width(10.dp))
-                                        if (giorni != null) {
-                                            val badgeColor = when {
-                                                giorni < 0L -> MaterialTheme.soldi.uscita
-                                                giorni == 0L -> MaterialTheme.soldi.avviso
-                                                giorni <= 3L -> Color(0xFF3B82F6)
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                            }
-                                            val badgeTextColor = if (giorni <= 3L) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                            val badgeText = when {
-                                                giorni < 0L -> "Scaduto da ${-giorni} gg"
-                                                giorni == 0L -> "Scade oggi!"
-                                                giorni == 1L -> "Scade domani"
-                                                else -> "Fra $giorni giorni"
-                                            }
-                                            Box(
-                                                Modifier.clip(RoundedCornerShape(6.dp)).background(badgeColor).padding(horizontal = 8.dp, vertical = 2.dp),
-                                            ) {
-                                                Text(badgeText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = badgeTextColor)
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(Modifier.height(4.dp))
+                            Text(r.name, Modifier.weight(2f), fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(descriviCadenza(r.rule), Modifier.weight(1.4f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(nomeConto, Modifier.weight(1.2f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Column(Modifier.weight(1.4f)) {
+                                Text(r.nextDate?.let { dataItaliana(it) } ?: "Nessuna", style = MaterialTheme.typography.bodyMedium)
+                                if (giorni != null) {
                                     Text(
-                                        "Cadenza: ${descriviCadenza(r.rule)} · $nomeConto" +
-                                            (if (r.nextDate != null) " · Prossima: ${dataItaliana(r.nextDate!!)}" else ""),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    Text(
-                                        importo(r.template.amount),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (tipo == TxnKind.INCOME) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
-                                    )
-
-                                    Button(
-                                        onClick = {
-                                            val esito = recurrenceService.confirm(r.id)
-                                            if (esito is RecurrenceResult.Saved) {
-                                                revisione++
-                                                container.store.invalida()
-                                                messaggioEsito = "Movimento per '${r.name}' registrato con successo!"
-                                            }
+                                        when {
+                                            giorni < 0L -> "Scaduto da ${-giorni} giorni"
+                                            giorni == 0L -> "Scade oggi"
+                                            giorni == 1L -> "Domani"
+                                            else -> "Fra $giorni giorni"
                                         },
-                                    ) {
-                                        Text("Registra Adesso")
-                                    }
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (giorni <= 0L) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = when {
+                                            giorni < 0L -> MaterialTheme.colorScheme.error
+                                            giorni <= 3L -> MaterialTheme.soldi.avviso
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
                                 }
                             }
+                            Text(
+                                importo(r.template.amount), Modifier.weight(1f),
+                                fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                color = if (tipo == TxnKind.INCOME) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
+                            )
+                            Box(Modifier.width(150.dp), contentAlignment = Alignment.CenterEnd) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val esito = recurrenceService.confirm(r.id)
+                                        if (esito is RecurrenceResult.Saved) {
+                                            revisione++
+                                            container.store.invalida()
+                                            messaggioEsito = "Registrato: ${r.name}."
+                                        }
+                                    },
+                                ) { Text("Registra ora") }
+                            }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                 }
             }
@@ -292,11 +274,11 @@ private fun DialogoRicorrenza(
     Dialog(onDismissRequest = onChiudi) {
         Card(
             Modifier.widthIn(min = 440.dp, max = 500.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             Column(Modifier.padding(24.dp)) {
                 Text(
-                    if (draft.id == null) "Nuovo Pagamento Ricorrente" else "Modifica Pagamento Ricorrente",
+                    if (draft.id == null) "Nuovo pagamento ricorrente" else "Modifica pagamento ricorrente",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )

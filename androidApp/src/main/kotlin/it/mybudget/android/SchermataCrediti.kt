@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.ExpandMore
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -44,7 +46,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,8 +65,19 @@ import it.mybudget.core.claim.PersonClaims
 import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.coroutines.flow.Flow
+
+/** I crediti aperti per persona, il totale da avere e i conti dove possono arrivare i soldi. */
+class DatiCrediti(
+    versione: Flow<Long>,
+    private val crediti: ClaimService,
+    private val conti: AccountService,
+) : DatiSemplici<DatiCrediti.Stato>(versione, Stato(emptyList(), 0L, emptyList())) {
+    data class Stato(val elenco: List<PersonClaims>, val totale: Long, val conti: List<AccountView>)
+
+    override fun carica() = Stato(crediti.overview(), crediti.totalOutstanding(), conti.activeAccountViews())
+}
 
 /**
  * I crediti verso persone: chi ti deve dei soldi e per cosa.
@@ -79,12 +91,9 @@ import kotlinx.coroutines.withContext
 fun SchermataCrediti(
     crediti: ClaimService,
     conti: AccountService,
-    onApriMenu: () -> Unit,
     onApriTransazione: (String) -> Unit,
     onModificato: () -> Unit,
 ) {
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var personaInModifica by remember { mutableStateOf<PersonDraft?>(null) }
     var daSaldare by remember { mutableStateOf<ClaimView?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -94,33 +103,14 @@ fun SchermataCrediti(
     var selezione by remember { mutableStateOf(emptySet<String>()) }
     var saldaSelezione by remember { mutableStateOf(false) }
 
-    val elenco by produceState<List<PersonClaims>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = crediti.overview()
-        }
-    }
-    val totale by produceState(
-        initialValue = 0L,
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = crediti.totalOutstanding()
-        }
-    }
-    // Su quale conto sono arrivati i soldi. Si rilegge a ogni revisione perche'
-    // il rimborso appena registrato ne cambia il saldo, e proporre il numero
-    // vecchio farebbe dubitare di aver salvato.
-    val contiUtili by produceState<List<AccountView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = conti.activeAccountViews()
-        }
-    }
+    // I conti si rileggono con i crediti perche' il rimborso appena registrato
+    // ne cambia il saldo, e proporre il numero vecchio farebbe dubitare di
+    // aver salvato.
+    val dati = datiSchermata(DatiCrediti::class.java) { DatiCrediti(it, crediti, conti) }
+    val stato by dati.osserva()
+    val elenco = stato.elenco
+    val totale = stato.totale
+    val contiUtili = stato.conti
 
     fun aggiornato() {
         problemi = emptyList()
@@ -137,7 +127,7 @@ fun SchermataCrediti(
         }
     }
 
-    val scelti = remember(selezione, revisione, elenco) {
+    val scelti = remember(selezione, elenco) {
         elenco.flatMap { it.open }.filter { it.id in selezione }
     }
 
@@ -162,8 +152,8 @@ fun SchermataCrediti(
             crediti = inSaldatura,
             conti = contiUtili,
             onAnnulla = { daSaldare = null; saldaSelezione = false },
-            onSalda = { quanto, contoId ->
-                val esito = crediti.settleMany(inSaldatura.map { it.id }, quanto, oggi(), contoId)
+            onSalda = { quanto, contoId, data ->
+                val esito = crediti.settleMany(inSaldatura.map { it.id }, quanto, data, contoId)
                 when (esito) {
                     is ClaimResult.Saved -> {
                         daSaldare = null
@@ -222,7 +212,7 @@ fun SchermataCrediti(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Crediti", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.CREDITI.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -542,7 +532,7 @@ private fun RigaCredito(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (inSelezione) {
-                Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+                androidx.compose.material3.Checkbox(checked = scelto, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -602,7 +592,7 @@ private fun MenuPersona(
     var aperto by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(8.dp)) {
-            Text("⋮", style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.Icon(Icons.Rounded.MoreVert, contentDescription = "Altre azioni")
         }
         DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
             DropdownMenuItem(
@@ -699,9 +689,18 @@ private fun DialogoSaldatura(
     crediti: List<ClaimView>,
     conti: List<AccountView>,
     onAnnulla: () -> Unit,
-    onSalda: (Long, String?) -> List<String>,
+    onSalda: (Long, String?, LocalDate) -> List<String>,
 ) {
     val dovuto = crediti.sumOf { it.remaining }
+    // Il giorno in cui sono arrivati i soldi, non quello in cui lo si segna:
+    // l'estratto per debitore mette i rimborsi nel mese in cui sono avvenuti.
+    var data by remember(crediti) { mutableStateOf(oggi()) }
+    var scegliData by remember { mutableStateOf(false) }
+    if (scegliData) {
+        DialogoCalendario(iniziale = data, titolo = "Quando sono arrivati", onAnnulla = { scegliData = false }) {
+            data = it; scegliData = false
+        }
+    }
     var testo by remember(crediti) {
         mutableStateOf(it.mybudget.core.model.Money(dovuto, "EUR").format())
     }
@@ -736,7 +735,9 @@ private fun DialogoSaldatura(
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { scegliData = true }) { Text("Arrivati il ${dataItaliana(data)}") }
+                Spacer(Modifier.height(4.dp))
                 SceltaConto(
                     conti = conti,
                     scelto = contoId,
@@ -773,7 +774,7 @@ private fun DialogoSaldatura(
         confirmButton = {
             TextButton(onClick = {
                 problemi = if (quanto == null) listOf("Scrivi quanto è rientrato.")
-                else onSalda(quanto, contoId)
+                else onSalda(quanto, contoId, data)
             }) { Text("Registra") }
         },
         dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } },
@@ -804,8 +805,7 @@ private fun SceltaConto(
         )
         TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(4.dp)) {
             Text(nome)
-            Spacer(Modifier.width(6.dp))
-            Text("▾")
+            androidx.compose.material3.Icon(Icons.Rounded.ExpandMore, contentDescription = null)
         }
     }
 

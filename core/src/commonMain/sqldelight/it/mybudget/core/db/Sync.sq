@@ -731,6 +731,40 @@ ON CONFLICT(id) DO UPDATE SET
 -- partivano ottantotto su cinquecento senza che niente sembrasse rotto.
 --
 -- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
+syncChangedCategoryPlan:
+SELECT * FROM category_plan
+WHERE ledger_id = :ledgerId AND (updated_at > :dopo OR (updated_at = :dopo AND id > :dopoId))
+ORDER BY updated_at, id
+LIMIT :limite;
+
+syncCategoryPlanById:
+SELECT * FROM category_plan WHERE id = :id;
+
+syncUpsertCategoryPlan:
+INSERT INTO category_plan (id, ledger_id, category_id, spend_type, goal_amount, goal_start, goal_date, updated_at, deleted_at, modified_by)
+VALUES (:id, :ledger_id, :category_id, :spend_type, :goal_amount, :goal_start, :goal_date, :updated_at, :deleted_at, :modified_by)
+ON CONFLICT(id) DO UPDATE SET
+    ledger_id = excluded.ledger_id,
+    category_id = excluded.category_id,
+    spend_type = excluded.spend_type,
+    goal_amount = excluded.goal_amount,
+    goal_start = excluded.goal_start,
+    goal_date = excluded.goal_date,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
+
+-- Quelle che vengono **dopo una certa posizione**, dalla piu' vecchia.
+--
+-- La posizione e' una coppia, non un istante: (quando, quale). Con il
+-- solo istante due righe scritte nello stesso millisecondo si
+-- nascondono a vicenda - la prima spedita porta il segnalibro a quel
+-- millisecondo, e le altre non sono piu' 'dopo' niente. Non e' un caso
+-- di scuola: l'importatore prende l'ora una volta sola e la scrive su
+-- tutte e duemilaquattrocento le righe dello storico, e cosi' ne
+-- partivano ottantotto su cinquecento senza che niente sembrasse rotto.
+--
+-- Le cancellate ci sono: sparire e' una modifica da propagare come le altre.
 syncChangedNotificationSetting:
 SELECT * FROM notification_setting
 WHERE ledger_id = :ledgerId AND (updated_at > :dopo OR (updated_at = :dopo AND id > :dopoId))

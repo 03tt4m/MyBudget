@@ -12,6 +12,7 @@ import it.mybudget.core.db.Recurrence
 import it.mybudget.core.db.Budget
 import it.mybudget.core.db.Savings_goal
 import it.mybudget.core.db.Txn_template
+import it.mybudget.core.db.Category_plan
 import it.mybudget.core.db.Notification_setting
 
 /**
@@ -745,6 +746,64 @@ class AdattatoreModelli(
     )
 }
 
+/** Il tipo di dato `category_plan`, come documenti `category plan`. */
+class AdattatorePianiCategoria(
+    private val db: MyBudgetDb,
+    private val ledgerId: String,
+) : SyncAdapter {
+
+    override val entity = SyncEntity.CATEGORY_PLAN
+
+    override fun cambiate(dopo: Posizione, limite: Int): List<SyncRecord> =
+        db.syncQueries.syncChangedCategoryPlan(ledgerId, dopo.quando, dopo.quale, limite.toLong())
+            .executeAsList().map { comeRecord(it) }
+
+    override fun quandoLocale(id: String): Long? =
+        db.syncQueries.syncCategoryPlanById(id).executeAsOneOrNull()?.updated_at
+
+    override fun leggi(id: String): SyncRecord? =
+        db.syncQueries.syncCategoryPlanById(id).executeAsOneOrNull()?.let { comeRecord(it) }
+
+    override fun scrivi(record: SyncRecord, seManca: SeMancaRiferimento): Boolean {
+        val campi = record.fields
+        val catId = campi.testo("category_id") ?: ""
+        val catOk = db.categoryQueries.selectCategoryById(catId).executeAsOneOrNull() != null
+        if (!catOk) return false
+
+        val deletedAt = if (record.deleted) (campi.numero("deleted_at") ?: record.updatedAt) else campi.numero("deleted_at")
+
+        db.syncQueries.syncUpsertCategoryPlan(
+            id = record.id,
+            ledger_id = ledgerId,
+            category_id = catId,
+            spend_type = campi.testo("spend_type"),
+            goal_amount = campi.numero("goal_amount"),
+            goal_start = campi.numero("goal_start"),
+            goal_date = campi.numero("goal_date"),
+            updated_at = record.updatedAt,
+            deleted_at = deletedAt,
+            modified_by = campi.testo("modified_by"),
+        )
+        return true
+    }
+
+    private fun comeRecord(riga: Category_plan) = SyncRecord(
+        entity = entity,
+        id = riga.id,
+        updatedAt = riga.updated_at,
+        deleted = riga.deleted_at != null,
+        fields = mapOf(
+            "category_id" to SyncValue.Testo(riga.category_id),
+            "spend_type" to SyncValue.di(riga.spend_type),
+            "goal_amount" to SyncValue.di(riga.goal_amount),
+            "goal_start" to SyncValue.di(riga.goal_start),
+            "goal_date" to SyncValue.di(riga.goal_date),
+            "deleted_at" to SyncValue.di(riga.deleted_at),
+            "modified_by" to SyncValue.di(riga.modified_by),
+        ),
+    )
+}
+
 /** Il tipo di dato `notification_setting`, come documenti `notification setting`. */
 class AdattatoreAvvisi(
     private val db: MyBudgetDb,
@@ -827,5 +886,6 @@ fun adattatoriGenerati(db: MyBudgetDb, ledgerId: String): List<SyncAdapter> = li
     AdattatoreBudget(db, ledgerId),
     AdattatoreObiettivi(db, ledgerId),
     AdattatoreModelli(db, ledgerId),
+    AdattatorePianiCategoria(db, ledgerId),
     AdattatoreAvvisi(db, ledgerId),
 )

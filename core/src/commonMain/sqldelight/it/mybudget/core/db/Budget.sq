@@ -36,7 +36,47 @@ CREATE TABLE savings_goal (
     modified_by   TEXT
 );
 
+-- -----------------------------------------------------------------------------
+-- Piano di una categoria (2.0, 2026-11-25): che tipo di spesa e' (necessaria,
+-- discrezionale, risparmio) e un obiettivo con scadenza. Viaggia nella
+-- collezione nuova `categoryPlans` e non in campi nuovi su `categories`: le
+-- versioni 1.x riscrivono il documento della categoria per intero, e
+-- cancellerebbero in silenzio i campi che non conoscono. Una riga per
+-- categoria, con lo stesso id.
+-- Obiettivo: per una categoria di risparmio e' la cifra da raggiungere entro
+-- goal_date; per le altre e' il tetto da non superare fra goal_start e goal_date.
+-- -----------------------------------------------------------------------------
+CREATE TABLE category_plan (
+    id           TEXT    NOT NULL PRIMARY KEY,           -- = category.id
+    ledger_id    TEXT    NOT NULL REFERENCES ledger(id),
+    category_id  TEXT    NOT NULL REFERENCES category(id),
+    spend_type   TEXT,                                   -- essential | discretionary | savings; NULL = non classificata
+    goal_amount  INTEGER,                                -- centesimi, positivo; NULL = nessun obiettivo
+    goal_start   INTEGER,                                -- giorni dall'epoca
+    goal_date    INTEGER,                                -- scadenza, giorni dall'epoca
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER,
+    modified_by  TEXT
+);
+
 -- ---------------------------------------------------------------- query
+-- Il piano (tipo di spesa e obiettivo) di ogni categoria che ne ha uno.
+selectCategoryPlans:
+SELECT * FROM category_plan
+WHERE ledger_id = :ledgerId AND deleted_at IS NULL;
+
+selectCategoryPlan:
+SELECT * FROM category_plan WHERE id = :id;
+
+-- Un piano per categoria, con lo stesso id: si scrive sempre per intero.
+upsertCategoryPlan:
+INSERT INTO category_plan VALUES ?
+ON CONFLICT(id) DO UPDATE SET
+    spend_type = excluded.spend_type, goal_amount = excluded.goal_amount,
+    goal_start = excluded.goal_start, goal_date = excluded.goal_date,
+    updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
+    modified_by = excluded.modified_by;
+
 -- Anche quelli spenti: la schermata li elenca sotto, e uno spento che
 -- sparisse dall'elenco si potrebbe solo ricreare da capo.
 selectBudgets:

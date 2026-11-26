@@ -410,26 +410,37 @@ fun IntestazioneGiorno(
 
 /** L'intestazione di una schermata che si apre sopra un'altra e si chiude. */
 @Composable
-fun IntestazioneSelettore(titolo: String, onChiudi: () -> Unit, etichettaChiudi: String = "Chiudi") {
+fun IntestazioneSelettore(
+    titolo: String,
+    onChiudi: () -> Unit,
+    etichettaChiudi: String = "Chiudi",
+    /** Falso nelle sezioni a cui si arriva dalla barra in basso: lì non c'è un "indietro". */
+    conIndietro: Boolean = true,
+    azioni: @Composable () -> Unit = {},
+) {
     Column {
         Spacer(Modifier.height(24.dp))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onChiudi) {
-                Icon(
-                    Icons.Rounded.ArrowBack,
-                    contentDescription = etichettaChiudi,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(Modifier.width(4.dp))
+            if (conIndietro) {
+                IconButton(onClick = onChiudi) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = etichettaChiudi,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            } else Spacer(Modifier.width(12.dp))
             Text(
                 titolo,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
+            azioni()
         }
         Spacer(Modifier.height(4.dp))
     }

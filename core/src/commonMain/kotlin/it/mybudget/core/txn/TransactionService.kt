@@ -1,6 +1,7 @@
 package it.mybudget.core.txn
 
 import it.mybudget.core.Ids
+import it.mybudget.core.currency.TassiInCache
 import it.mybudget.core.oraDiSistema
 import it.mybudget.core.claim.ClaimService
 import it.mybudget.core.db.MyBudgetDb
@@ -37,16 +38,38 @@ class TransactionService(
     // bisogno solo del database, non di questo servizio.
     private val claims by lazy { ClaimService(db, ledgerId, now) }
 
-    fun save(draft: TransactionDraft): SaveResult {
-        val problemi = draft.problems()
-        if (problemi.isNotEmpty()) return SaveResult.Invalid(problemi)
+    private val tassi by lazy { TassiInCache(db) }
 
-        val istante = now()
-        val id = draft.id ?: Ids.new()
+    /**
+     * Le righe in valuta estera senza controvalore lo prendono dal tasso del
+     * giorno del movimento. Prima restava nullo e si scriveva l'importo estero
+     * come se fosse in euro: cento dollari diventavano cento euro nei totali,
+     * su un dispositivo e - dopo la sincronizzazione - anche sull'altro.
+     */
+    private fun conValoreInBase(draft: TransactionDraft, base: String): TransactionDraft =
+        draft.copy(lines = draft.lines.map { riga ->
+            if (riga.amountBase != null || riga.currency == base) riga
+            else riga.copy(amountBase = tassi.converti(riga.amount, riga.currency, base, draft.date))
+        })
+
+    /** Meglio non salvare che salvare un controvalore inventato. */
+    private fun senzaValoreInBase(draft: TransactionDraft, base: String): List<String> =
+        draft.lines.filter { it.amountBase == null && it.currency != base }.map { it.currency }.distinct().map {
+            "Manca il tasso di cambio $it/$base: collegati a internet una volta, o indica il controvalore in $base."
+        }
+
+    fun save(daCompletare: TransactionDraft): SaveResult {
         // Non "EUR" scritto qui: e' la valuta del registro, che uno con base in
         // dollari avrebbe visto scritta sbagliata su ogni riga fin dall'inizio.
         val valutaBase = db.ledgerQueries.selectLedgers().executeAsList()
             .firstOrNull { it.id == ledgerId }?.base_currency ?: "EUR"
+
+        val draft = conValoreInBase(daCompletare, valutaBase)
+        val problemi = draft.problems() + senzaValoreInBase(draft, valutaBase)
+        if (problemi.isNotEmpty()) return SaveResult.Invalid(problemi)
+
+        val istante = now()
+        val id = draft.id ?: Ids.new()
 
         // Gli id delle righe esistenti si riusano posizione per posizione invece
         // di generarne di nuovi. Il contenuto si riscrive comunque da capo, ma

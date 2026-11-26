@@ -72,6 +72,14 @@ def opzionale(colonna, raw, risultato, parametro, controllo, stile="linea"):
 #: tabella -> come convalidare i suoi riferimenti in `scrivi()`. Vedi il
 #: docstring del modulo per il significato di ogni chiave.
 RIFERIMENTI = {
+    "category_plan": {
+        "obbligatori": [
+            obbligatorio(
+                "category_id", "catId", "catOk",
+                "db.categoryQueries.selectCategoryById(catId).executeAsOneOrNull() != null",
+            ),
+        ],
+    },
     "txn_template": {
         "opzionali": [
             opzionale(
@@ -192,6 +200,7 @@ ENTITA = [
     ("budget", "BUDGET", "AdattatoreBudget"),
     ("savings_goal", "SAVINGS_GOAL", "AdattatoreObiettivi"),
     ("txn_template", "TEMPLATE", "AdattatoreModelli"),
+    ("category_plan", "CATEGORY_PLAN", "AdattatorePianiCategoria"),
     ("notification_setting", "NOTIFICATION_SETTING", "AdattatoreAvvisi"),
 ]
 

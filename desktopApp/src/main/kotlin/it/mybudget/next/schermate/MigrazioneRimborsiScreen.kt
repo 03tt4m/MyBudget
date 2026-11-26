@@ -1,5 +1,7 @@
-﻿package it.mybudget.next.schermate
+package it.mybudget.next.schermate
 
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import it.mybudget.ui.*
 
 import it.mybudget.next.Contenitore
@@ -255,7 +257,7 @@ private fun RigaProposta(
                 Text(
                     "${italiana(proposta.date)} · ${Money(proposta.amount, "EUR").format()} €",
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -302,13 +304,16 @@ private fun SelettoreSpesa(
 
     Box {
         Column(Modifier.clickable { aperto = true }) {
-            Text(
-                scelta?.let {
-                    "${it.note?.takeIf { n -> n.isNotBlank() } ?: "(senza nota)"} · " +
-                        "${Money(it.amount, "EUR").format()} € ▾"
-                } ?: "Nessuna spesa ▾",
-                fontWeight = FontWeight.Medium,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    scelta?.let {
+                        "${it.note?.takeIf { n -> n.isNotBlank() } ?: "(senza nota)"} · " +
+                            "${Money(it.amount, "EUR").format()} €"
+                    } ?: "Nessuna spesa",
+                    fontWeight = FontWeight.Medium,
+                )
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ExpandMore, contentDescription = null)
+            }
             Text(
                 scelta?.reason ?: "questo rimborso non verrà convertito",
                 style = MaterialTheme.typography.bodySmall,

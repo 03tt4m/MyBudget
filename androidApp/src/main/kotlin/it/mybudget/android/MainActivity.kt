@@ -17,12 +17,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -89,6 +86,7 @@ class MainActivity : FragmentActivity() {
             val tema = remember(revisionePreferenze) { preferenze.tema }
             val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
             val colore = remember(revisionePreferenze) { preferenze.colore }
+            val palette = remember(revisionePreferenze) { preferenze.paletteSoldi }
             // Niente anteprima nelle app recenti e niente screenshot, se richiesto.
             val protetto = remember(revisionePreferenze) { preferenze.schermoProtetto }
             androidx.compose.runtime.LaunchedEffect(protetto) {
@@ -96,7 +94,7 @@ class MainActivity : FragmentActivity() {
                 else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
 
-            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore) {
+            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore, palette = palette) {
                 Surface(Modifier.fillMaxSize()) {
                     Bloccata(
                         attivita = this,
@@ -149,7 +147,6 @@ private fun Root(
 ) {
     val stato by container.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
 
     var accessoInCorso by remember { mutableStateOf(false) }
 
@@ -178,19 +175,14 @@ private fun Root(
     // posizione): vive qui perché aprendo l'editor la home esce dalla
     // composizione, e salvando si tornava sempre alle uscite.
     val statoHome = remember { StatoHome() }
-    // La ricerca non e' una sezione del menu ma un compito che si apre sopra la
-    // home e si chiude: ci si va per una domanda precisa, e finita quella si
-    // torna da dove si era. Nullo vuol dire chiusa; quello che si e' chiesto
-    // sta qui e non dentro la schermata, perche' aprendo un movimento trovato
-    // la schermata esce dalla composizione e tornando indietro la ricerca
-    // sarebbe da riscrivere.
-    var ricerca by remember { mutableStateOf<StatoRicerca?>(null) }
+    // Quello che si e' chiesto alla ricerca sta qui e non dentro la
+    // schermata: aprendo un movimento trovato la schermata esce dalla
+    // composizione, e tornando indietro la ricerca sarebbe da riscrivere.
+    var ricerca by remember { mutableStateOf(StatoRicerca()) }
     // Come la ricerca: un compito che si apre sopra le impostazioni e si
     // chiude, non una sezione del menu. Ci si va per portarsi via un file, e
     // finito quello si torna da dove si era.
     var esportando by remember { mutableStateOf(false) }
-    // Il calendario del mese: si apre dalla home e ci torna, come la ricerca.
-    var calendario by remember { mutableStateOf(false) }
     var periodo by remember {
         mutableStateOf<PeriodSelection>(PeriodSelection.Calendar(preferenze.periodo))
     }
@@ -204,7 +196,7 @@ private fun Root(
 
     // Dopo una scrittura fatta dall'utente: le schermate si aggiornano da sole,
     // resta da far partire la sincronizzazione.
-    fun dopoScrittura() = container.autoSync.segnala()
+    fun dopoScrittura() = container.dopoScrittura()
     fun eliminaTransazioni(ids: Set<String>) {
         ids.forEach { container.transactions.delete(it) }
         dopoScrittura()
@@ -233,33 +225,16 @@ private fun Root(
         }
     }
 
-    // La sincronizzazione: un compito lungo che si lancia da una schermata ma
-    // vive qui, come l'accesso. Il risultato resta visibile finche' non se ne
-    // fa un altro: "riuscita" che sparisce dopo un secondo non la legge nessuno.
-    var syncInCorso by remember { mutableStateOf(false) }
-    var esitoSync by remember { mutableStateOf<SyncReport?>(null) }
+    // La sincronizzazione vive nel coordinatore dell'app e gira come lavoro
+    // di sistema: chiudere l'app a meta' giro non la interrompe. Qui si
+    // guarda soltanto com'e' messa, per l'indicatore in alto.
+    val indicatoreSync by container.coordinatoreSync.stato.collectAsState()
+    val syncInCorso = indicatoreSync.inCorso
+    val esitoSync = indicatoreSync.ultimoEsito
+    // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
+    LaunchedEffect(esitoSync) { if (esitoSync != null) revisioneLocale++ }
 
-    fun sincronizza() {
-        if (syncInCorso) return
-        syncInCorso = true
-        scope.launch {
-            try {
-                esitoSync = container.sync.sincronizza(
-                    deviceId = preferenze.idDispositivo,
-                    etichetta = android.os.Build.MODEL,
-                )
-                // Anche il giro chiesto a mano fa da freno a quelli automatici:
-                // sincronizzare e chiudere subito l'app non deve valere due giri.
-                preferenze.ultimoGiro = System.currentTimeMillis()
-            } catch (e: Exception) {
-                esitoSync = SyncReport(errore = e.message ?: "Errore sincronizzazione")
-            } finally {
-                syncInCorso = false
-                // Conflitti e righe bloccate stanno fuori dalle tabelle dei dati.
-                revisioneLocale++
-            }
-        }
-    }
+    fun sincronizza() = SyncWorker.adesso(contesto)
 
     // Il giro all'apertura, quando lo si e' chiesto.
     LaunchedEffect(container.sync.configurata) {
@@ -429,38 +404,12 @@ private fun Root(
         return
     }
 
-    if (calendario) {
-        SchermataCalendario(
-            home = container.home,
-            revisione = revisione,
-            onIndietro = { calendario = false },
-            onApriTransazione = { editor = Editor(it, oggi()) },
-        )
-        return
-    }
-
-    val cercando = ricerca
-    if (cercando != null) {
-        SchermataRicerca(
-            container = container,
-            stato = cercando,
-            onStato = { ricerca = it },
-            revisione = revisione,
-            onIndietro = { ricerca = null },
-            onApriTransazione = { editor = Editor(it, oggi()) },
-            onEliminaTransazioni = ::eliminaTransazioni,
-            onAggiungiTag = ::aggiungiTag,
-        )
-        return
-    }
-
     var ultimoIndietro by remember { mutableStateOf(0L) }
     // Il tasto indietro: dal menu chiude il menu, da un'altra sezione torna
     // alla home, dalla home esce dall'app.
     BackHandler(enabled = true) {
         val precedente = posizione.indietro()
         when {
-            drawer.isOpen -> scope.launch { drawer.close() }
             precedente != null -> posizione = precedente
             System.currentTimeMillis() - ultimoIndietro < 2000 ->
                 (contesto as? android.app.Activity)?.finish()
@@ -471,40 +420,29 @@ private fun Root(
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            MenuLaterale(
-                corrente = posizione.destinazione,
-                onScegli = {
-                    posizione = posizione.vai(it)
-                    scope.launch { drawer.close() }
-                },
-            )
-        },
-    ) {
-        val apriMenu: () -> Unit = { scope.launch { drawer.open() } }
+    run {
+        val tornaIndietro = { posizione.indietro()?.let { posizione = it } ?: Unit }
+        val apriMovimento = { id: String -> editor = Editor(id, oggi()) }
 
         Column(Modifier.fillMaxSize()) {
         // La barra in basso si prende lei lo spazio della barra di sistema: le
         // schermate qui sopra non devono lasciarne un altro.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-        if (posizione.inAltro) SchermataAltro(
-            onApriMenu = apriMenu,
+        if (posizione.inMenu) SchermataMenu(
+            corrente = null,
             onScegli = { posizione = posizione.vai(it) },
-        ) else when (posizione.destinazione) {
-            Destinazione.HOME -> HomeScreen(
+        ) else when (posizione.sezione) {
+            SezioneMenu.HOME -> HomeScreen(
                 home = container.home,
                 conti = container.accounts,
                 categorie = container.categories,
                 revisione = revisione,
                 periodo = periodo,
                 onPeriodoCambia = { periodo = it },
-                syncInCorso = syncInCorso,
+                sync = indicatoreSync.takeIf { container.sync.configurata },
                 onSincronizza = { sincronizza() },
-                onApriMenu = apriMenu,
-                onCerca = { ricerca = StatoRicerca() },
-                onCalendario = { calendario = true },
+                onCerca = { ricerca = ricerca.copy(cercando = true); posizione = posizione.vai(SezioneMenu.MOVIMENTI) },
+                onCalendario = { posizione = posizione.vai(SezioneMenu.CALENDARIO) },
                 budget = container.budget,
                 onNuovaTransazione = { data, tipo -> editor = Editor(null, data, tipo) },
                 onApriTransazione = { editor = Editor(it, oggi()) },
@@ -512,59 +450,56 @@ private fun Root(
                 onAggiungiTag = ::aggiungiTag,
                 onEliminaTransazioni = ::eliminaTransazioni,
                 exchangeRates = container.exchangeRates,
+                riquadri = preferenze.riquadriHome,
+                piani = container.piani,
                 stato = statoHome,
             )
 
-            Destinazione.CONTI -> SchermataConti(
+            SezioneMenu.CONTI -> SchermataConti(
                 conti = container.accounts,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.CATEGORIE -> SchermataCategorie(
+            SezioneMenu.CATEGORIE -> SchermataCategorie(
                 categorie = container.categories,
-                onApriMenu = apriMenu,
+                piani = container.piani,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.TAG -> SchermataTag(
+            SezioneMenu.TAG -> SchermataTag(
                 categorie = container.categories,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.CREDITI -> SchermataCrediti(
+            SezioneMenu.CREDITI -> SchermataCrediti(
                 crediti = container.claims,
                 conti = container.accounts,
-                onApriMenu = apriMenu,
                 onApriTransazione = { editor = Editor(it, oggi()) },
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.RICORRENTI -> SchermataRicorrenti(
+            SezioneMenu.RICORRENTI -> SchermataRicorrenti(
                 container = container,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.BUDGET -> SchermataBudget(
+            SezioneMenu.BUDGET -> SchermataBudget(
                 container = container,
-                onApriMenu = apriMenu,
                 onModificato = ::dopoScrittura,
             )
 
-            Destinazione.EXPORT -> SchermataExport(
+            SezioneMenu.ESPORTA -> SchermataExport(
                 container = container,
-                onIndietro = { posizione.indietro()?.let { posizione = it } },
+                onIndietro = tornaIndietro,
             )
 
-            Destinazione.GRAFICI -> SchermataStatistiche(
+            SezioneMenu.STATISTICHE -> SchermataStatistiche(
                 stats = container.stats,
-                onApriMenu = apriMenu,
+                piani = container.piani,
                 onApriTransazione = { id -> editor = Editor(id, oggi()) },
             )
 
-            Destinazione.IMPOSTAZIONI -> SchermataImpostazioni(
+            SezioneMenu.IMPOSTAZIONI -> SchermataImpostazioni(
                 conti = container.accounts,
                 avvisi = container.avvisi,
                 preferenze = preferenze,
@@ -585,8 +520,7 @@ private fun Root(
                 onSbloccaTutte = { container.sync.sbloccaTutte(); revisioneLocale++ },
                 conflitti = conflitti,
                 onRisolviConflitto = { id -> container.sync.risolviConflitto(id); revisioneLocale++ },
-                onApriMenu = apriMenu,
-                onApriConti = { posizione = posizione.vai(Destinazione.CONTI) },
+                onApriConti = { posizione = posizione.vai(SezioneMenu.CONTI) },
                 backup = container.backup,
                 onSvuota = { dappertutto -> svuota(dappertutto) },
                 quantoCiSta = quantoCiSta,
@@ -598,7 +532,27 @@ private fun Root(
                 onVerifica = if (container.sync.configurata) ({ container.sync.verifica() }) else null,
             )
 
-            else -> SchermataInCostruzione(posizione.destinazione, apriMenu)
+            SezioneMenu.MOVIMENTI -> SchermataRicerca(
+                container = container,
+                stato = ricerca,
+                onStato = { ricerca = it },
+                revisione = revisione,
+                onIndietro = tornaIndietro,
+                onApriTransazione = apriMovimento,
+                onEliminaTransazioni = ::eliminaTransazioni,
+                onAggiungiTag = ::aggiungiTag,
+                periodo = periodo,
+                onPeriodo = { periodo = it },
+            )
+
+            SezioneMenu.CALENDARIO -> SchermataCalendario(
+                home = container.home,
+                revisione = revisione,
+                onIndietro = tornaIndietro,
+                onApriTransazione = apriMovimento,
+            )
+
+            SezioneMenu.IMPORTA -> SchermataImporta(container = container, onIndietro = tornaIndietro)
         }
         }
         BarraNavigazione(
@@ -656,6 +610,7 @@ private fun MyBudgetTheme(
     tema: Tema,
     coloreDiSistema: Boolean,
     colore: String,
+    palette: it.mybudget.ui.PaletteSoldi,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -674,6 +629,7 @@ private fun MyBudgetTheme(
         seme = coloreDaHex(colore) ?: SEME_PREDEFINITO,
         amoled = tema == Tema.AMOLED,
         schemaDiSistema = schemaDiSistema,
+        palette = palette,
         content = content,
     )
 }

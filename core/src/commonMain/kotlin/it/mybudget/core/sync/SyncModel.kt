@@ -41,6 +41,8 @@ enum class SyncEntity(
     SAVINGS_GOAL("savings_goal", "savingsGoals"),
     /** Aggiunta il 2026-11-24: collezione nuova, niente di quello che c'era cambia. */
     TEMPLATE("txn_template", "templates"),
+    /** Aggiunta il 2026-11-25 (2.0): tipo di spesa e obiettivo delle categorie, collezione nuova. */
+    CATEGORY_PLAN("category_plan", "categoryPlans"),
     NOTIFICATION_SETTING("notification_setting", "notificationSettings");
 
     companion object {

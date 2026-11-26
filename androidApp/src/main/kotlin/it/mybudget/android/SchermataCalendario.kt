@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -19,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -27,12 +27,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.GiornoCalendario
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+
+/** I totali giorno per giorno di un mese e i suoi movimenti. */
+class DatiCalendario(versione: Flow<Long>, private val home: HomeRepository) :
+    DatiSchermata<DatiCalendario.Richiesta, DatiCalendario.Stato>(
+        versione, Richiesta(MeseCalendario.di(oggi()).intervallo, 0), Stato(emptyMap(), emptyList()),
+    ) {
+    // revisione: quella della schermata principale, che sale anche per cio'
+    // che il database non vede (svuotamento, uscita dall'account).
+    data class Richiesta(val mese: DateRange, val revisione: Int)
+    data class Stato(val giorni: Map<Long, GiornoCalendario>, val movimenti: List<TxnRow>)
+
+    override fun carica(p: Richiesta) = Stato(
+        home.calendario(p.mese),
+        home.transactions(p.mese, includeTransfers = true),
+    )
+}
 
 /**
  * Il mese a calendario, come in Money Manager: per ogni giorno quanto e' entrato
@@ -53,19 +69,17 @@ fun SchermataCalendario(
 
     BackHandler(onBack = onIndietro)
 
-    val giorni by produceState(emptyMap<Long, GiornoCalendario>(), mese.primo, revisione) {
-        value = withContext(Dispatchers.IO) { home.calendario(mese.intervallo) }
-    }
-    val movimentiDelMese by produceState(emptyList<TxnRow>(), mese.primo, revisione) {
-        value = withContext(Dispatchers.IO) { home.transactions(mese.intervallo, includeTransfers = true) }
-    }
+    val dati = datiSchermata(DatiCalendario::class.java) { DatiCalendario(it, home) }
+    val stato by dati.osserva(DatiCalendario.Richiesta(mese.intervallo, revisione))
+    val giorni = stato.giorni
+    val movimentiDelMese = stato.movimenti
     val delGiorno = movimentiDelMese.delGiorno(mese.scelto)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
         item {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onIndietro) { Text("‹  Indietro") }
+                TextButton(onClick = onIndietro) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = null); Text("Indietro") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { mese = mese.sposta(-1, dataOggi) }) { Text("‹", fontSize = 20.sp) }
                 Text(
@@ -76,7 +90,12 @@ fun SchermataCalendario(
             }
             TotaliMese(giorni, Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
         }
-        item { GrigliaMese(mese, giorni, dataOggi, compatta = true, onScegli = { mese = mese.scegli(it) }) }
+        item {
+            // Scorrendo sulla griglia si sfoglia il mese, come con le frecce.
+            androidx.compose.foundation.layout.Box(Modifier.scorriMese { mese = mese.sposta(it, dataOggi) }) {
+                GrigliaMese(mese, giorni, dataOggi, compatta = true, onScegli = { mese = mese.scegli(it) })
+            }
+        }
         item {
             Spacer(Modifier.height(14.dp))
             Text(

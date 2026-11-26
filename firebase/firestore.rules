@@ -133,6 +133,11 @@ service cloud.firestore {
         allow read: if isMember(ledgerId);
         allow write: if canWrite(ledgerId);
       }
+      // Tipo di spesa e obiettivo delle categorie, dalla 2.0 (2026-11-25).
+      match /categoryPlans/{docId} {
+        allow read: if isMember(ledgerId);
+        allow write: if canWrite(ledgerId);
+      }
       match /notificationSettings/{docId} {
         allow read: if isMember(ledgerId);
         allow write: if canWrite(ledgerId);

@@ -157,8 +157,7 @@ fun riprogrammaAvvisi(context: Context) {
 }
 
 /** Gli importi ("1.234,56 €") diventano "••• €", per chi guarda il telefono da sopra la spalla. */
-internal fun senzaImporti(testo: String): String =
-    testo.replace(Regex("-?[0-9][0-9.]*(,[0-9]+)? ?€"), "••• €")
+internal fun senzaImporti(testo: String): String = it.mybudget.core.notify.senzaImporti(testo)
 
 /**
  * Il lavoro orario da solo fa slittare un avviso delle 21:00 fino alle 21:59.

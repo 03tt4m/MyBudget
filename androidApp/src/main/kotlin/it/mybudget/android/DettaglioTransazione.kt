@@ -103,7 +103,7 @@ fun DettaglioTransazione(
             confirmButton = {
                 TextButton(onClick = {
                     container.transactions.delete(txnId)
-                    container.autoSync.segnala()
+                    container.dopoScrittura()
                     confermaCancellazione = false
                     onIndietro()
                 }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }

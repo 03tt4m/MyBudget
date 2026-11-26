@@ -43,6 +43,10 @@ abstract class GenerateAppConfig : DefaultTask() {
     @get:Input
     abstract val packageName: Property<String>
 
+    /** La versione installata, dal file RELEASE: la mostrano le impostazioni. */
+    @get:Input
+    abstract val versione: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -88,6 +92,7 @@ abstract class GenerateAppConfig : DefaultTask() {
             values.forEach { (name, value) ->
                 appendLine("    const val $name: String = \"${value.escape()}\"")
             }
+            appendLine("    const val VERSIONE: String = \"${versione.get().escape()}\"")
             appendLine()
             appendLine("    /** Falso quando manca la configurazione: l'app lo dice invece di fallire di colpo. */")
             appendLine("    val isConfigured: Boolean =")

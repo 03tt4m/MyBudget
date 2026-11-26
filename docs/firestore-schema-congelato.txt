@@ -1,0 +1,181 @@
+# Schema Firestore osservato il 2026-11-24 (export firestore-20261124-212008.json)
+# Contratto da non rompere: nomi campo, tipi, unita' (importi int64 in centesimi).
+
+ledgers
+  name: string
+  owner_uid: string
+  updated_at: int64
+  wiped_at: int64
+
+ledgers/{id}/accountTypes
+  allows_negative: int64
+  color: null
+  default_liquid: int64
+  default_net_worth: int64
+  deleted: bool
+  deleted_at: null
+  icon: string
+  is_system: int64
+  modified_by: null
+  name: string
+  server_at: timestamp
+  sort_order: int64
+  updated_at: int64
+
+ledgers/{id}/accounts
+  archived: int64
+  archived_at: int64 | null
+  cached_at: null
+  cached_balance: int64
+  closed: int64
+  closed_at: int64 | null
+  color: null | string
+  counts_liquidity: int64
+  counts_net_worth: int64
+  currency: string
+  deleted: bool
+  deleted_at: null
+  icon: null | string
+  low_balance_alert: null
+  modified_by: null
+  name: string
+  needs_opening_balance: int64
+  notes: null
+  opening_balance: int64
+  opening_date: int64
+  server_at: timestamp
+  sort_order: int64
+  type_id: string
+  updated_at: int64
+
+ledgers/{id}/categories
+  archived: int64
+  color: null | string
+  deleted: bool
+  deleted_at: int64 | null
+  icon: null | string
+  kind: string
+  modified_by: null
+  name: string
+  parent_id: null | string
+  server_at: timestamp
+  sort_order: int64
+  updated_at: int64
+
+ledgers/{id}/claimSettlements
+  amount: int64
+  claim_id: string
+  deleted: bool
+  deleted_at: int64 | null
+  modified_by: null
+  notes: null
+  server_at: timestamp
+  settled_date: int64
+  txn_id: string
+  updated_at: int64
+
+ledgers/{id}/claims
+  closed_date: int64 | null
+  currency: string
+  deleted: bool
+  deleted_at: null
+  expected_amount: int64
+  modified_by: null
+  notes: null
+  opened_date: int64
+  person_id: string
+  server_at: timestamp
+  status: string
+  txn_line_id: string
+  updated_at: int64
+
+ledgers/{id}/members
+  email: string
+  role: string
+  updated_at: int64
+
+ledgers/{id}/notificationSettings
+  day_of_month: int64 | null
+  day_of_week: null
+  deleted: bool
+  deleted_at: null
+  enabled: int64
+  frequency: string
+  interval_days: int64
+  kind: string
+  last_fired_at: int64 | null
+  modified_by: null
+  scope_id: null
+  server_at: timestamp
+  threshold: int64
+  time_of_day: int64
+  updated_at: int64
+
+ledgers/{id}/people
+  archived: int64
+  color: null | string
+  deleted: bool
+  deleted_at: null
+  modified_by: null
+  name: string
+  notes: null
+  server_at: timestamp
+  updated_at: int64
+
+ledgers/{id}/tags
+  archived: int64
+  color: null | string
+  deleted: bool
+  deleted_at: null
+  modified_by: null
+  name: string
+  server_at: timestamp
+  updated_at: int64
+
+ledgers/{id}/transactions
+  created_at: int64
+  deleted: bool
+  deleted_at: int64 | null
+  import_batch_id: null | string
+  kind: string
+  lines: array
+  modified_by: null
+  note: null | string
+  person_id: null | string
+  recurrence_id: null
+  server_at: timestamp
+  tags: array
+  txn_date: int64
+  txn_time: null
+  updated_at: int64
+
+ledgers/{id}/transactions.lines[]
+  account_id: string
+  amount: int64
+  amount_base: int64
+  applied_rate: double | null
+  base_currency: string
+  category_id: null | string
+  currency: string
+  direction: string
+  entered_amount: null
+  entered_currency: null
+  id: string
+  line_note: null | string
+  modified_by: null
+  reference_rate: double | null
+  sort_order: int64
+  updated_at: int64
+
+userIndex
+  ledger_id: string
+  updated_at: int64
+
+
+# Aggiunta 2026-11-24 (additiva, scelta di Matteo): collezione nuova
+# /ledgers/{id}/templates/{docId}  (tabella locale txn_template, AdattatoreModelli)
+#   name: string, kind: string (expense|income|transfer), note: string|null,
+#   account_id: string|null, to_account_id: string|null, category_id: string|null,
+#   amount: int64|null (centesimi), use_count: int64, created_at: int64 ms,
+#   deleted_at: int64|null, updated_at: int64 ms, deleted: bool
+# Richiede la regola `match /templates/{docId}` in firebase/firestore.rules.

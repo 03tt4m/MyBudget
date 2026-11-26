@@ -1,5 +1,7 @@
 package it.mybudget.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,7 +144,7 @@ fun RigaMovimentoGiorno(r: TxnRow, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(r.note?.takeIf { it.isNotBlank() } ?: "(senza nota)", fontWeight = FontWeight.Medium)
+                Text(r.titolo(), fontWeight = FontWeight.Medium)
                 Text(
                     listOfNotNull(r.accountName.takeIf { it.isNotBlank() }, r.categoryName).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,3 +202,29 @@ private fun Cella(
 
 /** In una cella larga un settimo di schermo ci stanno gli euro, non i centesimi: 1.234 invece di 1.234,56 €. */
 private fun breve(centesimi: Long): String = importo((centesimi + 50) / 100 * 100, simbolo = "").substringBefore(",")
+
+/**
+ * Da quanto si e' trascinato in orizzontale al mese da mostrare: verso
+ * sinistra il successivo, verso destra il precedente, come sfogliare pagine.
+ * Sotto la [soglia] non succede niente, cosi' un tocco un po' storto su un
+ * giorno non cambia mese.
+ */
+fun direzioneScorrimento(trascinatoPx: Float, sogliaPx: Float): Int = when {
+    trascinatoPx <= -sogliaPx -> 1
+    trascinatoPx >= sogliaPx -> -1
+    else -> 0
+}
+
+/** Scorrendo a sinistra o a destra si cambia mese (vedi [direzioneScorrimento]). */
+fun Modifier.scorriMese(onSposta: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    var totale = 0f
+    val soglia = 56.dp.toPx()
+    detectHorizontalDragGestures(
+        onDragStart = { totale = 0f },
+        onDragEnd = { direzioneScorrimento(totale, soglia).takeIf { it != 0 }?.let(onSposta) },
+        onDragCancel = { totale = 0f },
+    ) { change, delta ->
+        change.consume()
+        totale += delta
+    }
+}

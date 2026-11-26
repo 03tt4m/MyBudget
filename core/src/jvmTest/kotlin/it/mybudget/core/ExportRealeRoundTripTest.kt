@@ -39,6 +39,7 @@ import kotlin.test.fail
 class ExportRealeRoundTripTest {
 
     private val export = System.getenv("MYBUDGET_EXPORT")?.let(::File)
+    private val schema by lazy { SchemaCongelato.carica() }
 
     @Test
     fun ogniDocumentoTornaIdentico() {
@@ -75,6 +76,7 @@ class ExportRealeRoundTripTest {
         }
 
         var confrontati = 0
+        val violazioni = mutableListOf<String>()
         attesi.forEach { (adattatore, records) ->
             records.forEach { atteso ->
                 val letto = adattatore.leggi(atteso.id)
@@ -83,10 +85,12 @@ class ExportRealeRoundTripTest {
                 assertEquals(atteso.updatedAt, letto.updatedAt, "$dove updated_at")
                 assertEquals(atteso.deleted, letto.deleted, "$dove deleted")
                 assertEquals(normalizza(atteso.fields - NON_SINCRONIZZATI), normalizza(letto.fields - NON_SINCRONIZZATI), dove)
+                violazioni += contratto(adattatore.entity.collection, letto.fields)
                 confrontati++
             }
         }
         assertTrue(confrontati > 0 || attesi.values.all { it.isEmpty() })
+        assertTrue(violazioni.isEmpty(), "$ledgerId: il client scriverebbe fuori contratto: ${violazioni.distinct().take(10)}")
 
         // La verifica, con l'export a fare da server: dopo un giro completo il
         // registro locale deve risultare identico, collezione per collezione.
@@ -99,6 +103,11 @@ class ExportRealeRoundTripTest {
             fail("$ledgerId/${it.collezione}: mancano qui ${it.mancantiInLocale.take(3)}, mancano la' ${it.mancantiSulServer.take(3)}, diversi ${it.diversi.take(3)}")
         }
     }
+
+    /** Cio' che il client rispedirebbe deve stare nello schema congelato, righe comprese. */
+    private fun contratto(collezione: String, campi: Map<String, SyncValue>): List<String> =
+        schema.violazioni(collezione, campi) +
+            (campi["lines"] as? SyncValue.Elenco)?.values.orEmpty().flatMap { schema.violazioni("$collezione.lines[]", it) }
 
     private fun record(entity: it.mybudget.core.sync.SyncEntity, id: String, doc: JsonObject): SyncRecord {
         val dati = doc["__data__"] as? JsonObject ?: fail("$id senza dati")

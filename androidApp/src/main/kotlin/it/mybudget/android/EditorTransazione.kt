@@ -364,7 +364,7 @@ fun EditorTransazione(
     fun suiModelli(scrittura: () -> Unit) {
         scope.launch {
             withContext(Dispatchers.IO) { scrittura() }
-            container.autoSync.segnala()
+            container.dopoScrittura()
             revisioneModelli++
         }
     }
@@ -754,7 +754,7 @@ fun EditorTransazione(
             confirmButton = {
                 TextButton(onClick = {
                     esistente?.id?.let { container.transactions.delete(it) }
-                    container.autoSync.segnala()
+                    container.dopoScrittura()
                     confermaCancellazione = false
                     onChiudi()
                 }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
@@ -1306,7 +1306,7 @@ fun EditorTransazione(
                             )
                             if (guai.isEmpty()) {
                                 modelloApplicato?.let(container.modelli::usa)
-                                container.autoSync.segnala()
+                                container.dopoScrittura()
                                 onChiudi()
                             } else problemi = guai
                         }

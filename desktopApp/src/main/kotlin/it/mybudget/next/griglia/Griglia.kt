@@ -1,4 +1,4 @@
-﻿package it.mybudget.next.griglia
+package it.mybudget.next.griglia
 
 import it.mybudget.ui.*
 
@@ -282,12 +282,9 @@ fun Griglia(
         )
     }
 
-    // Sfondo bianco e tema chiaro fissi: è la schermata dove si legge di più, e un
-    // grigio scuro che cambia col tema di Windows toglie contrasto dove serve di più.
-    // Lo schema chiaro è quello dell'app (grigi neutri e il colore scelto): `lightColorScheme()`
-    // da solo avrebbe riportato il viola predefinito di Material in tutta la griglia.
-    androidx.compose.material3.MaterialTheme(colorScheme = it.mybudget.ui.schemaDa(it.mybudget.next.ui.LocalSemeColore.current, scuro = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFFEDEDED), contentColor = Color(0xFF1A1A1A)) {
+    // Segue il tema dell'app come le altre schermate: prima era bianca fissa e stonava col Cruscotto.
+    run {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             Column(Modifier.fillMaxSize()) {
                 BarraGriglia(
                     stato = stato, oggi = dataOggi,
@@ -364,7 +361,7 @@ private fun Tabella(
     ) {
         Column(Modifier.width(larghezzaTabella).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = margine, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(36.dp), Alignment.Center) { Text("#", style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
+                Box(Modifier.width(36.dp), Alignment.Center) { Text("#", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 colonne.forEach { c ->
                     Intestazione(
                         colonna = c, larghezza = stato.larghezze.getValue(c),
@@ -390,7 +387,13 @@ private fun Tabella(
             }
             HorizontalDivider()
 
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = margine, vertical = 4.dp)) {
+            // All'apertura si va in fondo, alla riga vuota: è lì che si lavora.
+            val lista = androidx.compose.foundation.lazy.rememberLazyListState()
+            var inFondo by remember { mutableStateOf(false) }
+            LaunchedEffect(righe.size) {
+                if (!inFondo && righe.isNotEmpty()) { lista.scrollToItem(righe.size); inFondo = true }
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = PaddingValues(horizontal = margine, vertical = 4.dp)) {
                 itemsIndexed(righe, key = { _, r -> r.chiave }) { posizione, riga ->
                     val inModifica = stato.modifiche[riga.chiave]
                     if (inModifica != null) {
@@ -442,18 +445,18 @@ private fun BarraGriglia(
         Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Griglia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        SelettorePeriodoCompatto(stato.periodo, oggi, stato::scegliPeriodo)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelettorePeriodoCompatto(stato.periodo, oggi, stato::scegliPeriodo)
-            TextButton(onClick = onIncolla) { Text("Incolla da Excel") }
-            TextButton(onClick = onGiroconto) { Text("+ Giroconto") }
             TextButton(onClick = onAnnulla, enabled = stato.ultimoComando != null) { Text("Annulla ultima (Ctrl+Z)") }
+            androidx.compose.material3.OutlinedButton(onClick = onIncolla) { Text("Incolla da Excel") }
+            androidx.compose.material3.OutlinedButton(onClick = onGiroconto) { Text("Giroconto") }
             Box {
-                TextButton(onClick = { menuColonne = true }) { Text("Colonne") }
+                androidx.compose.material3.OutlinedButton(onClick = { menuColonne = true }) { Text("Colonne") }
                 DropdownMenu(menuColonne, { menuColonne = false }) {
                     Colonna.entries.filter { it.opzionale }.forEach { c ->
                         DropdownMenuItem(
-                            text = { Text((if (c in stato.colonneVisibili) "☑ " else "☐ ") + c.etichetta) },
+                            text = { Text(c.etichetta) },
+                            leadingIcon = { androidx.compose.material3.Checkbox(c in stato.colonneVisibili, onCheckedChange = null) },
                             onClick = { stato.colonneVisibili = if (c in stato.colonneVisibili) stato.colonneVisibili - c else stato.colonneVisibili + c },
                         )
                     }
@@ -464,21 +467,22 @@ private fun BarraGriglia(
 }
 
 @Composable
-private fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, onPeriodo: (PeriodSelection) -> Unit) {
+internal fun SelettorePeriodoCompatto(periodo: PeriodSelection, oggi: LocalDate, onPeriodo: (PeriodSelection) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val calendario = periodo as? PeriodSelection.Calendar
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (calendario != null) TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset - 1)) }) { Text("‹") }
-        Box {
-            TextButton(onClick = { menu = true }) { Text(periodo.describe(oggi)) }
-            DropdownMenu(menu, { menu = false }) {
-                Period.entries.forEach { p ->
-                    DropdownMenuItem(text = { Text(p.label) }, onClick = { menu = false; onPeriodo(PeriodSelection.Calendar(p)) })
-                }
+    // Come in Panoramica e Calendario: frecce rotonde ai lati del periodo; un clic sul nome cambia il tipo di periodo.
+    Box {
+        it.mybudget.next.ui.NavigazionePeriodo(
+            periodo.describe(oggi),
+            indietro = calendario?.let { c -> { onPeriodo(c.copy(offset = c.offset - 1)) } },
+            avanti = calendario?.takeIf { it.canGoForward(oggi) }?.let { c -> { onPeriodo(c.copy(offset = c.offset + 1)) } },
+            oggi = null,
+            modifier = Modifier.clickable { menu = true },
+        )
+        DropdownMenu(menu, { menu = false }) {
+            Period.entries.forEach { p ->
+                DropdownMenuItem(text = { Text(p.label) }, onClick = { menu = false; onPeriodo(PeriodSelection.Calendar(p)) })
             }
-        }
-        if (calendario != null && calendario.canGoForward(oggi)) {
-            TextButton(onClick = { onPeriodo(calendario.copy(offset = calendario.offset + 1)) }) { Text("›") }
         }
     }
 }

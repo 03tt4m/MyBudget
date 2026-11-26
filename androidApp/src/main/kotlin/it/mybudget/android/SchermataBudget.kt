@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import it.mybudget.core.category.ObiettivoCategoria
+import it.mybudget.ui.RigaObiettivoCategoria
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -41,7 +43,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,12 +64,27 @@ import it.mybudget.core.budget.primoDelMese
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.CategoryKind
 import it.mybudget.core.model.Money
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
 /** Quando l'avviso comincia a parlare, e da dove si colora la barra. */
 private const val SOGLIA_ATTENZIONE = 80
+
+/** Budget, obiettivi di risparmio e obiettivi per categoria, alla data di oggi. */
+class DatiBudget(versione: Flow<Long>, private val container: AppContainer) :
+    DatiSchermata<LocalDate, DatiBudget.Stato>(versione, oggi(), Stato(emptyList(), emptyList(), emptyList())) {
+    data class Stato(
+        val budget: List<BudgetView>,
+        val obiettivi: List<GoalView>,
+        val obiettiviCategorie: List<ObiettivoCategoria>,
+    )
+
+    override fun carica(p: LocalDate) = Stato(
+        container.budget.budgets(p),
+        container.budget.goals(),
+        container.piani.obiettivi(p),
+    )
+}
 
 /**
  * I budget e gli obiettivi di risparmio.
@@ -87,33 +103,19 @@ private const val SOGLIA_ATTENZIONE = 80
 @Composable
 fun SchermataBudget(
     container: AppContainer,
-    onApriMenu: () -> Unit,
     onModificato: () -> Unit,
 ) {
     val budget = container.budget
-    // Sale da sola a ogni scrittura nel database (vedi Modifiche).
-    val revisione = LocalVersioneDb.current
     var inModifica by remember { mutableStateOf<BudgetDraft?>(null) }
     var obiettivoInModifica by remember { mutableStateOf<GoalDraft?>(null) }
     var problemi by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val dataOggi = remember { oggi() }
-    val elenco by produceState<List<BudgetView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = budget.budgets(dataOggi)
-        }
-    }
-    val obiettivi by produceState<List<GoalView>>(
-        initialValue = emptyList(),
-        revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = budget.goals()
-        }
-    }
+    val dati = datiSchermata(DatiBudget::class.java) { DatiBudget(it, container) }
+    val stato by dati.osserva(dataOggi)
+    val elenco = stato.budget
+    val obiettivi = stato.obiettivi
+    val obiettiviCategorie = stato.obiettiviCategorie
 
     fun aggiornato() {
         problemi = emptyList()
@@ -168,7 +170,7 @@ fun SchermataBudget(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            BarraSuperiore(titolo = "Budget e obiettivi", onApriMenu = onApriMenu)
+            BarraSuperiore(titolo = SezioneMenu.BUDGET.titolo)
 
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -250,6 +252,22 @@ fun SchermataBudget(
                             onModifica = { obiettivoInModifica = bozzaDa(obiettivo) },
                             onElimina = { budget.deleteGoal(obiettivo.id); aggiornato() },
                         )
+                    }
+                }
+
+                if (obiettiviCategorie.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Obiettivi delle categorie", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Si impostano in Categorie, aprendone una.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(obiettiviCategorie, key = { "cat-" + it.categoryId }) { oc ->
+                        Card(Modifier.fillMaxWidth()) {
+                            RigaObiettivoCategoria(oc.nome, oc.avanzamento, Modifier.padding(16.dp))
+                        }
                     }
                 }
             }

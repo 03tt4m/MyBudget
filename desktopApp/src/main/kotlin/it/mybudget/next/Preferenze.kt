@@ -3,6 +3,8 @@
 import it.mybudget.ui.*
 
 import androidx.compose.ui.graphics.Color
+import it.mybudget.next.ui.RiquadroPanoramica
+import it.mybudget.core.home.Period
 import java.io.File
 import java.io.StringReader
 import java.util.Properties
@@ -51,7 +53,7 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
         }
 
     var coloreDiSistema: Boolean
-        get() = props.getProperty("colore_sistema", "true").toBoolean()
+        get() = props.getProperty("colore_sistema", "false").toBoolean()
         set(v) {
             props.setProperty("colore_sistema", v.toString())
             salva()
@@ -64,16 +66,65 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
             salva()
         }
 
+    /** I colori di entrate e uscite. Di partenza quelli del Cruscotto. */
+    var paletteSoldi: it.mybudget.ui.PaletteSoldi
+        get() = it.mybudget.ui.PaletteSoldi.da(props.getProperty("palette_soldi"), it.mybudget.ui.PaletteSoldi.MENTA_ARANCIO)
+        set(v) {
+            props.setProperty("palette_soldi", v.name)
+            salva()
+        }
+
+    /** Il periodo su cui si apre la Panoramica. */
+    var periodoHome: Period
+        get() = Period.entries.firstOrNull { it.name == props.getProperty("home_periodo") } ?: Period.MONTH
+        set(v) {
+            props.setProperty("home_periodo", v.name)
+            salva()
+        }
+
+    /** I riquadri della Panoramica, nell'ordine scelto. */
+    var riquadriHome: List<RiquadroPanoramica>
+        get() = leggiComposizione(props.getProperty("home_riquadri"), RiquadroPanoramica.entries, RiquadroPanoramica.predefiniti)
+        set(v) {
+            props.setProperty("home_riquadri", scriviComposizione(v))
+            salva()
+        }
+
+    /** Chiedere Windows Hello all'apertura e dopo un po' di finestra ridotta a icona. */
+    var bloccoWindowsHello: Boolean
+        get() = props.getProperty("blocco_hello", "false").toBoolean()
+        set(v) {
+            props.setProperty("blocco_hello", v.toString())
+            salva()
+        }
+
+    /** Mostrare gli avvisi come notifiche di Windows mentre MyBudget e' aperto. */
+    var avvisiAttivi: Boolean
+        get() = props.getProperty("avvisi_attivi", "true").toBoolean()
+        set(v) {
+            props.setProperty("avvisi_attivi", v.toString())
+            salva()
+        }
+
+    /** Gli importi nelle notifiche diventano "••• €", come su Android. */
+    var nascondiImportiAvvisi: Boolean
+        get() = props.getProperty("avvisi_senza_importi", "false").toBoolean()
+        set(v) {
+            props.setProperty("avvisi_senza_importi", v.toString())
+            salva()
+        }
+
     companion object {
         val COLORI = listOf(
-            ColorePreferitoDesktop("#0078D4", "Blu Windows"),
-            ColorePreferitoDesktop("#107C41", "Verde Foresta"),
+            ColorePreferitoDesktop("#7BE0B0", "Menta"),
+            ColorePreferitoDesktop("#0078D4", "Blu di Windows"),
+            ColorePreferitoDesktop("#107C41", "Verde foresta"),
             ColorePreferitoDesktop("#2F7A4F", "Smeraldo"),
-            ColorePreferitoDesktop("#2C6E8F", "Oceano Petrolio"),
-            ColorePreferitoDesktop("#B03A47", "Rosso Cremisi"),
-            ColorePreferitoDesktop("#B4762B", "Ambra Dorata"),
+            ColorePreferitoDesktop("#2C6E8F", "Petrolio"),
+            ColorePreferitoDesktop("#B03A47", "Rosso cremisi"),
+            ColorePreferitoDesktop("#B4762B", "Ambra"),
             ColorePreferitoDesktop("#4A5D75", "Ardesia"),
-            ColorePreferitoDesktop("#7A5A3A", "Marrone Caldo"),
+            ColorePreferitoDesktop("#7A5A3A", "Marrone"),
         )
 
         /**

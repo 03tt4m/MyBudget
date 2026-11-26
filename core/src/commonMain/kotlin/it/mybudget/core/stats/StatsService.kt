@@ -1,6 +1,5 @@
 package it.mybudget.core.stats
 
-import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.MyBudgetDb
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.home.oggi
@@ -58,7 +57,6 @@ private val MesiBreviNomi = listOf(
 class StatsService(
     private val db: MyBudgetDb,
     private val ledgerId: String,
-    private val exchangeRates: ExchangeRateService? = null,
 ) {
 
     private fun valutaBase(): String =
@@ -83,7 +81,7 @@ class StatsService(
         var conteggio = 0
 
         for (r in righe) {
-            val amountBase = convertiInBase(r.amount, r.accountCurrency, r.txnDate, base)
+            val amountBase = r.amountBase
             if (amountBase > 0) {
                 entrate += amountBase
                 conteggio++
@@ -109,7 +107,7 @@ class StatsService(
             var pE = 0L
             var pU = 0L
             for (r in prevRighe) {
-                val amountBase = convertiInBase(r.amount, r.accountCurrency, r.txnDate, base)
+                val amountBase = r.amountBase
                 if (amountBase > 0) pE += amountBase
                 else if (amountBase < 0) pU += -amountBase
             }
@@ -175,7 +173,7 @@ class StatsService(
             var uscite = 0L
 
             for (r in righe) {
-                val amountBase = convertiInBase(r.amount, r.accountCurrency, r.txnDate, base)
+                val amountBase = r.amountBase
                 if (amountBase > 0) entrate += amountBase
                 else if (amountBase < 0) uscite += -amountBase
             }
@@ -214,7 +212,7 @@ class StatsService(
         var totale = 0L
 
         for (r in righe) {
-            val amountBase = convertiInBase(r.amount, r.accountCurrency, r.txnDate, base)
+            val amountBase = r.amountBase
             val corrisponde = when (kind) {
                 TxnKind.EXPENSE -> amountBase < 0
                 TxnKind.INCOME -> amountBase > 0
@@ -267,7 +265,7 @@ class StatsService(
 
         val candidati = mutableListOf<TopTxn>()
         for (r in righe) {
-            val amountBase = convertiInBase(r.amount, r.accountCurrency, r.txnDate, base)
+            val amountBase = r.amountBase
             val corrisponde = when (kind) {
                 TxnKind.EXPENSE -> amountBase < 0
                 TxnKind.INCOME -> amountBase > 0
@@ -300,9 +298,9 @@ class StatsService(
         val txnId: String,
         val txnDate: LocalDate,
         val accountId: String,
-        val accountCurrency: String,
         val categoryId: String?,
-        val amount: Long,
+        /** Il valore nella valuta del registro, fissato quando il movimento e' stato scritto. */
+        val amountBase: Long,
         val note: String?,
     )
 
@@ -337,26 +335,14 @@ class StatsService(
                         txnId = t.id,
                         txnDate = LocalDate.fromEpochDays(t.txn_date.toInt()),
                         accountId = l.account_id,
-                        accountCurrency = conto.currency,
                         categoryId = l.category_id,
-                        amount = l.amount,
+                        amountBase = l.amount_base,
                         note = l.line_note ?: t.note,
                     )
                 )
             }
         }
         return risultati
-    }
-
-    private fun convertiInBase(importo: Long, valutaConto: String, data: LocalDate, valutaBase: String): Long {
-        if (valutaConto.equals(valutaBase, ignoreCase = true)) return importo
-        val rates = exchangeRates ?: return importo
-        val rate = rates.cached(data, valutaConto, valutaBase) ?: return importo
-        // Non un semplice importo * rate: le valute non hanno tutte due
-        // decimali (lo yen non ne ha nessuno), e moltiplicare l'intero in
-        // centesimi per il tasso senza normalizzare prima sbaglierebbe di un
-        // fattore cento ogni volta che le due valute non si equivalgono.
-        return rates.convert(importo, rate, valutaConto, valutaBase)
     }
 
     private fun LocalDate.lengthOfMonth(): Int {

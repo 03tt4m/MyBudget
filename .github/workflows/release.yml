@@ -143,4 +143,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: MyBudget ${{ env.TAG }}
           generate_release_notes: true
+          # 2.0.0-alpha.1 e simili: versioni di prova, non "latest".
+          prerelease: ${{ contains(env.TAG, '-') }}
           files: out/*

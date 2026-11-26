@@ -146,6 +146,7 @@ class LedgerService(private val db: MyBudgetDb) {
                 hardDeleteLedgerLines(locale.id)
                 hardDeleteLedgerTxns(locale.id)
                 hardDeleteLedgerTemplates(locale.id)
+                hardDeleteLedgerCategoryPlans(locale.id)
                 hardDeleteLedgerValuations(locale.id)
                 hardDeleteLedgerBudgets(locale.id)
                 hardDeleteLedgerGoals(locale.id)

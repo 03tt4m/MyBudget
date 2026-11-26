@@ -95,7 +95,7 @@ class LedgerStore(
      * e vuole i tassi di cambio di ogni fine mese.
      */
     suspend fun andamento(fino: kotlinx.datetime.LocalDate = oggi(), mesi: Int = 12) =
-        withContext(Dispatchers.IO) { conti.andamento(fino, mesi) }
+        withContext(Dispatchers.IO) { conti.andamentoConTassi(fino, mesi) }
 
     /**
      * Scarica i tassi di cambio mancanti per i conti in valuta estera e, se è

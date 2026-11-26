@@ -1,5 +1,7 @@
 ﻿package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,7 +35,6 @@ fun SelettoreDropdown(
     onApri: () -> Unit,
     onChiudi: () -> Unit,
     modifier: Modifier = Modifier,
-    trailingIconText: String = "▾",
     contenutoMenu: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier) {
@@ -43,7 +44,7 @@ fun SelettoreDropdown(
             readOnly = true,
             singleLine = true,
             label = { Text(etichetta) },
-            trailingIcon = { Text(trailingIconText, modifier = Modifier.padding(end = 4.dp)) },
+            trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ExpandMore, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(),
         )
         Box(

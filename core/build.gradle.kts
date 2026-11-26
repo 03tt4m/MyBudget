@@ -12,6 +12,7 @@ val generateAppConfig = tasks.register<GenerateAppConfig>("generateAppConfig") {
     secretsFile.set(rootProject.layout.projectDirectory.file("secrets.properties"))
     googleServicesFile.set(rootProject.layout.projectDirectory.file("androidApp/google-services.json"))
     packageName.set("it.mybudget.core.config")
+    versione.set(versioneApp())
     outputDir.set(layout.buildDirectory.dir("generated/appconfig"))
 }
 
@@ -97,4 +98,11 @@ sqldelight {
             verifyMigrations.set(false)
         }
     }
+}
+
+// Le prove sul contratto con Firestore dipendono dallo schema congelato e,
+// se indicato, dall'export reale: se cambiano, le prove vanno rifatte.
+tasks.named<Test>("jvmTest") {
+    inputs.file(rootProject.file("docs/firestore-schema-congelato.txt"))
+    System.getenv("MYBUDGET_EXPORT")?.let { inputs.file(it).withPropertyName("exportReale") }
 }

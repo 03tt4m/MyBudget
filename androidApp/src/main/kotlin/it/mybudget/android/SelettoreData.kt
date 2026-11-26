@@ -1,5 +1,11 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -86,7 +92,7 @@ fun DialogoScegliData(
                     Modifier.fillMaxWidth().clickable { calendario = true }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("📅", Modifier.padding(end = 12.dp))
+                    androidx.compose.material3.Icon(Icons.Rounded.CalendarMonth, contentDescription = null, Modifier.padding(end = 12.dp))
                     Text("Scegli sul calendario", fontWeight = FontWeight.Medium)
                 }
             }
@@ -159,22 +165,22 @@ fun DialogoCalendario(
                     TextButton(
                         onClick = { mese = mese.plus(DatePeriod(months = -1)) },
                         enabled = !scegliAnno,
-                    ) { Text("‹") }
+                    ) { androidx.compose.material3.Icon(Icons.Rounded.ChevronLeft, contentDescription = "Mese prima") }
 
                     // Toccando il titolo si salta di anno: senza, per arrivare
                     // al 2021 servirebbero sessanta tocchi sulla freccia.
                     TextButton(onClick = { scegliAnno = !scegliAnno }) {
                         Text(
-                            "${nomeMese(mese).replaceFirstChar { it.uppercase() }} ${mese.year}" +
-                                if (scegliAnno) "  ▴" else "  ▾",
+                            "${nomeMese(mese).replaceFirstChar { it.uppercase() }} ${mese.year}",
                             fontWeight = FontWeight.SemiBold,
                         )
+                        androidx.compose.material3.Icon(if (scegliAnno) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
                     }
 
                     TextButton(
                         onClick = { mese = mese.plus(DatePeriod(months = 1)) },
                         enabled = !scegliAnno,
-                    ) { Text("›") }
+                    ) { androidx.compose.material3.Icon(Icons.Rounded.ChevronRight, contentDescription = "Mese dopo") }
                 }
 
                 Spacer(Modifier.height(8.dp))

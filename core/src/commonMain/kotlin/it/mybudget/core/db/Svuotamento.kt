@@ -37,6 +37,7 @@ internal fun MyBudgetDb.svuotaDatiDelRegistro() {
         svuotaNotificationSetting()
         svuotaImportBatch()
         svuotaTxnTemplate()
+        svuotaCategoryPlan()
 
         svuotaAccount()
         svuotaAccountType()

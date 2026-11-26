@@ -12,10 +12,8 @@ import java.io.File
  * degli importi che cambia larghezza da una pagina all'altra perche' su quella
  * pagina i numeri erano piu' corti e' peggio di una un po' larga.
  *
- * [numerica] fa due cose insieme: allinea a destra e scrive in Courier. Sono la
- * stessa decisione - le cifre di un estratto conto vanno incolonnate, e per
- * incolonnarle devono essere tutte larghe uguale - e tenerle separate vorrebbe
- * dire poterne dimenticare una.
+ * [numerica] allinea a destra. Le cifre restano in Helvetica, che le ha
+ * tutte larghe uguale: si incolonnano come in Courier e si leggono meglio.
  */
 data class ColonnaPdf(
     val titolo: String,
@@ -143,13 +141,13 @@ class PdfWriter(
     /** Una riga fatta di "etichetta a sinistra, valore a destra". */
     fun voce(etichetta: String, valore: String, dimensione: Float = 10f, forte: Boolean = false) {
         assicura(dimensione * 2)
-        val wValore = larghezzaCourier(valore, dimensione)
+        val wValore = larghezzaHelvetica(valore, dimensione)
         val maxLabelWidth = (larghezzaUtile - wValore - 8f).coerceAtLeast(50f)
         val etichettaTroncata = tronca(etichetta, maxLabelWidth, dimensione)
         scriviTesto(margine, etichettaTroncata, dimensione, if (forte) GRASSETTO else NORMALE, GRIGIO_TESTO)
         scriviTesto(
             larghezza - margine - wValore,
-            valore, dimensione, if (forte) COURIER_GRASSETTO else COURIER, GRIGIO_TESTO,
+            valore, dimensione, if (forte) GRASSETTO else NORMALE, GRIGIO_TESTO,
         )
         cursore += dimensione * 1.7f
     }
@@ -226,8 +224,8 @@ class PdfWriter(
                 val testo = riga.getOrNull(c).orEmpty()
                 if (testo.isNotEmpty()) {
                     if (colonna.numerica) {
-                        val w = larghezzaCourier(testo, dimensione)
-                        scriviTesto(x + colonna.larghezza - w, testo, dimensione, COURIER, GRIGIO_TESTO)
+                        val w = larghezzaHelvetica(testo, dimensione)
+                        scriviTesto(x + colonna.larghezza - w, testo, dimensione, NORMALE, GRIGIO_TESTO)
                     } else {
                         scriviTesto(
                             x,
@@ -239,6 +237,13 @@ class PdfWriter(
                 x += colonna.larghezza
             }
             cursore += altezzaRiga
+            // Un filo chiarissimo fra le righe: guida l'occhio lungo la riga
+            // anche stampato in bianco e nero, dove lo zebrato si impasta.
+            if (indice < righe.lastIndex) {
+                cursore -= 3f
+                linea(margine, margine + colonneEffettive.sumOf { it.larghezza.toDouble() }.toFloat(), grigio = 0.92f)
+                cursore += 3f
+            }
         }
     }
 
@@ -427,6 +432,13 @@ class PdfWriter(
             when {
                 c == '(' || c == ')' || c == '\\' -> { append('\\'); append(c) }
                 c == '…' -> append("...")
+                // Fuori da Latin-1 ma dentro WinAnsi: si scrivono col loro byte.
+                c == '€' -> append("\\200")
+                c == '’' -> append("\\222")
+                c == '“' -> append("\\223")
+                c == '”' -> append("\\224")
+                c == '–' -> append("\\226")
+                c == '−' -> append('-')
                 c.code in 32..255 -> append(c)
                 else -> append('?')
             }

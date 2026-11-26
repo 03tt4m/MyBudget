@@ -80,6 +80,20 @@ data class RigaGriglia(
     fun prontaPerIncolla(decimali: Int): Boolean = tipo != TxnKind.TRANSFER && pronta(decimali)
 
     /**
+     * Le conversioni che servirebbero e per cui non c'è un tasso: con un
+     * problema qui la riga non si salva. Prima l'importo finiva nel conto
+     * estero com'era stato scritto, cento euro diventati cento dollari.
+     */
+    fun tassiMancanti(tassi: ExchangeRateService?, conti: List<AccountView>): List<String> {
+        val d = dataEffettiva
+        return listOfNotNull(contoId, contoArrivoId.takeIf { tipo == TxnKind.TRANSFER })
+            .mapNotNull { id -> conti.firstOrNull { it.id == id }?.currency }
+            .filter { it != valuta && tassi?.cached(d, valuta, it) == null }
+            .distinct()
+            .map { "Manca il tasso di cambio $valuta/$it: collegati a internet una volta, o usa l'editor completo." }
+    }
+
+    /**
      * Il movimento pronto per il database. I tassi sono quelli già in cache:
      * la griglia non va in rete a ogni riga, e se manca un tasso l'importo
      * base resta quello della valuta.

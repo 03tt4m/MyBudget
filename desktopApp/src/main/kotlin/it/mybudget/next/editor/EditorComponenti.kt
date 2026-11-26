@@ -1,5 +1,6 @@
 package it.mybudget.next.editor
 
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import it.mybudget.ui.*
 
 import androidx.compose.foundation.background
@@ -58,19 +59,6 @@ import it.mybudget.ui.importo
 import it.mybudget.ui.leggiImporto
 
 @Composable
-fun SchedaTipo(testo: String, selezionata: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val tinta = if (selezionata) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(testo, fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal, color = tinta)
-        Spacer(Modifier.height(5.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selezionata) tinta else androidx.compose.ui.graphics.Color.Transparent))
-    }
-}
-
-@Composable
 fun CampoScelta(etichetta: String, valore: String?, valoreVuoto: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
@@ -121,7 +109,7 @@ fun SezioneMultiConto(
             val ultimo = index == ripartizione.lastIndex
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +121,7 @@ fun SezioneMultiConto(
                                 color = if (conto == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("▾", style = MaterialTheme.typography.labelSmall)
+                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, contentDescription = null)
                         }
                         if (ripartizione.size > 2) {
                             IconButton(
@@ -146,7 +134,7 @@ fun SezioneMultiConto(
                     if (ultimo) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Residuo automatico:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(importo(quote[index], stato.valuta, stato.valuta), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(importo(quote[index], stato.valuta, stato.valuta), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     } else {
                         var testo by remember(index) { mutableStateOf(cq.importoManuale?.let { importo(it, stato.valuta, stato.valuta) } ?: "") }
@@ -198,7 +186,7 @@ fun SchedaRimborso(
                     Text("Da farsi rimborsare", fontWeight = FontWeight.Medium)
                     Text("Chi ti deve indietro questa spesa, e quanto.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (stato.attivo) "☑" else "☐")
+                androidx.compose.material3.Checkbox(stato.attivo, onCheckedChange = null)
             }
 
             if (stato.attivo) {
@@ -249,7 +237,7 @@ fun SchedaRimborso(
                                 },
                                 singleLine = true, modifier = Modifier.weight(1f),
                             )
-                            Text("= ${importo(quote[deb.personaId] ?: 0L)}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("= ${importo(quote[deb.personaId] ?: 0L)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (index < debitori.lastIndex) { Spacer(Modifier.height(4.dp)); HorizontalDivider(); Spacer(Modifier.height(4.dp)) }
@@ -280,8 +268,7 @@ fun SchedaRimborso(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Totale da rimborsare:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            "${importo(somma)} su ${importo(importoSpesa)}",
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                            "${importo(somma)} su ${importo(importoSpesa)}", fontWeight = FontWeight.SemiBold,
                             color = if (somma > importoSpesa) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -311,7 +298,7 @@ fun SchedaSaldature(
                     }.padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+                    androidx.compose.material3.Checkbox(scelto, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
                     Text("${credito.personName} · ${credito.note?.takeIf { it.isNotBlank() } ?: "senza nota"}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Text(importo(scelti[credito.id] ?: credito.remaining), style = MaterialTheme.typography.bodySmall)
                 }

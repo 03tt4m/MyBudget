@@ -4,13 +4,11 @@ import it.mybudget.core.account.AccountDraft
 import it.mybudget.core.account.AccountResult
 import it.mybudget.core.account.AccountService
 import it.mybudget.core.account.OpeningBalance
-import it.mybudget.core.currency.ExchangeRateService
 import it.mybudget.core.db.DriverFactory
 import it.mybudget.core.db.Exchange_rate
 import it.mybudget.core.db.openDatabase
 import it.mybudget.core.home.DateRange
 import it.mybudget.core.model.TxnKind
-import it.mybudget.core.net.createHttpClient
 import it.mybudget.core.setup.LedgerService
 import it.mybudget.core.stats.StatsService
 import it.mybudget.core.txn.LineDraft
@@ -212,8 +210,7 @@ class StatsTest {
                 fetched_at = now,
             )
         )
-        val exchangeRates = ExchangeRateService(db, createHttpClient())
-        val statsService = StatsService(db, ledgerId, exchangeRates)
+        val statsService = StatsService(db, ledgerId)
 
         val categorie = db.categoryQueries.selectAllCategories(ledgerId).executeAsList()
         val catAlimentari = categorie.first { it.kind == "expense" }.id
@@ -222,7 +219,7 @@ class StatsTest {
             TransactionDraft(
                 kind = TxnKind.EXPENSE,
                 date = oggi,
-                lines = listOf(LineDraft(accountId = contoYen.id, categoryId = catAlimentari, amount = -10_000)),
+                lines = listOf(LineDraft(accountId = contoYen.id, categoryId = catAlimentari, amount = -10_000, currency = "JPY")),
             )
         )
         assertTrue(spesa is SaveResult.Saved)
@@ -231,6 +228,8 @@ class StatsTest {
 
         // 10.000 JPY * 0,0061 = 61,00 EUR = 6100 centesimi. Il bug dava 61
         // (61 centesimi, cento volte meno) moltiplicando l'intero grezzo.
+        // Il controvalore lo fissa il salvataggio, con il tasso del giorno;
+        // le statistiche lo leggono e basta.
         assertEquals(6_100L, kpis.totalExpense)
     }
 }

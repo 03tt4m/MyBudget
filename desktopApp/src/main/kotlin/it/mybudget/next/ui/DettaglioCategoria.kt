@@ -173,7 +173,7 @@ fun DettaglioCategoria(
                             if (subtotale != 0L) {
                                 Text(
                                     importoConSegno(subtotale),
-                                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelMedium, 
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (subtotale > 0) MaterialTheme.soldi.entrata else MaterialTheme.soldi.uscita,
                                 )

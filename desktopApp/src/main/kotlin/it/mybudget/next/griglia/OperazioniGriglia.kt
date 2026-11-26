@@ -62,6 +62,7 @@ class OperazioniGriglia(
 
     /** Scrive una riga e il suo eventuale rimborso. Restituisce cosa annullare, o i problemi. */
     fun salva(riga: RigaGriglia, dati: DatiGriglia): Pair<ComandoGriglia?, List<String>> {
+        riga.tassiMancanti(tassi, dati.conti).takeIf { it.isNotEmpty() }?.let { return null to it }
         val vecchio = riga.id?.let { transazioni.load(it) }
         val draft = riga.aDraft(dati.valutaBase, tassi, dati::decimali, dati.conti)
         return when (val esito = transazioni.save(draft)) {
@@ -112,7 +113,7 @@ class OperazioniGriglia(
 
     /** Scrive le righe incollate che sono pronte; le altre restano fuori. */
     fun incolla(righe: List<RigaGriglia>, dati: DatiGriglia): ComandoGriglia.Incollati? {
-        val creati = righe.filter { it.prontaPerIncolla(dati.decimali(it.valuta)) }.mapNotNull { r ->
+        val creati = righe.filter { it.prontaPerIncolla(dati.decimali(it.valuta)) && it.tassiMancanti(tassi, dati.conti).isEmpty() }.mapNotNull { r ->
             val esito = transazioni.save(r.aDraft(dati.valutaBase, tassi, dati::decimali, dati.conti))
             (esito as? SaveResult.Saved)?.id
         }

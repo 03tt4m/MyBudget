@@ -271,6 +271,10 @@ class AccountService(
 
     private val transactions by lazy { TransactionService(db, ledgerId, now) }
 
+    // Anche senza il servizio che scarica, i saldi si convertono con i tassi
+    // gia' in cache: prima export, avvisi e budget sommavano i dollari come euro.
+    private val tassi = exchangeRates?.cache ?: it.mybudget.core.currency.TassiInCache(db)
+
     // ------------------------------------------------------------------ letture
 
     fun types(): List<Account_type> {
@@ -360,11 +364,7 @@ class AccountService(
         val attivi = conti.filter { it.section == AccountSection.ACTIVE }
         val ordineTipi = tipi.map { it.id }
 
-        fun saldoInBase(conto: AccountView): Long? {
-            if (conto.currency == base) return conto.balance
-            val tasso = exchangeRates?.cached(dataOggi, conto.currency, base) ?: return null
-            return exchangeRates.convert(conto.balance, tasso, conto.currency, base)
-        }
+        fun saldoInBase(conto: AccountView): Long? = inBase(conto.balance, conto.currency, base, dataOggi)
 
         val nonChiusi = conti.filter { !it.closed }
         val convertiti = nonChiusi.mapNotNull { conto ->
@@ -376,8 +376,8 @@ class AccountService(
         val esteri = nonChiusi.filter { it.currency != base }
         val foreignHoldings = esteri.groupBy { it.currency }.map { (curr, contiValuta) ->
             val totaleNativo = contiValuta.sumOf { it.balance }
-            val tasso = exchangeRates?.cached(dataOggi, curr, base)
-            val convertito = if (tasso != null) exchangeRates?.convert(totaleNativo, tasso, curr, base) else null
+            val tasso = tassi.cached(dataOggi, curr, base)
+            val convertito = inBase(totaleNativo, curr, base, dataOggi)
             ForeignCurrencyHolding(
                 currency = curr,
                 nativeTotal = totaleNativo,
@@ -405,12 +405,6 @@ class AccountService(
         )
     }
 
-    /**
-     * Il saldo dei conti che si stanno guardando in home.
-     *
-     * @param selection vuoto significa "tutti", ed e' l'unico caso in cui la
-     *   spunta della liquidita' decide chi entra nel totale.
-     */
     /**
      * Liquidita' e patrimonio netto alla fine di ognuno degli ultimi [mesi]
      * mesi, il piu' vecchio per primo.
@@ -442,12 +436,7 @@ class AccountService(
         val righe = db.txnQueries.allLines(ledgerId).executeAsList()
             .groupBy({ it.accountId }, { it.txnDate to it.amount })
 
-        // Le fini di mese da guardare, dalla piu' vecchia alla piu' recente.
-        val tappe = (mesi - 1 downTo 0).map { indietro ->
-            val primo = LocalDate(fino.year, fino.monthNumber(), 1)
-                .plus(DatePeriod(months = -indietro))
-            primo.plus(DatePeriod(months = 1)).minusDays(1)
-        }
+        val tappe = fineMesi(fino, mesi)
 
         return tappe.map { fine ->
             val giorno = fine.toEpochDays()
@@ -458,17 +447,7 @@ class AccountService(
                 if (conto.opening_date > giorno) return@forEach
                 val saldo = conto.opening_balance +
                     righe[conto.id].orEmpty().filter { it.first <= giorno }.sumOf { it.second }
-                // `cached` prova gia' da sola il tasso piu' recente disponibile
-                // quando non ce n'e' uno esatto per questa data: chiederlo una
-                // seconda volta con la data di oggi non troverebbe niente che
-                // il primo tentativo non abbia gia' considerato, e lascia solo
-                // credere che ci sia un ripiego in piu' di quanto non ci sia.
-                val tasso = if (conto.currency == base) null else exchangeRates?.cached(fine, conto.currency, base)
-                val saldoConvertito = when {
-                    conto.currency == base -> saldo
-                    tasso != null -> exchangeRates?.convert(saldo, tasso, conto.currency, base)
-                    else -> null
-                }
+                val saldoConvertito = inBase(saldo, conto.currency, base, fine)
                 if (saldoConvertito != null) {
                     if (conto.counts_liquidity == 1L) liquidi += saldoConvertito
                     if (conto.counts_net_worth == 1L) patrimonio += saldoConvertito
@@ -479,6 +458,39 @@ class AccountService(
         }
     }
 
+    /**
+     * Come [andamento], ma prima scarica i tassi di fine mese che mancano: un
+     * dispositivo che non li ha mai visti userebbe un tasso di un'altra data e
+     * disegnerebbe un grafico diverso da quello dell'altro.
+     */
+    suspend fun andamentoConTassi(fino: LocalDate, mesi: Int = 12): List<PatrimonioPunto> {
+        val base = baseCurrency()
+        val esteri = db.accountQueries.selectAllAccounts(ledgerId).executeAsList()
+            .map { it.currency }.filter { it != base }.toSet()
+        if (esteri.isNotEmpty()) exchangeRates?.assicura(fineMesi(fino, mesi), esteri, base)
+        return andamento(fino, mesi)
+    }
+
+    /** Le fini di mese da guardare, dalla piu' vecchia alla piu' recente: l'ultima e' quella del mese di [fino]. */
+    private fun fineMesi(fino: LocalDate, mesi: Int): List<LocalDate> = (mesi - 1 downTo 0).map { indietro ->
+        val primo = LocalDate(fino.year, fino.monthNumber(), 1).plus(DatePeriod(months = -indietro))
+        primo.plus(DatePeriod(months = 1)).minusDays(1)
+    }
+
+    /**
+     * Un saldo nella valuta del registro al tasso di [data]. Nullo se il
+     * tasso non e' noto: meglio un conto fuori dal totale, e segnalato, che
+     * sommato come se fosse in euro.
+     */
+    private fun inBase(importo: Long, valuta: String, base: String, data: LocalDate): Long? =
+        tassi.converti(importo, valuta, base, data)
+
+    /**
+     * Il saldo dei conti che si stanno guardando in home.
+     *
+     * @param selection vuoto significa "tutti", ed e' l'unico caso in cui la
+     *   spunta della liquidita' decide chi entra nel totale.
+     */
     fun balanceFor(selection: Set<String> = emptySet()): SelectedBalance {
         val elenco = overview()
         val vivi = elenco.all.filter { !it.closed }
@@ -488,11 +500,7 @@ class AccountService(
         val base = elenco.baseCurrency
         val dataOggi = today()
 
-        fun saldoInBase(conto: AccountView): Long? {
-            if (conto.currency == base) return conto.balance
-            val tasso = exchangeRates?.cached(dataOggi, conto.currency, base) ?: return null
-            return exchangeRates.convert(conto.balance, tasso, conto.currency, base)
-        }
+        fun saldoInBase(conto: AccountView): Long? = inBase(conto.balance, conto.currency, base, dataOggi)
 
         val convertiti = dentro.mapNotNull { conto ->
             val conv = saldoInBase(conto)
