@@ -1,5 +1,7 @@
 package it.mybudget.next.gestione
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.graphics.luminance
 import it.mybudget.ui.*
 
@@ -59,42 +61,15 @@ import it.mybudget.next.ui.RiquadroPanoramica
 import it.mybudget.ui.RegolaComposizione
 import java.io.File
 
-/** Tema e colore dell'app, e come si apre la Panoramica. */
+/** Tema e colori dell'app. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onModificato: () -> Unit) {
     var temaScelto by remember { mutableStateOf(preferenze.tema) }
     var coloreDiSistema by remember { mutableStateOf(preferenze.coloreDiSistema) }
     var coloreScelto by remember { mutableStateOf(preferenze.colore) }
-    var riquadri by remember { mutableStateOf(preferenze.riquadriHome) }
-    var periodoHome by remember { mutableStateOf(preferenze.periodoHome) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        item {
-            Text("Panoramica", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Il periodo da cui parte la prima pagina, quali riquadri si vedono e in che ordine.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                it.mybudget.core.home.Period.entries.forEach { p ->
-                    androidx.compose.material3.FilterChip(
-                        selected = p == periodoHome,
-                        onClick = { periodoHome = p; preferenze.periodoHome = p },
-                        label = { Text(p.label) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.widthIn(max = 520.dp)) {
-                RegolaComposizione(RiquadroPanoramica.entries, { it.titolo }, riquadri, riordinabile = true) {
-                    riquadri = it; preferenze.riquadriHome = it
-                }
-            }
-        }
-
         item {
             Text("Tema dell'applicazione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
@@ -225,68 +200,78 @@ fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onMo
  * database gira fuori dal thread dell'interfaccia: generare un backup di
  * cinque anni di movimenti bloccava la finestra.
  */
+/** Come si apre la home: il periodo di partenza e i riquadri, come "Movimenti e home" su Android. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PannelloBackup(c: Contenitore, onSincronizzaComeBase: suspend () -> String?) {
-    val scope = rememberCoroutineScope()
-    var occupato by remember { mutableStateOf(false) }
-    var svuota by remember { mutableStateOf(false) }
-    var esito by remember { mutableStateOf<String?>(null) }
-    var isErrore by remember { mutableStateOf(false) }
-
-    fun eseguiOp(blocco: suspend () -> String?) {
-        occupato = true
-        scope.launch {
-            try {
-                esito = blocco()
-                isErrore = false
-            } catch (e: Exception) {
-                esito = "Errore: ${e.message}"
-                isErrore = true
-            } finally {
-                occupato = false
+fun PannelloMovimentiHome(preferenze: PreferenzeDesktop) {
+    var riquadri by remember { mutableStateOf(preferenze.riquadriHome) }
+    var periodoHome by remember { mutableStateOf(preferenze.periodoHome) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        item {
+            Text("Panoramica", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Il periodo da cui parte la prima pagina, quali riquadri si vedono e in che ordine.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                it.mybudget.core.home.Period.entries.forEach { p ->
+                    androidx.compose.material3.FilterChip(
+                        selected = p == periodoHome,
+                        onClick = { periodoHome = p; preferenze.periodoHome = p },
+                        label = { Text(p.label) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.widthIn(max = 520.dp)) {
+                RegolaComposizione(RiquadroPanoramica.entries, { it.titolo }, riquadri, riordinabile = true) {
+                    riquadri = it; preferenze.riquadriHome = it
+                }
             }
         }
-    }
 
-    if (svuota) {
-        AlertDialog(
-            onDismissRequest = { svuota = false },
-            title = { Text("Svuotare tutto il registro?") },
-            text = {
-                Text(
-                    "Tutti i movimenti, conti, categorie e tag verranno cancellati e il registro tornerà com'era al primo avvio. " +
-                        "Questa operazione non si può annullare.",
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    svuota = false
-                    eseguiOp {
-                        withContext(Dispatchers.IO) {
-                            c.db.transaction {
-                                c.db.ledgerQueries.hardDeleteLedgerLines(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerTxns(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerAccounts(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerSettlements(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerClaims(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerBudgets(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerGoals(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerRecurrences(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerContents(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerTags(c.ledgerId)
-                                c.db.ledgerQueries.hardDeleteLedgerTypes(c.ledgerId)
-                            }
-                            Bootstrap(c.db).ensureDefaults(c.ledgerId, System.currentTimeMillis())
-                        }
-                        c.store.invalida()
-                        "Registro svuotato."
-                    }
-                }) { Text("Svuota tutto") }
-            },
-            dismissButton = { TextButton(onClick = { svuota = false }) { Text("Annulla") } },
-        )
     }
+}
 
+/**
+ * Esito di un'operazione lunga, in fondo al pannello che l'ha lanciata.
+ */
+@Composable
+private fun Esito(msg: String?, errore: Boolean) {
+    msg ?: return
+    Spacer(Modifier.height(14.dp))
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (errore) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer).padding(14.dp),
+    ) {
+        Text(msg, style = MaterialTheme.typography.bodySmall, color = if (errore) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+/** Esegue un'operazione lunga fuori dal thread dell'interfaccia, tenendo traccia di occupato ed esito. */
+private class Operazione(private val scope: kotlinx.coroutines.CoroutineScope) {
+    var occupato by mutableStateOf(false)
+    var esito by mutableStateOf<String?>(null)
+    var errore by mutableStateOf(false)
+    fun esegui(blocco: suspend () -> String?) {
+        occupato = true
+        scope.launch {
+            try { esito = blocco(); errore = false } catch (e: Exception) { esito = "Errore: ${e.message}"; errore = true } finally { occupato = false }
+        }
+    }
+}
+
+/**
+ * Backup e ripristino. Tutto quello che tocca file o database gira fuori dal
+ * thread dell'interfaccia: generare un backup di cinque anni di movimenti
+ * bloccava la finestra.
+ */
+@Composable
+fun PannelloBackup(c: Contenitore) {
+    val scope = rememberCoroutineScope()
+    val op = remember { Operazione(scope) }
     LazyColumn(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Text("Backup e ripristino", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -295,9 +280,8 @@ fun PannelloBackup(c: Contenitore, onSincronizzaComeBase: suspend () -> String?)
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(enabled = !occupato, onClick = {
+                Button(enabled = !op.occupato, onClick = {
                     val chooser = javax.swing.JFileChooser().apply {
                         dialogTitle = "Salva backup JSON"
                         fileFilter = javax.swing.filechooser.FileNameExtensionFilter("File JSON (*.json)", "json")
@@ -308,54 +292,162 @@ fun PannelloBackup(c: Contenitore, onSincronizzaComeBase: suspend () -> String?)
                         var f = chooser.selectedFile
                         if (!f.name.endsWith(".json", ignoreCase = true)) f = File(f.parentFile, "${f.name}.json")
                         val destinazione = f
-                        eseguiOp {
+                        op.esegui {
                             withContext(Dispatchers.IO) { destinazione.writeText(c.backup.generaBackup()) }
-                            "Backup salvato in ${destinazione.name} (${destinazione.length() / 1024} KB)"
+                            "Backup salvato in ${destinazione.name} (${destinazione.length() / 1024} KB)."
                         }
                     }
                 }) { Text("Esporta backup…") }
-
-                Button(enabled = !occupato, onClick = {
+                OutlinedButton(enabled = !op.occupato, onClick = {
                     val chooser = javax.swing.JFileChooser().apply {
                         dialogTitle = "Scegli il file di backup"
                         fileFilter = javax.swing.filechooser.FileNameExtensionFilter("File JSON (*.json)", "json")
                     }
                     if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
                         val file = chooser.selectedFile
-                        eseguiOp {
+                        op.esegui {
                             val r = withContext(Dispatchers.IO) { c.backup.ripristinaDaJson(file.readText()) }
                             c.store.invalida()
                             "Ripristino completato: ${r.movimenti} movimenti, ${r.conti} conti e ${r.categorie} categorie caricati."
                         }
                     }
                 }) { Text("Ripristina da file…") }
-
-                Button(enabled = !occupato, onClick = { eseguiOp { onSincronizzaComeBase() } }) { Text("Pubblica come base sul cloud") }
             }
+            Esito(op.esito, op.errore)
+        }
+    }
+}
 
-            esito?.let { msg ->
-                Spacer(Modifier.height(14.dp))
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(if (isErrore) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer).padding(14.dp),
-                ) {
-                    Text(msg, style = MaterialTheme.typography.bodySmall, color = if (isErrore) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
+/**
+ * Le operazioni da maneggiare con cura, come "Avanzate" su Android: verifica
+ * con il cloud, ripubblicare questo computer come base, svuotare.
+ *
+ * Svuotare passa dallo stesso servizio di Android ([it.mybudget.core.setup.ResetService]):
+ * prima qui si cancellavano a mano solo alcune tabelle, e restavano modelli,
+ * piani delle categorie, persone e tag dei movimenti.
+ */
+@Composable
+fun PannelloAvanzate(c: Contenitore, onSincronizzaComeBase: suspend () -> String?, conAccount: Boolean) {
+    val scope = rememberCoroutineScope()
+    val op = remember { Operazione(scope) }
+    var svuota by remember { mutableStateOf<Boolean?>(null) } // vero = anche sul cloud
 
-            if (c.sync.configurata) {
-                Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))
+    svuota?.let { dappertutto ->
+        AlertDialog(
+            onDismissRequest = { svuota = null },
+            title = { Text(if (dappertutto) "Svuotare dappertutto?" else "Svuotare questo computer?") },
+            text = {
+                Text(
+                    if (dappertutto) "Movimenti, conti, categorie e tutto il resto vengono cancellati qui, sul cloud e sugli altri dispositivi al loro prossimo giro. Non si può annullare."
+                    else "Il registro di questo computer torna com'era al primo avvio. Con l'account collegato, al prossimo giro i dati tornano dal cloud.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        svuota = null
+                        op.esegui {
+                            val messaggio = withContext(Dispatchers.IO) {
+                                if (dappertutto) when (val r = c.sync.svuotaDappertutto()) {
+                                    is it.mybudget.core.sync.SyncCall.Ok -> "Svuotato qui e sul cloud."
+                                    is it.mybudget.core.sync.SyncCall.Errore -> throw IllegalStateException(r.messaggio)
+                                } else {
+                                    val sessione = (c.auth.state.value as? it.mybudget.core.auth.AuthState.SignedIn)?.session
+                                    it.mybudget.core.setup.ResetService(c.db).svuotaTutto(sessione)
+                                    "Registro di questo computer svuotato."
+                                }
+                            }
+                            c.store.invalida()
+                            messaggio
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text("Svuota") }
+            },
+            dismissButton = { TextButton(onClick = { svuota = null }) { Text("Annulla") } },
+        )
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (conAccount && c.sync.configurata) {
+            item {
                 PannelloVerifica { c.sync.verifica() }
             }
-
-            Spacer(Modifier.height(24.dp)); HorizontalDivider(); Spacer(Modifier.height(16.dp))
+            item {
+                HorizontalDivider(); Spacer(Modifier.height(8.dp))
+                Text("Questo computer come base", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Ripubblica sul cloud tutto quello che c'è qui, sopra la copia che c'è là. Serve solo se il cloud si è rovinato.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(enabled = !op.occupato, onClick = { op.esegui { onSincronizzaComeBase() } }) { Text("Pubblica come base sul cloud") }
+            }
+        }
+        item {
+            HorizontalDivider(); Spacer(Modifier.height(8.dp))
             Text("Ricominciare da capo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Svuota il registro locale e lo riporta allo stato iniziale. Utile per ripartire da un nuovo import o da un ripristino pulito.",
+                "Svuota il registro e lo riporta allo stato iniziale.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { svuota = true }, enabled = !occupato) { Text("Svuota registro…") }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { svuota = false }, enabled = !op.occupato) { Text("Svuota questo computer…") }
+                if (conAccount && c.sync.configurata) OutlinedButton(onClick = { svuota = true }, enabled = !op.occupato) {
+                    Text("Svuota dappertutto…", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            Esito(op.esito, op.errore)
+        }
+    }
+}
+
+/** Cosa serve alla pagina "Account e sincronizzazione". */
+class AccountImpostazioni(
+    val email: String?,
+    val sync: it.mybudget.next.sync.StatoSync,
+    val onAccedi: () -> Unit,
+    val onEsci: () -> Unit,
+)
+
+/** Account e sincronizzazione, come la prima pagina delle impostazioni Android. */
+@Composable
+fun PannelloAccountImpostazioni(a: AccountImpostazioni) {
+    val ind = a.sync.indicatore
+    LazyColumn(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            Text("Account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                a.email?.let { "Collegato come $it. I dati si sincronizzano con il telefono attraverso il cloud." }
+                    ?: "Nessun account: i dati restano solo su questo computer.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            if (a.email != null) OutlinedButton(onClick = a.onEsci) { Text("Esci dall'account") }
+            else Button(onClick = a.onAccedi) { Text("Accedi con Google") }
+        }
+        if (a.email != null) item {
+            HorizontalDivider(); Spacer(Modifier.height(8.dp))
+            Text("Sincronizzazione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                when {
+                    ind.inCorso -> "In corso…"
+                    ind.errore != null -> "L'ultimo giro non è riuscito: ${ind.errore}"
+                    ind.ultimaRiuscita != null -> "Ultimo giro riuscito: " + java.text.SimpleDateFormat("d MMMM yyyy, HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(ind.ultimaRiuscita!!))
+                    else -> "Mai sincronizzato."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ind.errore != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Parte da sola qualche secondo dopo ogni modifica e all'avvio. Le righe ferme e quelle sovrascritte si vedono dal riquadro dell'account, in fondo alla barra a sinistra.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { a.sync.sincronizza() }, enabled = !ind.inCorso) { Text("Sincronizza ora") }
         }
     }
 }

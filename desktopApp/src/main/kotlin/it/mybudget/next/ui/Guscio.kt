@@ -160,6 +160,7 @@ fun Guscio(
                     onPreferenzeCambiate = onPreferenzeCambiate,
                     onSincronizzaComeBase = { sync.sincronizzaComeBase() },
                     onIndietro = tornaAllaHome,
+                    account = it.mybudget.next.gestione.AccountImpostazioni(email, sync, onAccedi, onEsci),
                 )
                 when (voce) {
                     SezioneMenu.HOME -> Column(Modifier.fillMaxSize()) {
@@ -196,7 +197,8 @@ fun Guscio(
                     SezioneMenu.IMPORTA -> ImportScreen(contenitore, tornaAllaHome)
                     SezioneMenu.ESPORTA -> ExportScreen(contenitore, tornaAllaHome)
                     SezioneMenu.IMPOSTAZIONI -> gestione(
-                        SchedaGestione.ASPETTO, SchedaGestione.NOTIFICHE, SchedaGestione.SICUREZZA, SchedaGestione.BACKUP, SchedaGestione.RIMBORSI, SchedaGestione.INFORMAZIONI,
+                        SchedaGestione.ACCOUNT, SchedaGestione.ASPETTO, SchedaGestione.NOTIFICHE, SchedaGestione.SICUREZZA,
+                        SchedaGestione.MOVIMENTI, SchedaGestione.BACKUP, SchedaGestione.AVANZATE, SchedaGestione.RIMBORSI, SchedaGestione.INFORMAZIONI,
                     )
                 }
             }

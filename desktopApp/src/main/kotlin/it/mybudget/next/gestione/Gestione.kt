@@ -1,5 +1,8 @@
 ﻿package it.mybudget.next.gestione
 
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Sync
 import it.mybudget.ui.SchedaInformazioni
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,10 +54,14 @@ enum class SchedaGestione(val etichetta: String, val icona: ImageVector) {
     CATEGORIE("Categorie", Icons.Rounded.Category),
     TAG("Tag", Icons.Rounded.LocalOffer),
     PERSONE("Persone", Icons.Rounded.Handshake),
+    // Le pagine delle impostazioni: stessi nomi e stesso ordine di Android.
+    ACCOUNT("Account e sincronizzazione", Icons.Rounded.Sync),
     ASPETTO("Aspetto", Icons.Rounded.Palette),
     NOTIFICHE("Notifiche", Icons.Rounded.Notifications),
     SICUREZZA("Sicurezza", Icons.Rounded.Lock),
+    MOVIMENTI("Movimenti e home", Icons.Rounded.Home),
     BACKUP("Dati e backup", Icons.Rounded.Storage),
+    AVANZATE("Avanzate", Icons.Rounded.Build),
     RIMBORSI("Rimborsi storici", Icons.Rounded.SwapHoriz),
     INFORMAZIONI("Informazioni", Icons.Rounded.Info),
 }
@@ -78,6 +85,7 @@ fun Gestione(
     onPreferenzeCambiate: () -> Unit,
     onSincronizzaComeBase: suspend () -> String?,
     onIndietro: () -> Unit,
+    account: AccountImpostazioni? = null,
 ) {
     var scheda by remember(schede) { mutableStateOf(schede.first()) }
     val snapshot by contenitore.store.snapshot.collectAsState()
@@ -85,7 +93,7 @@ fun Gestione(
     val operazioni = remember { OperazioniGestione(contenitore) }
 
     Row(Modifier.fillMaxSize()) {
-        if (schede.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().padding(16.dp)) {
+        if (schede.size > 1) Column(Modifier.width(240.dp).fillMaxHeight().padding(16.dp)) {
             Text(titolo, Modifier.padding(start = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             schede.forEach { s ->
                 val selezionata = s == scheda
@@ -112,10 +120,13 @@ fun Gestione(
                 SchedaGestione.CATEGORIE -> PannelloCategorie(contenitore, dati, operazioni)
                 SchedaGestione.TAG -> PannelloTag(contenitore, dati, operazioni)
                 SchedaGestione.PERSONE -> PannelloPersone(contenitore, dati, operazioni)
+                SchedaGestione.ACCOUNT -> if (account != null) PannelloAccountImpostazioni(account)
                 SchedaGestione.ASPETTO -> PannelloAspetto(preferenze, sistema, onPreferenzeCambiate)
+                SchedaGestione.MOVIMENTI -> PannelloMovimentiHome(preferenze)
+                SchedaGestione.AVANZATE -> PannelloAvanzate(contenitore, onSincronizzaComeBase, account?.email != null)
                 SchedaGestione.NOTIFICHE -> PannelloNotifiche(contenitore, preferenze, onPreferenzeCambiate)
                 SchedaGestione.SICUREZZA -> PannelloSicurezza(preferenze, contenitore.verificaIdentita)
-                SchedaGestione.BACKUP -> PannelloBackup(contenitore, onSincronizzaComeBase)
+                SchedaGestione.BACKUP -> PannelloBackup(contenitore)
                 SchedaGestione.RIMBORSI -> it.mybudget.next.schermate.MigrazioneRimborsiScreen(contenitore, onIndietro)
                 SchedaGestione.INFORMAZIONI -> SchedaInformazioni("Windows", Modifier.padding(24.dp).widthIn(max = 480.dp))
             }

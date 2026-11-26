@@ -141,6 +141,12 @@ class InterfacciaTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Notifiche su questo computer").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Sicurezza").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Blocca con Windows Hello").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Movimenti e home").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Panoramica").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Avanzate").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Ricominciare da capo").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Account e sincronizzazione").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Account").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -174,10 +180,10 @@ class InterfacciaTest {
         setContent { TemaMyBudget { GuscioDiProva(c) } }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Uscite").fetchSemanticsNodes().isNotEmpty() }
         voce("Crediti").performClick()
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Seleziona tutti (2)").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Seleziona tutti (2)").performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Registra rimborso per i selezionati").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Registra rimborso per i selezionati").performClick()
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Seleziona gli aperti (2)").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Seleziona gli aperti (2)").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Registra rimborso").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Registra rimborso").performClick()
         // Il dialogo propone la somma dei due debiti: 42 euro.
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Registra entrata").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Registra entrata").performClick()
