@@ -81,4 +81,22 @@ class CoordinatoreSyncTest {
         assertEquals(1, giri.get())
         assertTrue(c.stato.value.ultimoEsito?.riuscita == true)
     }
+
+    @Test
+    fun `una scrittura durante un giro ne fa partire un altro alla fine`() = runBlocking {
+        val giri = AtomicInteger()
+        val sblocca = CompletableDeferred<Unit>()
+        val c = CoordinatoreSync(scope) { if (giri.incrementAndGet() == 1) sblocca.await(); SyncReport() }
+
+        val a = async { c.sincronizza() }
+        withTimeout(2_000) { while (!c.stato.value.inCorso) delay(5) }
+        c.segnala(ritardoMs = 10)
+        delay(100)
+        assertEquals(1, giri.get())
+        sblocca.complete(Unit)
+        a.await()
+        withTimeout(2_000) { while (giri.get() < 2) delay(5) }
+
+        assertEquals(2, giri.get())
+    }
 }

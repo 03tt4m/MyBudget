@@ -56,6 +56,13 @@ class CoordinatoreSync(
     private val lucchetto = Mutex()
     private var corrente: Deferred<SyncReport>? = null
     private var inAttesa: Job? = null
+    /**
+     * Una scrittura e' arrivata mentre un giro era gia' in corso: quel giro
+     * potrebbe aver gia' spedito e non vederla, quindi a fine giro se ne fa
+     * un altro. Prima restava in coda fino alla scrittura successiva.
+     */
+    @kotlin.concurrent.Volatile
+    private var ancoraUnGiro = false
 
     /**
      * Un giro, aspettandone la fine. Se ce n'e' gia' uno in corso si aspetta
@@ -87,7 +94,8 @@ class CoordinatoreSync(
         inAttesa?.cancel()
         inAttesa = scope.launch {
             delay(ritardoMs)
-            sincronizza()
+            val giaInCorso = lucchetto.withLock { corrente?.isActive == true }
+            if (giaInCorso) ancoraUnGiro = true else sincronizza()
         }
     }
 
@@ -110,6 +118,11 @@ class CoordinatoreSync(
             it.copy(ultimoEsito = esito, ultimaRiuscita = if (esito.riuscita) fine else it.ultimaRiuscita)
         }
         runCatching { dopoOgniGiro(esito) }
+        if (ancoraUnGiro) {
+            ancoraUnGiro = false
+            // Lanciato e non aspettato: chi ha chiesto questo giro ha la sua risposta.
+            scope.launch { sincronizza() }
+        }
         return esito
     }
 
