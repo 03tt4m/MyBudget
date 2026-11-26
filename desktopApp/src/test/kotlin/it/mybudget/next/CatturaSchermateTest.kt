@@ -113,6 +113,15 @@ class CatturaSchermateTest {
                 )
             )
         }
+        // Qualche credito, per vedere la schermata Crediti piena.
+        val persone = listOf("Sabrina", "Marco").map { nome -> (c.claims.createPerson(it.mybudget.core.claim.PersonDraft(name = nome)) as it.mybudget.core.claim.ClaimResult.Saved).id }
+        val righeSpesa = c.db.txnQueries.allLines(l).executeAsList().filter { it.amount < 0 }.sortedByDescending { it.txnDate }.take(6)
+        righeSpesa.forEachIndexed { i, r ->
+            val data = kotlinx.datetime.LocalDate.fromEpochDays(r.txnDate.toInt())
+            val id = (c.claims.setClaimOnLine(r.lineId, persone[i % 2], -r.amount / 2, data) as it.mybudget.core.claim.ClaimResult.Saved).id
+            if (i == 4) c.claims.settle(id, -r.amount / 2, oggi)
+            if (i == 3) c.claims.settle(id, -r.amount / 4, oggi)
+        }
         c.store.invalida()
     }
 }

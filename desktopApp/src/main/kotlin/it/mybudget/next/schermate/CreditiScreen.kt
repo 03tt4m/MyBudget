@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,11 @@ import it.mybudget.core.home.oggi
 import it.mybudget.core.model.ClaimStatus
 import kotlinx.datetime.LocalDate
 
+/**
+ * Crediti, per lo schermo largo: in alto i numeri, a sinistra le persone con
+ * quanto devono, a destra la tabella dei loro crediti. Si spuntano i crediti
+ * e si chiudono con un rimborso solo.
+ */
 @Composable
 fun CreditiScreen(
     container: Contenitore,
@@ -69,18 +75,24 @@ fun CreditiScreen(
 ) {
     val claimService = container.claims
     val dataOggi = remember { oggi() }
+    val snapshot by container.store.snapshot.collectAsState()
     var revisione by remember { mutableIntStateOf(0) }
 
-    val persone = rememberCaricato(revisione, iniziale = emptyList<PersonNode>()) { claimService.people(includeArchived = false) }
-    var personaSelezionata by remember { mutableStateOf<PersonNode?>(null) }
+    // Anche la fotografia del registro fra le chiavi: dopo una sincronizzazione
+    // o una modifica fatta altrove la schermata si aggiorna da sola.
+    val persone = rememberCaricato(revisione, snapshot, iniziale = emptyList<PersonNode>()) { claimService.people(includeArchived = false) }
+    var personaId by remember { mutableStateOf<String?>(null) }
+    var soloAperti by remember { mutableStateOf(true) }
 
-    val tuttiCrediti = rememberCaricato(revisione, iniziale = emptyList<ClaimView>()) { claimService.claims() }
-    val crediti = remember(tuttiCrediti, personaSelezionata) {
-        if (personaSelezionata != null) tuttiCrediti.filter { it.personId == personaSelezionata!!.id }
-        else tuttiCrediti.filter { it.isOpen }
+    val tuttiCrediti = rememberCaricato(revisione, snapshot, iniziale = emptyList<ClaimView>()) { claimService.claims() }
+    val crediti = remember(tuttiCrediti, personaId, soloAperti) {
+        tuttiCrediti
+            .filter { personaId == null || it.personId == personaId }
+            .filter { !soloAperti || it.isOpen }
+            .sortedWith(compareByDescending<ClaimView> { it.isOpen }.thenByDescending { it.date })
     }
 
-    val conti = rememberCaricato(iniziale = emptyList<it.mybudget.core.account.AccountView>()) { container.conti.activeAccountViews() }
+    val conti = rememberCaricato(snapshot, iniziale = emptyList<it.mybudget.core.account.AccountView>()) { container.conti.activeAccountViews() }
     var rimborsoInCorso by remember { mutableStateOf<List<ClaimView>?>(null) }
     // I crediti spuntati: un rimborso solo può chiuderne più d'uno insieme.
     var scelti by remember { mutableStateOf(emptySet<String>()) }
@@ -106,7 +118,7 @@ fun CreditiScreen(
                         scelti = emptySet()
                         revisione++
                         container.store.invalida()
-                        messaggioEsito = "Rimborso registrato con successo!"
+                        messaggioEsito = "Rimborso registrato: ${importo(importoCents)}."
                         emptyList()
                     }
                     is ClaimResult.Invalid -> res.problems
@@ -115,196 +127,193 @@ fun CreditiScreen(
         )
     }
 
-    val totaleCreditiAperti = remember(persone) { persone.sumOf { it.outstanding } }
+    val aperti = tuttiCrediti.filter { it.isOpen }
+    val totaleAperto = aperti.sumOf { it.remaining }
+    val inizioAnno = LocalDate(dataOggi.year, 1, 1)
+    val rientratoAnno = tuttiCrediti.flatMap { it.settlements }.filter { it.date >= inizioAnno }.sumOf { it.amount }
 
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            // In alto il numero che conta, come nelle schede della Panoramica.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-                        Text("Da farsi rimborsare", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(importo(totaleCreditiAperti), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.soldi.entrata)
-                    }
-                }
-            }
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            NumeroCrediti("Da farsi rimborsare", importo(totaleAperto), MaterialTheme.soldi.entrata, Modifier.weight(1f))
+            NumeroCrediti("Crediti aperti", aperti.size.toString(), null, Modifier.weight(1f))
+            NumeroCrediti("Rientrato quest'anno", importo(rientratoAnno), null, Modifier.weight(1f))
+            NumeroCrediti(
+                "Il più vecchio ancora aperto",
+                aperti.minByOrNull { it.date }?.let { dataItaliana(it.date) } ?: "nessuno",
+                null, Modifier.weight(1f),
+            )
+        }
 
-            // La barra della selezione: spuntare più crediti e chiuderli con un rimborso solo.
-            val daSelezionare = crediti.filter { it.isOpen }
-            if (daSelezionare.isNotEmpty()) {
-                val viste = crediti.filter { it.id in scelti }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (viste.isEmpty()) {
-                        Text("Spunta i crediti che il rimborso chiude.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { scelti = daSelezionare.map { it.id }.toSet() }) { Text("Seleziona tutti (${daSelezionare.size})") }
-                    } else {
-                        Text(
-                            "${viste.size} selezionati · da saldare ${importo(viste.sumOf { it.remaining })}",
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { scelti = daSelezionare.map { it.id }.toSet() }) { Text("Tutti") }
-                            TextButton(onClick = { scelti = emptySet() }) { Text("Nessuno") }
-                            Button(onClick = { rimborsoInCorso = viste }) { Text("Registra rimborso per i selezionati") }
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // A sinistra le persone, con quanto devono.
+            Card(Modifier.width(260.dp).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize().padding(12.dp)) {
+                    Text("Persone", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
+                    VocePersona("Tutti", null, totaleAperto, personaId == null) { personaId = null; scelti = emptySet() }
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(persone.sortedByDescending { it.outstanding }, key = { it.id }) { p ->
+                            VocePersona(p.name, coloreDaHex(p.color) ?: MaterialTheme.colorScheme.primary, p.outstanding, personaId == p.id) {
+                                personaId = p.id; scelti = emptySet()
+                            }
                         }
                     }
                 }
             }
-            messaggioEsito?.let { msg ->
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Text(msg, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-                }
-            }
 
-            Row(Modifier.fillMaxSize()) {
-                // A sinistra le persone, a destra i loro crediti.
-                Column(Modifier.width(260.dp).fillMaxHeight().padding(16.dp)) {
-                    Text("Persone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
+            // A destra la tabella dei crediti.
+            Card(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            persone.firstOrNull { it.id == personaId }?.let { "Crediti verso ${it.name}" } ?: "Crediti di tutte le persone",
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                        )
+                        Segmenti(listOf("Aperti", "Tutti"), if (soloAperti) 0 else 1, { soloAperti = it == 0; scelti = emptySet() })
+                    }
+                    Spacer(Modifier.height(10.dp))
 
-                    val tutteScelta = personaSelezionata == null
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(if (tutteScelta) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .clickable { personaSelezionata = null; scelti = emptySet() }.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Tutti i crediti aperti", fontWeight = if (tutteScelta) FontWeight.Bold else FontWeight.Normal)
+                    val apribili = crediti.filter { it.isOpen }
+                    val viste = crediti.filter { it.id in scelti }
+                    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (viste.isEmpty()) {
+                            Text(
+                                messaggioEsito ?: "Spunta i crediti che un rimborso chiude, o usa Rimborso su una riga.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                            )
+                            if (apribili.isNotEmpty()) TextButton(onClick = { scelti = apribili.map { it.id }.toSet() }) { Text("Seleziona gli aperti (${apribili.size})") }
+                        } else {
+                            Text("${viste.size} selezionati · da saldare ${importo(viste.sumOf { it.remaining })}", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { scelti = emptySet() }) { Text("Deseleziona") }
+                            Button(onClick = { rimborsoInCorso = viste }) { Text("Registra rimborso") }
+                        }
                     }
 
-                    Spacer(Modifier.height(4.dp))
+                    val conPersona = personaId == null
+                    IntestazioneTabella(conPersona)
                     HorizontalDivider()
-                    Spacer(Modifier.height(4.dp))
-
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(persone, key = { it.id }) { p ->
-                            val selezionata = personaSelezionata?.id == p.id
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                    .background(if (selezionata) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                                    .clickable { personaSelezionata = p; scelti = emptySet() }.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        Modifier.size(10.dp).clip(CircleShape)
-                                            .background(coloreDaHex(p.color) ?: MaterialTheme.colorScheme.primary),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(p.name, fontWeight = if (selezionata) FontWeight.Bold else FontWeight.Normal)
-                                }
-                                if (p.outstanding > 0) {
-                                    Text(
-                                        importo(p.outstanding),
-                                        
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.soldi.entrata,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Colonna Destra: Dettaglio Crediti
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item {
-                        Text(
-                            personaSelezionata?.let { "Crediti verso ${it.name}" } ?: "Tutti i crediti aperti",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-
                     if (crediti.isEmpty()) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                                Text("Nessun credito in sospeso per questa persona", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                            Text(
+                                if (soloAperti) "Nessun credito aperto: nessuno ti deve niente." else "Nessun credito registrato.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     } else {
-                        items(crediti, key = { it.id }) { c ->
-                            Card(
-                                Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (c.isOpen) {
-                                                androidx.compose.material3.Checkbox(
-                                                    checked = c.id in scelti,
-                                                    onCheckedChange = { sel -> scelti = if (sel) scelti + c.id else scelti - c.id },
-                                                )
-                                            }
-                                            Text(c.note?.takeIf { it.isNotBlank() } ?: "Spesa condivisa", fontWeight = FontWeight.SemiBold)
-                                            Spacer(Modifier.width(10.dp))
-                                            val badgeColor = when (c.status) {
-                                                ClaimStatus.OPEN -> MaterialTheme.colorScheme.primary
-                                                ClaimStatus.PARTIAL -> MaterialTheme.soldi.avviso
-                                                ClaimStatus.SETTLED -> MaterialTheme.soldi.entrata
-                                                ClaimStatus.WAIVED -> MaterialTheme.colorScheme.surfaceVariant
-                                            }
-                                            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(badgeColor).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                                Text(c.status.name, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "${dataItaliana(c.date)} · ${c.personName}" +
-                                                (if (c.settled > 0) " · Rimborsati già ${importo(c.settled)}" else ""),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("Da saldare", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                importo(c.remaining),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (c.remaining > 0) MaterialTheme.soldi.entrata else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-
-                                        if (c.isOpen) {
-                                            Button(onClick = { rimborsoInCorso = listOf(c) }) {
-                                                Text("Registra rimborso")
-                                            }
-                                        }
-                                    }
-                                }
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            items(crediti, key = { it.id }) { c ->
+                                RigaCredito(
+                                    c = c, conPersona = conPersona, scelto = c.id in scelti,
+                                    onSpunta = { sel -> scelti = if (sel) scelti + c.id else scelti - c.id },
+                                    onApri = { onApriTransazione(c.txnId) },
+                                    onRimborso = { rimborsoInCorso = listOf(c) },
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NumeroCrediti(etichetta: String, valore: String, colore: Color?, modifier: Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Text(etichetta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(valore, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = colore ?: MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun VocePersona(nome: String, colore: Color?, deve: Long, scelta: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (scelta) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (colore != null) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(colore))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(nome, Modifier.weight(1f), fontWeight = if (scelta) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        if (deve > 0) Text(importo(deve), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.soldi.entrata)
+    }
+}
+
+private val COLONNA_CHECK = 44.dp
+private val COLONNA_DATA = 116.dp
+private val COLONNA_STATO = 92.dp
+private val COLONNA_CIFRA = 100.dp
+private val COLONNA_AZIONE = 132.dp
+
+@Composable
+private fun IntestazioneTabella(conPersona: Boolean) {
+    @Composable fun t(testo: String, modifier: Modifier, fine: Boolean = false) = Text(
+        testo, modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = if (fine) androidx.compose.ui.text.style.TextAlign.End else null,
+    )
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(COLONNA_CHECK))
+        t("Data", Modifier.width(COLONNA_DATA))
+        t(if (conPersona) "Spesa e persona" else "Spesa", Modifier.weight(1f))
+        t("Stato", Modifier.width(COLONNA_STATO))
+        t("Anticipato", Modifier.width(COLONNA_CIFRA), fine = true)
+        t("Rientrato", Modifier.width(COLONNA_CIFRA), fine = true)
+        t("Da saldare", Modifier.width(COLONNA_CIFRA), fine = true)
+        Spacer(Modifier.width(COLONNA_AZIONE))
+    }
+}
+
+@Composable
+private fun RigaCredito(
+    c: ClaimView,
+    conPersona: Boolean,
+    scelto: Boolean,
+    onSpunta: (Boolean) -> Unit,
+    onApri: () -> Unit,
+    onRimborso: () -> Unit,
+) {
+    val fine = androidx.compose.ui.text.style.TextAlign.End
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (scelto) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onApri).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(COLONNA_CHECK), Alignment.Center) {
+            if (c.isOpen) androidx.compose.material3.Checkbox(checked = scelto, onCheckedChange = onSpunta)
+        }
+        Text(dataItaliana(c.date), Modifier.width(COLONNA_DATA).padding(horizontal = 6.dp), maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Text(
+                c.note?.takeIf { it.isNotBlank() } ?: "Spesa condivisa", maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+            )
+            if (conPersona) Text(c.personName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        val (stato, colore) = when (c.status) {
+            ClaimStatus.OPEN -> "Aperto" to MaterialTheme.colorScheme.primary
+            ClaimStatus.PARTIAL -> "In parte" to MaterialTheme.soldi.avviso
+            ClaimStatus.SETTLED -> "Saldato" to MaterialTheme.soldi.entrata
+            ClaimStatus.WAIVED -> "Condonato" to MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(stato, Modifier.width(COLONNA_STATO).padding(horizontal = 6.dp), color = colore, style = MaterialTheme.typography.labelLarge)
+        Text(importo(c.expected), Modifier.width(COLONNA_CIFRA).padding(horizontal = 6.dp), textAlign = fine)
+        Text(if (c.settled > 0) importo(c.settled) else "", Modifier.width(COLONNA_CIFRA).padding(horizontal = 6.dp), textAlign = fine, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (c.remaining > 0 && c.isOpen) importo(c.remaining) else "",
+            Modifier.width(COLONNA_CIFRA).padding(horizontal = 6.dp), textAlign = fine,
+            fontWeight = FontWeight.SemiBold, color = MaterialTheme.soldi.entrata,
+        )
+        Box(Modifier.width(COLONNA_AZIONE), Alignment.CenterEnd) {
+            if (c.isOpen) androidx.compose.material3.OutlinedButton(onClick = onRimborso, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Rimborso", maxLines = 1, softWrap = false) }
         }
     }
 }
