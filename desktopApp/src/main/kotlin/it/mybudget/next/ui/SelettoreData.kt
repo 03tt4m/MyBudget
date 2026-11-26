@@ -1,5 +1,7 @@
 package it.mybudget.next.ui
 
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
@@ -143,9 +145,12 @@ fun DialogoCalendario(
 
                     TextButton(onClick = { scegliAnno = !scegliAnno }) {
                         Text(
-                            "${nomeMese(mese).replaceFirstChar { it.uppercase() }} ${mese.year}" +
-                                if (scegliAnno) "  ▴" else "  ▾",
+                            "${nomeMese(mese).replaceFirstChar { it.uppercase() }} ${mese.year}",
                             fontWeight = FontWeight.SemiBold,
+                        )
+                        androidx.compose.material3.Icon(
+                            if (scegliAnno) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore,
+                            contentDescription = null,
                         )
                     }
 

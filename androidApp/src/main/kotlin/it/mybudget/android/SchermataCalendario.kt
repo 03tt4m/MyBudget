@@ -1,5 +1,6 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -65,7 +66,7 @@ fun SchermataCalendario(
         item {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onIndietro) { Text("‹  Indietro") }
+                TextButton(onClick = onIndietro) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = null); Text("Indietro") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { mese = mese.sposta(-1, dataOggi) }) { Text("‹", fontSize = 20.sp) }
                 Text(

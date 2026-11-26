@@ -114,7 +114,7 @@ fun PannelloPeriodo(
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Box(Modifier.fillMaxWidth()) {
-                    SchedaPeriodo("Altro periodo ▾", altroAttivo, { menuAperto = true }, Modifier.fillMaxWidth())
+                    SchedaPeriodo("Altro periodo", altroAttivo, { menuAperto = true }, Modifier.fillMaxWidth())
                     DropdownMenu(expanded = menuAperto, onDismissRequest = { menuAperto = false }) {
                         Period.secondary.forEach { p ->
                             val attivo = scelto?.period == p

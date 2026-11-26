@@ -1,5 +1,7 @@
 ﻿package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -729,7 +731,7 @@ private fun NavigazionePeriodo(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (navigabile) {
-            TextButton(onClick = { onPeriodo(calendario.shifted(-1, oggi)) }) { Text("‹") }
+            TextButton(onClick = { onPeriodo(calendario.shifted(-1, oggi)) }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = "Periodo prima") }
         } else {
             Spacer(Modifier.width(12.dp))
         }
@@ -760,7 +762,7 @@ private fun NavigazionePeriodo(
         // il titolo non balla da un lato all'altro cambiando periodo.
         if (navigabile) {
             TextButton(onClick = { onPeriodo(calendario.shifted(1, oggi)) }, enabled = avanti) {
-                Text("›")
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, contentDescription = "Periodo dopo")
             }
         } else {
             Spacer(Modifier.width(12.dp))
@@ -1465,7 +1467,7 @@ private fun DettaglioCategoria(
         ) {
             item {
                 Spacer(Modifier.height(16.dp))
-                TextButton(onClick = onIndietro) { Text("‹  Indietro") }
+                TextButton(onClick = onIndietro) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronLeft, contentDescription = null); Text("Indietro") }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     categoria.name,

@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
 import it.mybudget.ui.RegolaComposizione
 import it.mybudget.ui.*
 
@@ -557,7 +559,7 @@ fun SchermataImpostazioni(
                     }
                 }
             } else {
-                item { TextButton(onClick = { pagina = null }) { Text("‹  Impostazioni") } }
+                item { TextButton(onClick = { pagina = null }) { androidx.compose.material3.Icon(Icons.Rounded.ChevronLeft, contentDescription = null); Text("Impostazioni") } }
             }
             when (pagina) {
                 null -> Unit

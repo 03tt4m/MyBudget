@@ -1,5 +1,7 @@
 package it.mybudget.android
 
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.ExpandMore
 import it.mybudget.ui.*
 
 import androidx.activity.compose.BackHandler
@@ -542,7 +544,7 @@ private fun RigaCredito(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (inSelezione) {
-                Text(if (scelto) "☑" else "☐", Modifier.padding(end = 10.dp))
+                androidx.compose.material3.Checkbox(checked = scelto, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -602,7 +604,7 @@ private fun MenuPersona(
     var aperto by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(8.dp)) {
-            Text("⋮", style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.Icon(Icons.Rounded.MoreVert, contentDescription = "Altre azioni")
         }
         DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
             DropdownMenuItem(
@@ -815,8 +817,7 @@ private fun SceltaConto(
         )
         TextButton(onClick = { aperto = true }, contentPadding = PaddingValues(4.dp)) {
             Text(nome)
-            Spacer(Modifier.width(6.dp))
-            Text("▾")
+            androidx.compose.material3.Icon(Icons.Rounded.ExpandMore, contentDescription = null)
         }
     }
 
