@@ -34,12 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +58,9 @@ import androidx.compose.material3.IconButton
 import it.mybudget.core.model.TxnKind
 import it.mybudget.core.search.SearchFilters
 import it.mybudget.core.search.SearchIndex
+import it.mybudget.core.search.SearchService
+import it.mybudget.core.home.DateRange
+import kotlinx.datetime.LocalDate
 import it.mybudget.core.search.SearchOutcome
 
 /**
@@ -84,6 +85,19 @@ data class StatoRicerca(
     /** Il periodo scelto fra i filtri della ricerca: nullo vuol dire tutto lo storico. */
     val periodoFiltro: PeriodSelection? = null,
 )
+
+/**
+ * Lo storico su cui si cerca. Si rilegge solo quando cambia cosa leggere (i
+ * conti, il periodo) e non a ogni lettera scritta: il filtro sul testo si fa
+ * dopo, in memoria.
+ */
+class DatiRicerca(versione: Flow<Long>, private val ricerca: SearchService) :
+    DatiSchermata<DatiRicerca.Richiesta?, SearchIndex>(versione, null, SearchIndex(emptyList(), emptyMap())) {
+    data class Richiesta(val oggi: LocalDate, val conti: Set<String>, val periodo: DateRange?, val revisione: Int)
+
+    override fun carica(p: Richiesta?): SearchIndex =
+        if (p == null) SearchIndex(emptyList(), emptyMap()) else ricerca.index(p.oggi, p.conti, p.periodo)
+}
 
 /**
  * Cercare fra i movimenti, su tutto lo storico.
@@ -131,14 +145,8 @@ fun SchermataRicerca(
 
     // Lo storico si rilegge in background solo quando cambia cosa leggere - il conto, periodo - e non
     // a ogni lettera scritta
-    val indice by produceState(
-        initialValue = SearchIndex(emptyList(), emptyMap()),
-        filtri.accountIds, filtri.range, revisione,
-    ) {
-        withContext(Dispatchers.IO) {
-            value = container.search.index(dataOggi, filtri.accountIds, filtri.range)
-        }
-    }
+    val dati = datiSchermata(DatiRicerca::class.java) { DatiRicerca(it, container.search) }
+    val indice by dati.osserva(DatiRicerca.Richiesta(dataOggi, filtri.accountIds, filtri.range, revisione))
     val esito = remember(indice, filtri) { container.search.filtra(indice, filtri) }
 
     // I movimenti scelti con la pressione lunga, per eliminarli insieme.

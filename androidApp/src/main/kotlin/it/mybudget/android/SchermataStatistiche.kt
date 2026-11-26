@@ -62,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,9 +88,7 @@ import it.mybudget.core.stats.MonthlyTrendPoint
 import it.mybudget.core.stats.StatsKpis
 import it.mybudget.core.stats.StatsService
 import it.mybudget.core.stats.TopTxn
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.math.roundToInt
 

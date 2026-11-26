@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 
 /**
@@ -45,7 +45,11 @@ abstract class DatiSchermata<P, T>(versione: Flow<Long>, parametri: P, iniziale:
     // le proprieta' della sottoclasse (i servizi usati da carica) ci sono gia'.
     @OptIn(ExperimentalCoroutinesApi::class)
     val stato: StateFlow<T> = combine(versione, richiesta) { _, p -> p }
-        .mapLatest { p -> withContext(Dispatchers.IO) { carica(p) } }
+        .transformLatest { p ->
+            val subito = withContext(Dispatchers.IO) { carica(p) }
+            emit(subito)
+            withContext(Dispatchers.IO) { aggiorna(p, subito) }?.let { emit(it) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), iniziale)
 
     /** Uguali a quelli attuali non fanno rileggere niente. */
@@ -54,6 +58,13 @@ abstract class DatiSchermata<P, T>(versione: Flow<Long>, parametri: P, iniziale:
     }
 
     protected abstract fun carica(p: P): T
+
+    /**
+     * Un secondo passo, dopo che [carica] si e' gia' vista: per cio' che passa
+     * dalla rete (i tassi di cambio). Offline la schermata c'e' subito, e non
+     * aspetta una rete che non risponde. Nullo se non c'e' niente da aggiungere.
+     */
+    protected open suspend fun aggiorna(p: P, prima: T): T? = null
 }
 
 /** Per le schermate che non hanno parametri. */

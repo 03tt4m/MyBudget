@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -33,9 +32,7 @@ import it.mybudget.core.home.GiornoCalendario
 import it.mybudget.core.home.HomeRepository
 import it.mybudget.core.home.TxnRow
 import it.mybudget.core.home.oggi
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 
 /** I totali giorno per giorno di un mese e i suoi movimenti. */
 class DatiCalendario(versione: Flow<Long>, private val home: HomeRepository) :

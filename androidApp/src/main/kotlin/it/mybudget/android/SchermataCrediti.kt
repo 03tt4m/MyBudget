@@ -46,7 +46,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,9 +66,7 @@ import it.mybudget.core.claim.PersonDraft
 import it.mybudget.core.claim.SettlementGroup
 import it.mybudget.core.home.oggi
 import kotlinx.datetime.LocalDate
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 
 /** I crediti aperti per persona, il totale da avere e i conti dove possono arrivare i soldi. */
 class DatiCrediti(

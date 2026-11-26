@@ -47,7 +47,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,9 +70,7 @@ import it.mybudget.core.account.AdjustmentResult
 import it.mybudget.core.account.OpeningBalance
 import it.mybudget.core.home.oggi
 import it.mybudget.core.model.Money
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /** I conti con i saldi, e il simbolo di ogni valuta. */
