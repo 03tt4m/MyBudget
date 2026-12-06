@@ -59,18 +59,27 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
             salva()
         }
 
+    // Chiavi nuove (2.1): chi aggiorna riparte dal cobalto e dai colori di Stitch, poi sceglie di nuovo se vuole.
     var colore: String
-        get() = props.getProperty("colore", COLORI.first().hex).takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
+        get() = props.getProperty("colore_v21", COLORI.first().hex).takeUnless { it.equals("#6B4E8F", ignoreCase = true) } ?: COLORI.first().hex
         set(v) {
-            props.setProperty("colore", v)
+            props.setProperty("colore_v21", v)
             salva()
         }
 
-    /** I colori di entrate e uscite. Di partenza quelli del Cruscotto. */
+    /** I colori di entrate e uscite. Di partenza quelli della 2.1 (Stitch). */
     var paletteSoldi: it.mybudget.ui.PaletteSoldi
-        get() = it.mybudget.ui.PaletteSoldi.da(props.getProperty("palette_soldi"), it.mybudget.ui.PaletteSoldi.MENTA_ARANCIO)
+        get() = it.mybudget.ui.PaletteSoldi.da(props.getProperty("palette_soldi_v21"), it.mybudget.ui.PaletteSoldi.NORDICO)
         set(v) {
-            props.setProperty("palette_soldi", v.name)
+            props.setProperty("palette_soldi_v21", v.name)
+            salva()
+        }
+
+    /** Superfici e caratteri: di partenza "Nordic Mist" (2.1); Cruscotto e Grigio neutro della 2.0 come opzioni. */
+    var stile: it.mybudget.ui.StileGrafico
+        get() = it.mybudget.ui.StileGrafico.da(props.getProperty("stile"))
+        set(v) {
+            props.setProperty("stile", v.name)
             salva()
         }
 
@@ -116,6 +125,7 @@ class PreferenzeDesktop(private val dir: File = Contenitore.dataDir()) {
 
     companion object {
         val COLORI = listOf(
+            ColorePreferitoDesktop("#1E3A8A", "Cobalto"),
             ColorePreferitoDesktop("#7BE0B0", "Menta"),
             ColorePreferitoDesktop("#0078D4", "Blu di Windows"),
             ColorePreferitoDesktop("#107C41", "Verde foresta"),

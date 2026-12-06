@@ -80,8 +80,13 @@ class Preferenze(context: Context) {
 
     /** I colori di entrate e uscite; restano del dispositivo come il tema. */
     var paletteSoldi: it.mybudget.ui.PaletteSoldi
-        get() = it.mybudget.ui.PaletteSoldi.da(prefs.getString("palette_soldi", null), it.mybudget.ui.PaletteSoldi.VERDE_ROSSO)
-        set(valore) = prefs.edit().putString("palette_soldi", valore.name).apply()
+        get() = it.mybudget.ui.PaletteSoldi.da(prefs.getString("palette_soldi_v21", null), it.mybudget.ui.PaletteSoldi.NORDICO)
+        set(valore) = prefs.edit().putString("palette_soldi_v21", valore.name).apply()
+
+    /** Superfici e caratteri: di partenza "Nordic Mist" (2.1); Grigio neutro e Cruscotto della 2.0 come opzioni. */
+    var stile: it.mybudget.ui.StileGrafico
+        get() = it.mybudget.ui.StileGrafico.da(prefs.getString("stile", null))
+        set(valore) = prefs.edit().putString("stile", valore.name).apply()
 
     /**
      * Il conto proposto aprendo un movimento nuovo, o nullo per non proporne
@@ -261,7 +266,8 @@ class Preferenze(context: Context) {
         // Chiave nuova (v2): quella vecchia partiva da "acceso", e chi non l'aveva mai toccata si ritrovava
 // il colore di sistema senza averlo scelto.
 private const val COLORE_SISTEMA = "colore_di_sistema_v2"
-        private const val COLORE = "colore"
+        // Chiave nuova (2.1): chi aggiorna riparte dal cobalto di Stitch.
+        private const val COLORE = "colore_v21"
         private const val CONTO = "conto_predefinito"
         private const val PERIODO = "periodo"
         private const val BLOCCO = "blocco_con_impronta"
@@ -289,6 +295,7 @@ private const val COLORE_SISTEMA = "colore_di_sistema_v2"
          * mostrarlo, e "#B4762B" non lo dice a nessuno.
          */
         val COLORI = listOf(
+            ColorePreferito("#1E3A8A", "Cobalto"),
             ColorePreferito("#3F5BA9", "Blu"),
             ColorePreferito("#2F7A4F", "Verde"),
             ColorePreferito("#B03A47", "Rosso"),

@@ -54,3 +54,30 @@ class ColoriTest {
         tutte.forEach { assertTrue(!eViolaOMagenta(it), "colore violetto in palette: $it") }
     }
 }
+
+/** Il 2.1: con il cobalto i colori sono esattamente quelli del design system di Stitch. */
+class StileNordicoTest {
+    @Test
+    fun `il predefinito e' il cobalto di Stitch`() {
+        kotlin.test.assertEquals(COBALTO, SEME_PREDEFINITO)
+        kotlin.test.assertEquals(StileGrafico.NORDICO, StileGrafico.da(null))
+        kotlin.test.assertEquals("#1E3A8A", PreferenzeDesktop.COLORI.first().hex)
+    }
+
+    @Test
+    fun `chiaro e scuro con il cobalto seguono i token`() {
+        val chiaro = schemaNordico(COBALTO, scuro = false)
+        kotlin.test.assertEquals(Color(0xFF00236F), chiaro.primary)
+        kotlin.test.assertEquals(Color(0xFFF4F6FA), chiaro.background)
+        kotlin.test.assertEquals(Color(0xFFD0D8FF), chiaro.secondaryContainer)
+        val scuro = schemaNordico(COBALTO, scuro = true)
+        kotlin.test.assertEquals(Color(0xFFB6C4FF), scuro.primary)
+        kotlin.test.assertEquals(Color(0xFF232632), scuro.outlineVariant)
+    }
+
+    @Test
+    fun `gli altri stili restano quelli della 2_0`() {
+        kotlin.test.assertEquals(schemaDa(BLU_ANDROID, false).background, schemaPer(StileGrafico.GRIGIO, BLU_ANDROID, false).background)
+        kotlin.test.assertEquals(Color(0xFF0E1116), schemaPer(StileGrafico.CRUSCOTTO, Color(0xFF7BE0B0), true).background)
+    }
+}

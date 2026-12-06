@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.mybudget.core.home.oggi
 import it.mybudget.core.home.PeriodSelection
 import it.mybudget.core.model.TxnKind
@@ -143,10 +144,10 @@ fun Guscio(
 
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 24.dp),
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(voce.titolo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(voce.titolo, style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.weight(1f))
                 if (email != null) it.mybudget.ui.IndicatoreSincronizzazione(sync.indicatore, onSincronizza = { sync.sincronizza() })
             }
@@ -244,16 +245,18 @@ private fun BarraLaterale(
     compatta: Boolean,
     account: @Composable () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(color = if (it.mybudget.ui.LocalStileGrafico.current == it.mybudget.ui.StileGrafico.NORDICO) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
             Modifier.width(if (compatta) LARGHEZZA_COMPATTA else LARGHEZZA_BARRA).fillMaxHeight(),
             horizontalAlignment = if (compatta) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             Row(Modifier.padding(start = if (compatta) 0.dp else 20.dp, top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = "MyBudget", tint = MaterialTheme.colorScheme.primary)
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = "MyBudget", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                }
                 if (!compatta) {
                     Spacer(Modifier.width(10.dp))
-                    Text("MyBudget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("MyBudget", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 18.sp, lineHeight = 24.sp))
                 }
             }
             if (compatta) {
@@ -332,7 +335,7 @@ private fun VoceBarra(voce: SezioneMenu, selezionata: Boolean, compatta: Boolean
         Icon(voce.icona, contentDescription = null, tint = colore, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(12.dp))
         Text(
-            voce.titolo, style = MaterialTheme.typography.bodyMedium, color = if (selezionata) colore else MaterialTheme.colorScheme.onSurface,
+            voce.titolo, style = if (selezionata) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium, color = colore,
             fontWeight = if (selezionata) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
         )
     }

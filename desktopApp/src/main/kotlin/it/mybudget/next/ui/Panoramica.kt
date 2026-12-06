@@ -275,7 +275,7 @@ private fun Indicatori(dati: DatiPanoramica, snapshot: Snapshot, simbolo: String
     val soldi = MaterialTheme.soldi
     Row(modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // Il numero che conta, grande: quanto resta delle entrate del periodo.
-        Surface(Modifier.weight(2f).fillMaxHeight(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(Modifier.weight(2f).fillMaxHeight(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = it.mybudget.ui.bordoScheda()) {
             Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 EtichettaRiquadro(
                     when {
@@ -337,7 +337,7 @@ private fun confronto(percento: Int?, mesePrima: String?, piuEBene: Boolean): St
 
 @Composable
 private fun Indicatore(etichetta: String, valore: String, nota: String?, modifier: Modifier, colore: Color = MaterialTheme.colorScheme.onSurface) {
-    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = it.mybudget.ui.bordoScheda()) {
         Column(Modifier.padding(24.dp)) {
             EtichettaRiquadro(etichetta)
             Spacer(Modifier.height(10.dp))
@@ -352,7 +352,7 @@ private fun Indicatore(etichetta: String, valore: String, nota: String?, modifie
 
 @Composable
 private fun Scheda(titolo: String, modifier: Modifier, azione: Pair<String, () -> Unit>? = null, contenuto: @Composable () -> Unit) {
-    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = it.mybudget.ui.bordoScheda()) {
         Column(Modifier.padding(24.dp)) {
             Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(titolo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

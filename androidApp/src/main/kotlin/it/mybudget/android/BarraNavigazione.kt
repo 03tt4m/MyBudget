@@ -1,6 +1,12 @@
 package it.mybudget.android
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +25,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material3.Card
+import it.mybudget.ui.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -145,5 +151,61 @@ private fun RiquadroSezione(sezione: SezioneMenu, corrente: Boolean, onClick: ()
                 textAlign = TextAlign.Center, maxLines = 2,
             )
         }
+    }
+}
+
+/**
+ * Il rail a sinistra, dai 600 punti in su (tablet): come nelle bozze 2.1, il +
+ * in alto, le sezioni di tutti i giorni con l'etichetta sotto e il Menu con
+ * tutto il resto; Impostazioni in fondo.
+ */
+@Composable
+fun RailNavigazione(
+    sezione: SezioneMenu?,
+    onSezione: (SezioneMenu) -> Unit,
+    onMenu: () -> Unit,
+    onNuovo: () -> Unit,
+) {
+    val voci = listOf(SezioneMenu.HOME, SezioneMenu.MOVIMENTI, SezioneMenu.CALENDARIO, SezioneMenu.STATISTICHE, SezioneMenu.BUDGET)
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxHeight()) {
+        Column(
+            Modifier.width(80.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars)
+                .padding(vertical = 20.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            FloatingActionButton(
+                onClick = onNuovo,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = MaterialTheme.shapes.small,
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                modifier = Modifier.size(48.dp),
+            ) { Icon(Icons.Rounded.Add, contentDescription = "Nuovo movimento") }
+            Spacer(Modifier.height(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                voci.forEach { s -> VoceRail(s.titolo.substringBefore(" e "), s.icona, s == sezione) { onSezione(s) } }
+                val altrove = sezione == null || sezione !in voci
+                VoceRail("Menu", Icons.Rounded.GridView, altrove && sezione != SezioneMenu.IMPOSTAZIONI, onMenu)
+            }
+            Spacer(Modifier.weight(1f))
+            VoceRail(null, SezioneMenu.IMPOSTAZIONI.icona, sezione == SezioneMenu.IMPOSTAZIONI) { onSezione(SezioneMenu.IMPOSTAZIONI) }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+    }
+}
+
+@Composable
+private fun VoceRail(titolo: String?, icona: ImageVector, scelta: Boolean, onClick: () -> Unit) {
+    val colore = if (scelta) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.width(64.dp).clip(MaterialTheme.shapes.medium)
+            .background(if (scelta) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icona, contentDescription = titolo ?: "Impostazioni", tint = colore, modifier = Modifier.size(22.dp))
+        if (titolo != null) Text(titolo, style = MaterialTheme.typography.labelSmall, color = colore, maxLines = 1)
     }
 }

@@ -85,7 +85,7 @@ fun BarraSuperiore(
         Text(
             titolo,
             Modifier.weight(1f).padding(start = if (onIndietro != null) 6.dp else 12.dp),
-            style = MaterialTheme.typography.titleLarge,
+            style = if (it.mybudget.ui.LocalStileGrafico.current == it.mybudget.ui.StileGrafico.NORDICO) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
