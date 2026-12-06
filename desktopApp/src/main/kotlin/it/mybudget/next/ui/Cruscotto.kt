@@ -47,7 +47,7 @@ fun NavigazionePeriodo(
  */
 @Composable
 fun Segmenti(voci: List<String>, scelto: Int, onScegli: (Int) -> Unit, modifier: Modifier = Modifier, riempi: Boolean = false) {
-    androidx.compose.material3.Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    androidx.compose.material3.Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, border = it.mybudget.ui.bordoScheda()) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             voci.forEachIndexed { i, voce ->
                 val attivo = i == scelto

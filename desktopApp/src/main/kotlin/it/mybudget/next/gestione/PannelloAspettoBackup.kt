@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import it.mybudget.ui.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -95,6 +95,32 @@ fun PannelloAspetto(preferenze: PreferenzeDesktop, sistema: AspettoSistema, onMo
                                 t.descrizione, style = MaterialTheme.typography.bodySmall,
                                 color = if (attivo) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            var stile by remember { mutableStateOf(preferenze.stile) }
+            Text("Stile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Superfici e caratteri dell'interfaccia. Colori e tema restano quelli scelti qui sotto.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().widthIn(max = 840.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                it.mybudget.ui.StileGrafico.entries.forEach { s ->
+                    val attivo = s == stile
+                    Card(
+                        modifier = Modifier.weight(1f).clickable { stile = s; preferenze.stile = s; onModificato() },
+                        colors = CardDefaults.cardColors(containerColor = if (attivo) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(s.etichetta, fontWeight = if (attivo) FontWeight.Bold else FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(s.nota, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

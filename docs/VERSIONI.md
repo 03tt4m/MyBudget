@@ -12,6 +12,23 @@ minore per funzionalità nuove o un giro di correzioni, patch per un
 aggiustamento singolo e piccolo.
 
 ---
+## v2.1.0 (in lavorazione) — grafica da Stitch
+
+- **Stile "Nordic Mist & Cobalt Ink"** predefinito su Android e Windows
+  (design system esportato da Google Stitch): pagina fredda `#F4F6FA`, schede
+  bianche con filo sottile, accento cobalto, scuro quasi nero (AMOLED a nero
+  pieno). Titoli e cifre grandi in Bricolage Grotesque, testo in Inter (OFL,
+  nelle risorse). Le grafiche 2.0 restano come opzioni in Impostazioni >
+  Aspetto > Stile: "Cruscotto" (Windows) e "Grigio neutro" (Android).
+- **Colori**: Cobalto primo della lista e predefinito; entrate/uscite
+  "Smeraldo e cremisi" predefinite, le altre coppie restano. Le preferenze di
+  colore usano chiavi nuove, quindi dopo l'aggiornamento si riparte dai
+  colori 2.1.
+- **Tablet Android**: dai 600 dp la barra in basso diventa un rail a sinistra
+  con il + in alto.
+- Catture in `docs/catture-2.1/`.
+
+---
 ## v2.0.0 — 2026-11-26
 
 Integrità dei dati prima di tutto: su Firestore solo campi e collezioni

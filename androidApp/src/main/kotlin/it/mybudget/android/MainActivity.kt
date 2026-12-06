@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -87,6 +90,7 @@ class MainActivity : FragmentActivity() {
             val diSistema = remember(revisionePreferenze) { preferenze.coloreDiSistema }
             val colore = remember(revisionePreferenze) { preferenze.colore }
             val palette = remember(revisionePreferenze) { preferenze.paletteSoldi }
+            val stile = remember(revisionePreferenze) { preferenze.stile }
             // Niente anteprima nelle app recenti e niente screenshot, se richiesto.
             val protetto = remember(revisionePreferenze) { preferenze.schermoProtetto }
             androidx.compose.runtime.LaunchedEffect(protetto) {
@@ -94,7 +98,7 @@ class MainActivity : FragmentActivity() {
                 else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
 
-            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore, palette = palette) {
+            MyBudgetTheme(tema = tema, coloreDiSistema = diSistema, colore = colore, palette = palette, stile = stile) {
                 Surface(Modifier.fillMaxSize()) {
                     Bloccata(
                         attivita = this,
@@ -424,10 +428,19 @@ private fun Root(
         val tornaIndietro = { posizione.indietro()?.let { posizione = it } ?: Unit }
         val apriMovimento = { id: String -> editor = Editor(id, oggi()) }
 
-        Column(Modifier.fillMaxSize()) {
-        // La barra in basso si prende lei lo spazio della barra di sistema: le
-        // schermate qui sopra non devono lasciarne un altro.
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+        val nuovo = {
+            // Dalla home vale quello che si sta guardando (periodo e sezione);
+            // altrove si propone oggi, una spesa.
+            editor = if (posizione.suHome)
+                Editor(null, periodo.suggestedDate(oggi()), statoHome.sezione.tipo)
+            else Editor(null, oggi())
+        }
+
+        // Dai 600 punti in su (tablet, telefono in orizzontale, pieghevole aperto)
+        // la barra in basso diventa il rail a sinistra delle bozze 2.1.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val largo = maxWidth >= 600.dp
+        val pagina: @Composable () -> Unit = {
         if (posizione.inMenu) SchermataMenu(
             corrente = null,
             onScegli = { posizione = posizione.vai(it) },
@@ -555,17 +568,24 @@ private fun Root(
             SezioneMenu.IMPORTA -> SchermataImporta(container = container, onIndietro = tornaIndietro)
         }
         }
-        BarraNavigazione(
-            corrente = posizione.scheda,
-            onScheda = { posizione = posizione.apri(it) },
-            onNuovo = {
-                // Dalla home vale quello che si sta guardando (periodo e sezione);
-                // altrove si propone oggi, una spesa.
-                editor = if (posizione.suHome)
-                    Editor(null, periodo.suggestedDate(oggi()), statoHome.sezione.tipo)
-                else Editor(null, oggi())
-            },
-        )
+        if (largo) Row(Modifier.fillMaxSize()) {
+            RailNavigazione(
+                sezione = if (posizione.inMenu) null else posizione.sezione,
+                onSezione = { posizione = posizione.vai(it) },
+                onMenu = { posizione = posizione.apri(Scheda.MENU) },
+                onNuovo = nuovo,
+            )
+            Box(Modifier.weight(1f).fillMaxHeight()) { pagina() }
+        } else Column(Modifier.fillMaxSize()) {
+            // La barra in basso si prende lei lo spazio della barra di sistema: le
+            // schermate qui sopra non devono lasciarne un altro.
+            Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { pagina() }
+            BarraNavigazione(
+                corrente = posizione.scheda,
+                onScheda = { posizione = posizione.apri(it) },
+                onNuovo = nuovo,
+            )
+        }
         }
     }
 }
@@ -611,6 +631,7 @@ private fun MyBudgetTheme(
     coloreDiSistema: Boolean,
     colore: String,
     palette: it.mybudget.ui.PaletteSoldi,
+    stile: it.mybudget.ui.StileGrafico,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -630,8 +651,32 @@ private fun MyBudgetTheme(
         amoled = tema == Tema.AMOLED,
         schemaDiSistema = schemaDiSistema,
         palette = palette,
+        stile = stile,
+        caratteri = caratteriAndroid(stile),
         content = content,
     )
+}
+
+/** Bricolage Grotesque e Inter del 2.1 (licenze OFL in assets/licenze). */
+private val BricolageGrotesque = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.bricolage_600, androidx.compose.ui.text.font.FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.bricolage_700, androidx.compose.ui.text.font.FontWeight.Bold),
+)
+private val Inter = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.inter_400, androidx.compose.ui.text.font.FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.inter_500, androidx.compose.ui.text.font.FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.inter_600, androidx.compose.ui.text.font.FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.inter_700, androidx.compose.ui.text.font.FontWeight.Bold),
+)
+private val SpaceGrotesk = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.space_grotesk_500, androidx.compose.ui.text.font.FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(it.mybudget.R.font.space_grotesk_700, androidx.compose.ui.text.font.FontWeight.Bold),
+)
+
+private fun caratteriAndroid(stile: it.mybudget.ui.StileGrafico) = when (stile) {
+    it.mybudget.ui.StileGrafico.NORDICO -> it.mybudget.ui.CaratteriStile(titoli = BricolageGrotesque, testo = Inter)
+    it.mybudget.ui.StileGrafico.CRUSCOTTO -> it.mybudget.ui.CaratteriStile(titoli = SpaceGrotesk)
+    it.mybudget.ui.StileGrafico.GRIGIO -> it.mybudget.ui.CaratteriStile()
 }
 
 

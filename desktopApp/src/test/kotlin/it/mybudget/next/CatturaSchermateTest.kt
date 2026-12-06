@@ -49,7 +49,7 @@ class CatturaSchermateTest {
 
         runDesktopComposeUiTest((System.getenv("MYBUDGET_CATTURE_LARGHEZZA") ?: "1360").toInt(), 860) {
             setContent {
-                TemaMyBudget(if (scuro) TemaDesktop.SCURO else TemaDesktop.CHIARO, false, "#0078D4", AspettoSistema()) {
+                TemaMyBudget(if (scuro) TemaDesktop.SCURO else TemaDesktop.CHIARO, false, System.getenv("MYBUDGET_CATTURE_COLORE") ?: "#1E3A8A", AspettoSistema(), stile = it.mybudget.ui.StileGrafico.da(System.getenv("MYBUDGET_CATTURE_STILE"))) {
                     val scope = rememberCoroutineScope()
                     val sync = remember { StatoSync(c, scope) }
                     val preferenze = remember { PreferenzeDesktop(c.cartellaDati) }

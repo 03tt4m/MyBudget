@@ -36,7 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import it.mybudget.ui.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -825,6 +825,16 @@ fun SchermataImpostazioni(
                                     voci = Tema.entries,
                                     nome = { it.etichetta },
                                     onScegli = { preferenze.tema = it; cambiata() },
+                                )
+                                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                val stile = remember(revisione) { preferenze.stile }
+                                RigaTendina(
+                                    etichetta = "Stile",
+                                    nota = stile.nota,
+                                    scelto = stile,
+                                    voci = it.mybudget.ui.StileGrafico.entries,
+                                    nome = { it.etichetta },
+                                    onScegli = { preferenze.stile = it; cambiata() },
                                 )
                                 HorizontalDivider(Modifier.padding(horizontal = 14.dp))
 
